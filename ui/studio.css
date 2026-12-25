@@ -145,7 +145,12 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #right.looksPanel #looks,#right.looksPanel #fineControls{flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain}
 #right.looksPanel #looks{align-content:start;min-height:62px}
 #right.looksPanel #fineControls{min-height:clamp(86px,25vh - 80px,166px)}
-#fineControls{scrollbar-width:thin;scrollbar-color:#ffffff40 transparent;padding:2px 6px 2px 0;margin-right:-6px}
+#fineControls{scrollbar-width:thin;scrollbar-color:#ffffff40 transparent;padding-right:6px;margin-right:-6px}
+#right.looksPanel #fineControls[inert]{height:0;min-height:0;opacity:0;overflow:hidden}
+#right.looksPanel #fineControls{scrollbar-gutter:stable}
+@media(prefers-reduced-motion:no-preference){
+  #right .fine svg{transition:transform .24s var(--ease)}
+}
 #fineControls:focus-visible{outline:1px solid #ffffff40;outline-offset:1px;border-radius:6px}
 #personal button{font-size:12px;min-width:0;gap:8px;background:#ffffff08}
 #personal button:hover,#personal button[aria-expanded=true]{background:#ffffff15}

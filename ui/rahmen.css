@@ -1,11 +1,11 @@
 /* The existing editor header doubles as the draggable window frame. */
-header{--caption:clamp(34px,3vw,44px)}
+header{--caption:clamp(34px,3vw,38px)}
 .brand>svg,.brand>b{pointer-events:none}
 header .topActions{margin-right:calc(3 * var(--caption) + 2px);min-width:max-content}
-#windowBar{display:flex;position:absolute;inset:0 0 0 auto;align-items:stretch}
+#windowBar{display:flex;position:absolute;inset:0 0 auto auto;height:34px;align-items:stretch}
 #windowBar::before{content:"";height:18px;width:1px;background:#ffffff20;align-self:center;margin-right:5px}
 /* Keep the corner clickable, but light up only the area around the glyph. */
-#windowBar button{position:relative;width:var(--caption);padding:0;background:transparent;color:#d5d4db;outline:none}
+#windowBar button{position:relative;width:var(--caption);padding:0;border-radius:0;background:transparent;color:#d5d4db;outline:none}
 #windowBar button::before{
   content:"";position:absolute;inset:0;margin:auto;pointer-events:none;
   --size:clamp(28px,calc(var(--caption) - 8px),32px);

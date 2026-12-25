@@ -223,7 +223,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert.equal(await p.locator('#looks [data-look]').count(),1);
     assert.deepEqual(await p.evaluate(()=>gradeCollections().find(set=>set.label.includes('Favoriten')).filters),[1000000]);
     await click('[data-look="1000000"]');await click('#favoriteLooks');
-    await click('[data-act=fine]');
+    await testFineAnimation(p);
     const viewport=await p.evaluate(()=>({width:innerWidth,height:innerHeight}));
     await p.setViewportSize({width:948,height:620});
     const fixed=()=>p.evaluate(()=>['#right','#packs','#looks','#control-amount','[data-act=fine]','[data-act=batch]'].map(q=>{
@@ -1045,17 +1045,58 @@ test('Local person mask / real model, brush, crop and persistence',async()=>{
   },root);
 });
 
+async function testFineAnimation(p){
+  await p.waitForSelector('#looks img');
+  const stats=await p.evaluate(async()=>{
+    const gallery=$('#looks'),controls=$('#fineControls'),btn=$('[data-act=fine]');
+    const job=lookJob,thumbnail=gallery.querySelector('img');
+    gallery.scrollTop=42;
+    const offset=gallery.scrollTop;
+    const run=async()=>{
+      btn.click();
+      const animation=controls.getAnimations().find(a=>a.id==='fineToggle');
+      const heights=[];
+      if(animation){
+        animation.pause();
+        for(const t of [0,90,240]){
+          animation.currentTime=t;
+          heights.push(controls.getBoundingClientRect().height);
+        }
+        animation.finish();
+      }
+      await Promise.all(gallery.getAnimations().map(anim=>anim.finished));
+      return heights;
+    };
+    const opened=await run(),closed=await run();
+    btn.click();btn.click();btn.click();
+    await Promise.all(controls.getAnimations().map(a=>a.finished));
+    return {opened,closed,same:gallery===$('#looks')&&thumbnail===gallery.querySelector('img')&&lookJob===job,
+      position:gallery.scrollTop===offset,expanded:btn.ariaExpanded==='true'&&!controls.inert};
+  });
+  const [a,b,c]=stats.opened,[d,e,f]=stats.closed;
+  assert(a===0&&b>a&&b<c&&d>e&&e>f&&f===0);
+  assert(stats.same&&stats.position&&stats.expanded);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.click('[data-act=fine]');
+  assert(await p.evaluate(()=>$('#fineControls').inert&&!$('#fineControls').clientHeight&&!$('#fineControls').getAnimations().length));
+  await p.click('[data-act=fine]');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+}
+
 async function testWindowButtons(p){
   const viewport=p.viewportSize()||await p.evaluate(()=>({width:innerWidth,height:innerHeight}));
   for(const [width,height] of [[1920,920],[948,620]]){
     await p.setViewportSize({width,height});
-    await p.mouse.move(width-2,2);
+    await p.mouse.move(width-1,0);
     await delay(240);
     const sizes=await p.evaluate(()=>[...document.querySelectorAll('#windowBar button')].map(button=>{
       const shape=getComputedStyle(button,'::before');
       return {width:parseFloat(shape.width),height:parseFloat(shape.height),opacity:shape.opacity,
         bg:getComputedStyle(button).backgroundColor};
     }));
+    const bar=await p.locator('#windowBar').boundingBox();
+    assert.equal(bar.y,0);assert(bar.height<=36);assert.equal(bar.x+bar.width,width);
+    assert(await p.evaluate(()=>document.elementFromPoint(innerWidth-1,0)?.closest('button')?.dataset.window==='close'));
     assert.equal(sizes.length,3);
     for(const size of sizes){
       assert.equal(size.bg,'rgba(0, 0, 0, 0)');

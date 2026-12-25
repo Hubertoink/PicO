@@ -313,15 +313,40 @@ function lookPanel(){
   const options='<optgroup label="Farbfilter">'+groups.map(s=>'<option '+(s===collection?'selected':'')+' value="'+esc(s)+'">'+esc(s)+' ('+all.filter(l=>l.collection===s).length+')</option>').join('')+'</optgroup>'+
     (packs.length?'<optgroup label="Vorlagen mit Reglern">'+packs.map((s,i)=>'<option '+(pack===s?'selected':'')+' value="@template:'+i+'">Vorlagen · '+esc(s)+' ('+templates.filter(t=>t.collection===s).length+')</option>').join('')+'</optgroup>':'');
   const gallery=pack!=null?templates.map((t,i)=>t.collection!==pack?'':'<button data-template="'+i+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(lastTemplate?.index===i)+'"><span></span><small>'+esc(t.name)+'</small></button>').join(''):all.filter(l=>favoritesOnly?session.favorites.includes(l.id):l.collection===collection).map(lookCard).join('');
-  const detail=fine?slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]):'';
+  const detail=slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]);
   return '<div id="personal"><button data-act="presets" aria-haspopup="true"><span id="presetCount">Eigene Looks ('+session.presets.length+')</span>'+ic('down',14)+'</button><button data-act="remember" title="Aktuellen Look speichern" aria-label="Look speichern">'+ic('save',18)+'</button></div>'+
     (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select><button data-act="cube" title="LUTs, Vorlagen und Overlays importieren">'+ic('plus')+'</button></div>')+
     (pack!=null?'<p class="templateNote">Vorlagen ändern Regler und teils den Farbfilter. Strg+Z macht den Schritt rückgängig.</p>':'')+
     '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
     (pack!=null&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
     slider(['amount',pack!=null?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
-    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' hidden')+'>'+detail+'</div>')+
+    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>')+
     '<button data-act="batch" class="outline">'+ic('stack')+'Look auf Auswahl</button>';
+}
+function toggleFine(){
+  const controls=$('#fineControls'),gallery=$('#looks'),button=$('[data-act=fine]');
+  const panels=[gallery,controls],scroll=gallery.scrollTop;
+  const heights=()=>panels.map(el=>el.getBoundingClientRect().height);
+  // Sample the current frame first so even a mid-animation reversal is continuous.
+  const start=heights(),opacity=getComputedStyle(controls).opacity;
+  for(const el of panels)el.getAnimations().find(a=>a.id==='fineToggle')?.cancel();
+  fine=!fine;
+  button.setAttribute('aria-expanded',String(fine));
+  controls.inert=!fine;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+
+  // Flex divides the available space differently on small windows. Animate
+  // both measured heights without rebuilding the gallery or its image jobs.
+  const end=heights();
+  panels.forEach((el,i)=>{
+    const frame=height=>({height:height+'px',minHeight:'0px',flexShrink:'0'});
+    const from=frame(start[i]),to=frame(end[i]);
+    if(el===controls){
+      from.opacity=opacity;to.opacity=fine?'1':'0';
+    }
+    el.animate([from,to],{id:'fineToggle',duration:240,easing:'cubic-bezier(.22,.61,.36,1)'});
+  });
+  gallery.scrollTop=scroll;
 }
 let lookJob=0;
 async function drawLooks(){
@@ -719,7 +744,7 @@ const actions={
   removeKey:async()=>{await invoke('ai_key',{key:''});await editKeyForm()},
   bandreset:()=>adjust({['h'+band]:0,['s'+band]:0,['l'+band]:0}),
   noLook:()=>resetCategory('look'),
-  fine:()=>{fine=!fine;panel();drawLooks()},
+  fine:toggleFine,
   suggest:personMask,
   overlay:()=>{displayMask=!displayMask;panel();overlay()},
   invert:()=>adjust({invert:!p.e.invert}),
