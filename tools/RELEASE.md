@@ -9,11 +9,13 @@ Erhöhe die Version in `package.json`, `package-lock.json`, `src-tauri/tauri.con
 ```powershell
 npm.cmd ci
 npm.cmd test
+# Lokale Benutzernamen aus den vom Compiler eingebetteten Dateipfaden entfernen.
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/build"
 npm.cmd run build
 python tests/verify_bundle.py
 ```
 
-Pushe den geprüften Commit auf `main`. Warte, bis der Linux-Workflow desselben Commits erfolgreich ist. Prüfe bei mehreren Durchläufen die Commit-ID. Der Download-Ordner sollte leer sein.
+Pushe den geprüften Commit auf `main`. Warte, bis der Linux-Workflow desselben Commits erfolgreich ist. Wenn nur Dokumentation geändert wurde, starte den Workflow über `gh workflow run linux.yml --ref main`. Prüfe bei mehreren Durchläufen die Commit-ID. Der Download-Ordner sollte leer sein.
 
 ```powershell
 $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version

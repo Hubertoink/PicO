@@ -4,6 +4,8 @@ PicO ist ein lokaler Fotoeditor für Windows x64 und Linux x86_64. Öffne einen 
 
 [Aktuelle Version und Prüfsummen](https://github.com/Hubertoink/PicO/releases/latest) · [Windows-Setup](https://github.com/Hubertoink/PicO/releases/latest/download/PicO-Setup-x64.exe) · [Linux-AppImage](https://github.com/Hubertoink/PicO/releases/latest/download/PicO-x86_64.AppImage)
 
+![PicO im Bearbeitungsmodus mit Werkzeugen, Filmstreifen und einem Foto von Manarola](docs/editor.jpg)
+
 ## Installation
 
 **Windows** · Schließe eine ältere Version und starte `PicO-Setup-x64.exe`. Das Setup installiert PicO für dein Windows-Konto. Die Update-Signatur ist unabhängig von Windows Authenticode. Das Setup hat kein Authenticode-Zertifikat.
@@ -16,9 +18,23 @@ bash install-omarchy.sh
 
 Alternativ kannst du die Datei mit `chmod +x PicO-x86_64.AppImage` ausführbar machen und direkt starten. Speichere sie an einem dauerhaft beschreibbaren Ort. Auf Arch und Omarchy brauchst du für das Einhängen des AppImage gegebenenfalls [fuse2](https://archlinux.org/packages/extra/x86_64/fuse2/). Die Ordnerauswahl verwendet ein XDG-Dateiportal. Zum Speichern von API-Schlüsseln muss in der Sitzung ein entsperrter Secret Service wie [GNOME Keyring](https://archlinux.org/packages/extra/x86_64/gnome-keyring/) verfügbar sein.
 
+<details>
+<summary>Erster Start unter Wayland</summary>
+
+![PicO auf einem virtuellen Linux-Desktop mit Sway und Wayland](docs/wayland.png)
+
+</details>
+
 ## Updates
 
 Unter **Einstellungen → Updates** kannst du GitHub nach neuen Versionen fragen oder die Prüfung beim Start aktivieren. Sie ist standardmäßig aus. Der Download beginnt nach deiner Bestätigung. PicO speichert vor der Installation den Arbeitsstand und prüft das Paket samt Versionsnummer über den [Tauri-Updater](https://v2.tauri.app/plugin/updater/). Bei Fehlern bleibt der aktuelle Stand erhalten. Unter Linux unterstützt die direkte Installation die AppImage-Ausgabe.
+
+<details>
+<summary>Update-Einstellungen anzeigen</summary>
+
+![Die Update-Einstellungen mit manueller Suche und optionaler Prüfung beim Start](docs/updates.jpg)
+
+</details>
 
 ## Betrieb
 
@@ -121,7 +137,7 @@ Die [Release-Anleitung](tools/RELEASE.md) beschreibt, wie du Windows-Setup und A
 
 - Die [Phosphor-Icons](https://github.com/phosphor-icons/core) verwenden die Stile Duotone und Regular und liegen lokal bei ([MIT-Lizenz](ui/Phosphor-LICENSE.txt)). Bei Änderungen an der Auswahl in `scripts/icons.mjs` erzeugt `npm.cmd run icons` die eingebettete Datei `ui/icons.js` neu.
 
-Für Linux sind Node.js, stabiles Rust und die [Tauri-Abhängigkeiten](https://v2.tauri.app/start/prerequisites/) erforderlich. Nach `npm ci` erstellt `npm run build` ein AppImage. Die [Linux-Pipeline](.github/workflows/linux.yml) führt auch die Rust-Tests und einen Starttest aus.
+Für Linux sind Node.js, stabiles Rust und die [Tauri-Abhängigkeiten](https://v2.tauri.app/start/prerequisites/) erforderlich. Nach `npm ci` erstellt `npm run build` ein AppImage. Die [Linux-Pipeline](.github/workflows/linux.yml) führt die Rust-Tests aus und prüft den Start unter X11 und Wayland.
 
 Unter Windows benötigst du Node.js, Rust mit MSVC, Visual Studio C++ Build Tools, das Windows SDK und WebView2. In PowerShell im Projektordner ausführen.
 
