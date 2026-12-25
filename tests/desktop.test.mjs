@@ -1045,6 +1045,30 @@ test('Local person mask / real model, brush, crop and persistence',async()=>{
   },root);
 });
 
+async function testWindowButtons(p){
+  const viewport=p.viewportSize()||await p.evaluate(()=>({width:innerWidth,height:innerHeight}));
+  for(const [width,height] of [[1920,920],[948,620]]){
+    await p.setViewportSize({width,height});
+    await p.mouse.move(width-2,2);
+    await delay(240);
+    const sizes=await p.evaluate(()=>[...document.querySelectorAll('#windowBar button')].map(button=>{
+      const shape=getComputedStyle(button,'::before');
+      return {width:parseFloat(shape.width),height:parseFloat(shape.height),opacity:shape.opacity,
+        bg:getComputedStyle(button).backgroundColor};
+    }));
+    assert.equal(sizes.length,3);
+    for(const size of sizes){
+      assert.equal(size.bg,'rgba(0, 0, 0, 0)');
+      assert(size.width===size.height&&size.width>=28&&size.width<=32);
+    }
+    assert.equal(sizes[2].opacity,'1');
+    assert.equal(sizes[1].opacity,'0');
+    await p.screenshot({path:'output/Fenster-'+width+'.png',clip:{x:width-320,y:0,width:320,height:90}});
+  }
+  await p.setViewportSize(viewport);
+  await p.mouse.move(300,100);
+}
+
 test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/strip-'));
   const dir=path.join(root,'Fotos'),bin=path.join(root,'Bin');
@@ -1054,6 +1078,7 @@ test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
     await p.click('#welcome [data-act=open]');
     await p.click('#grid [data-go="0"]');
     await p.waitForSelector('#picture:visible');
+    await testWindowButtons(p);
     const slide=async (from,to)=>{
       const start=await p.locator('#strip [data-go="'+from+'"]').boundingBox();
       const end=await p.locator('#strip [data-go="'+to+'"]').boundingBox();
