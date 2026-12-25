@@ -98,6 +98,14 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.mouse.click(310,102);
     await p.waitForSelector('#toast',{state:'hidden'});
     await shots(p,'Bearbeiten');
+    await click('[data-tab=basic]');await click('[data-group=faces]');
+    await click('#manualFace');await click('#photo');
+    assert.equal(await p.locator('[data-face]').count(),1);
+    await p.locator('#control-face_light').fill('65');
+    assert.equal(await p.evaluate(()=>engineEdit(p,p.e).face_regions.length),1);
+    await click('[data-face="0"]');
+    assert.equal(await p.evaluate(()=>engineEdit(p,p.e).face_regions.length),0);
+    await click('[data-reset-group=faces]');await click('[data-tab=basic]');
     await testSurround(p);
     await testExportHover(p);
     await testToolPreview(p);
@@ -178,7 +186,12 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await shots(p,'Details');
     await click('[data-mode=looks]');
     await p.selectOption('#packs',{label:'Lightframes · CC0 (8)'});
-    await click('[data-look="1000000"]');
+    await p.hover('[data-look="1000000"]');await click('[data-favorite="1000000"]');
+    assert.equal(await p.evaluate(()=>p.e.look),0);
+    await click('#favoriteLooks');
+    assert.equal(await p.locator('#looks [data-look]').count(),1);
+    assert.deepEqual(await p.evaluate(()=>gradeCollections().find(set=>set.label.includes('Favoriten')).filters),[1000000]);
+    await click('[data-look="1000000"]');await click('#favoriteLooks');
     await click('[data-act=fine]');
     await p.locator('[data-k=protect_light]').fill('61');
     await p.locator('[data-k=lut_contrast]').fill('11');
@@ -280,6 +293,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert.deepEqual(await p.evaluate(()=>prefs()),{autoUpdate:true,quality:88,suffix:true,tags:true,date:'compact',sep:'-',background:'blur',tone:'slate'});
     await p.waitForSelector('body.hasUpdate');
     assert(await p.isVisible('#surround[data-mode-bg=blur] #ambience.loaded'));
+    assert.deepEqual(await p.evaluate(()=>session.favorites),[1000000]);
     const state=await p.evaluate(()=>[session.projects.length,p.name,p.tags,p.e.angle,p.e.ratio,p.e.look,selected().length,project.photos[5].flag]);
     assert.deepEqual(state,[1,'3.jpg',['Küste','Sommer'],32,2,8,2,2]);console.log('Reopened',state);
     assert.deepEqual(await p.evaluate(()=>[p.e.h5,p.e.s5,p.e.l5,p.e.sharp,p.e.mask.length,p.e.invert]),[-14,32,-9,44,1,true]);
@@ -520,6 +534,19 @@ async function testPlacement(p){
   const centered=await values();
   const a=await area();
   assert(Math.abs(a.x+a.width/2-midX)<2&&Math.abs(a.y+a.height/2-midY)<2);
+  // The ring outside the grip rotates, the inner square remains a resize handle.
+  const hx=a.x+a.width+12,hy=a.y+a.height;
+  assert.equal(await p.evaluate(([x,y])=>document.elementFromPoint(x,y).dataset.spin,[hx,hy]),'se');
+  await p.mouse.move(hx,hy);await p.keyboard.down('Shift');await p.mouse.down();
+  const t=26*Math.PI/180;
+  await p.mouse.move(midX+(hx-midX)*Math.cos(t)-(hy-midY)*Math.sin(t),midY+(hx-midX)*Math.sin(t)+(hy-midY)*Math.cos(t),{steps:8});
+  assert.equal(await p.innerText('#spinValue'),'30°');
+  await p.mouse.up();await p.keyboard.up('Shift');await settle();
+  assert.equal(await p.evaluate(()=>p.e.overlay_angle),30);
+  assert.deepEqual((await values()).slice(0,3),centered.slice(0,3));
+  await shots(p,'Overlay-Drehen');
+  await p.keyboard.press('Control+z');await settle();
+  assert.equal(await p.evaluate(()=>p.e.overlay_angle),0);
   await p.mouse.move(368,120);
   await shots(p,'Overlay-Platzieren');
   await p.mouse.move(midX,midY);await p.mouse.down();

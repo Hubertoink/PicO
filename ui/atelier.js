@@ -11,6 +11,7 @@ function tagColor(name){
   return tagPalette[colors[key]];
 }
 function categoryKeys(name){
+  if(name==='faces')return ['faces','face_light','face_size'];
   if(name==='overlays')return overlayKeys;
   if(name==='look')return ['look','amount',...lutKeys];
   if(Object.hasOwn(creativeTools,name))return creativeKeys.filter(k=>creativeOwner(k)===name);
@@ -21,7 +22,7 @@ function categoryKeys(name){
   return ui[name].slice(1).map(row=>row[0]);
 }
 function nonDefault(k){
-  return k==='mask'?p.e.mask.length>0:p.e[k]!==defaults[k];
+  return k==='mask'||k==='faces'?p.e[k].length>0:p.e[k]!==defaults[k];
 }
 function categoryDefaults(name){
   const values=neutral();

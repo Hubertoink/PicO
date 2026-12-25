@@ -4,6 +4,7 @@ mod assistant;
 mod camera;
 mod creative;
 mod develop;
+mod faces;
 mod grade;
 mod immich;
 mod library;
@@ -97,6 +98,16 @@ async fn open_folder(data: Data<'_>) -> Cmd<Option<Folder>> {
 async fn forget_folder(data: Data<'_>, folder: String) -> Cmd<()> {
     let lib = data.inner().clone();
     worker(move || lib.forget(&folder)).await
+}
+#[tauri::command]
+async fn find_faces(data: Data<'_>, id: String, crop: Edit) -> Cmd<Vec<[f32; 3]>> {
+    let lib = data.inner().clone();
+    worker(move || {
+        let bytes = lib.preview(&id, 1800)?;
+        let cropped = photo::render_quality(bytes, &crop, None, None, 95)?;
+        faces::find(&cropped)
+    })
+    .await
 }
 #[tauri::command]
 async fn shot_info(data: Data<'_>, id: String) -> Cmd<serde_json::Value> {
@@ -249,6 +260,7 @@ fn main() {
             camera::camera_stop,
             forget_folder,
             shot_info,
+            find_faces,
             preview,
             read_session,
             save_session,

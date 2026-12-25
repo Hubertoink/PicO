@@ -1,6 +1,6 @@
 'use strict';
 // Imported packs live in the local database. A photo only stores its overlay ID and controls.
-const overlayDefaults={overlay:0,overlay_opacity:60,overlay_mode:1,overlay_scale:100,overlay_x:50,overlay_y:50,overlay_free:false,overlay_rotate:0,overlay_flip:false,overlay_fade:0};
+const overlayDefaults={overlay:0,overlay_opacity:60,overlay_mode:1,overlay_scale:100,overlay_x:50,overlay_y:50,overlay_free:false,overlay_rotate:0,overlay_angle:0,overlay_flip:false,overlay_fade:0};
 const overlayKeys=Object.keys(overlayDefaults);
 const blendModes=['Normal','Negativ multiplizieren','Weiches Licht','Ineinanderkopieren','Multiplizieren'];
 let textures=[],templates=[],browsePack='',browsePhoto=null;
@@ -65,9 +65,9 @@ function overlayForm(){
     '<button data-placement="flip" aria-pressed="'+p.e.overlay_flip+'" title="Overlay spiegeln">'+ic('flip',16)+'</button></div>'+
     '<div class="collection"><select id="blendMode" aria-label="Mischmodus">'+blendModes.map((name,i)=>'<option value="'+i+'" '+(i===p.e.overlay_mode?'selected':'')+'>'+name+'</option>').join('')+'</select></div>'+
     slider(['overlay_opacity','Deckkraft',0]);
-  const pos='<details id="placement"><summary>Position und Größe'+ic('down',14)+'</summary>'+
-    slider(['overlay_scale','Größe',5,300])+slider(['overlay_x','Horizontal',0])+slider(['overlay_y','Vertikal',0])+
-    slider(['overlay_fade','Nach unten ausblenden',0])+'<p>Ziehe das Overlay im Foto oder ändere die Größe an den Ecken. Mit gedrückter Umschalttaste verschiebst du das gezoomte Foto.</p></details>';
+  const pos='<details id="placement"><summary>Position, Größe und Drehung'+ic('down',14)+'</summary>'+
+    slider(['overlay_angle','Drehung',-180,180])+slider(['overlay_scale','Größe',5,300])+slider(['overlay_x','Horizontal',0])+slider(['overlay_y','Vertikal',0])+
+    slider(['overlay_fade','Nach unten ausblenden',0])+'<p>Am Eckgriff skalieren, daneben drehen. Umschalt rastet in 15°-Schritten ein.</p></details>';
   return pack+list+tools+pos;
 }
 function goToOverlays(){
@@ -133,6 +133,7 @@ function drawPlacement(){
   const draw=dst=>{
     dst.save();
     dst.translate(r.x*w+width/2,r.y*h+height/2);
+    dst.rotate(e.overlay_angle*Math.PI/180);
     if(e.overlay_flip)dst.scale(-1,1);
     dst.rotate(e.overlay_rotate*Math.PI/2);
     const [dw,dh]=rotated?[height,width]:[width,height];
@@ -162,6 +163,26 @@ function positionLayerBox(){
   const r=layerRect(item,p.e);
   const pic=$('#picture').getBoundingClientRect(),stage=$('#stage').getBoundingClientRect();
   if(!pic.width||!pic.height){box.hidden=true;return}
+  box.style.transform='rotate('+p.e.overlay_angle+'deg)';
+  if(p.e.overlay_angle){
+    // Use the physical center for rotation, even for an oversized texture.
+    const w=r.width*pic.width,h=r.height*pic.height;
+    const cx=pic.left+r.x*pic.width+w/2,cy=pic.top+r.y*pic.height+h/2;
+    const a=p.e.overlay_angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    box.hidden=false;
+    box.classList.toggle('compact',Math.min(w,h)<27);
+    Object.assign(box.style,{left:r.x*100+'%',top:r.y*100+'%',width:r.width*100+'%',height:r.height*100+'%'});
+    for(const handle of box.children){
+      const name=handle.dataset.corner||handle.dataset.spin;
+      const u=name.endsWith('w')?-w/2:w/2,v=name.startsWith('n')?-h/2:h/2;
+      const x=cx+u*c-v*s,y=cy+u*s+v*c;
+      // Keep clipped handles inside the viewport, including at high zoom.
+      const dx=limit(x,stage.left+8,stage.right-8)-x,dy=limit(y,stage.top+8,stage.bottom-8)-y;
+      handle.style.translate=(dx*c+dy*s)+'px '+(dy*c-dx*s)+'px';
+    }
+    return;
+  }
+  for(const handle of box.children)handle.style.translate='';
   // Keep the handles within reach even if the layer covers more than the photo.
   const x=Math.max(0,r.x,(stage.left+5-pic.left)/pic.width);
   const y=Math.max(0,r.y,(stage.top+5-pic.top)/pic.height);
@@ -182,11 +203,21 @@ function startPlacement(ev){
   ev.currentTarget.setPointerCapture(ev.pointerId);
   box.classList.add('moving');
   if(corner)ev.target.classList.add('held');
+  const spin=!!ev.target.dataset.spin;
+  const rect=layerRect(item,p.e);
+  const cx=pic.left+(rect.x+rect.width/2)*pic.width,cy=pic.top+(rect.y+rect.height/2)*pic.height;
+  if(spin)box.classList.add('spinning');
   drag={layer:true,pointer:ev.pointerId,owner:p,x:ev.clientX,y:ev.clientY,e:p.e,
-    rect:layerRect(item,p.e),pic,corner,
+    rect,pic,corner,spin,cx,cy,angle:Math.atan2(ev.clientY-cy,ev.clientX-cx),
     anchorX:((west?visible.right:visible.left)-pic.left)/pic.width,
     anchorY:((north?visible.bottom:visible.top)-pic.top)/pic.height,
     vx:(west?-1:1)*visible.width,vy:(north?-1:1)*visible.height};
+  if(corner&&p.e.overlay_angle){
+    const handle=ev.target.getBoundingClientRect();
+    const u=handle.left+handle.width/2-cx,v=handle.top+handle.height/2-cy;
+    drag.anchorX=(cx-u-pic.left)/pic.width;drag.anchorY=(cy-v-pic.top)/pic.height;
+    drag.vx=u*2;drag.vy=v*2;
+  }
 }
 function movePlacement(ev){
   const d=drag;
@@ -195,6 +226,16 @@ function movePlacement(ev){
   if(!d.moved&&Math.hypot(dx,dy)<2)return;
   d.moved=true;
   const r=d.rect;
+  if(d.spin){
+    const angle=Math.atan2(ev.clientY-d.cy,ev.clientX-d.cx);
+    let value=d.e.overlay_angle+(angle-d.angle)*180/Math.PI;
+    value=ev.shiftKey?Math.round(value/15)*15:Math.round(value*10)/10;
+    value=+(((value+540)%360)-180).toFixed(1);
+    p.e={...d.e,overlay_angle:value};
+    $('#spinValue').textContent=display('overlay_angle',value);
+    $('#spinValue').hidden=false;
+    syncPlacement();return;
+  }
   let scale=d.e.overlay_scale,x=r.x+dx/d.pic.width,y=r.y+dy/d.pic.height;
   if(d.corner){
     // Project the pointer onto the diagonal. The opposite corner stays fixed.
@@ -207,8 +248,11 @@ function movePlacement(ev){
   const factor=scale/d.e.overlay_scale;
   p.e={...d.e,overlay_free:true,overlay_scale:scale,
     overlay_x:layerPosition(r.width*factor,x),overlay_y:layerPosition(r.height*factor,y)};
+  syncPlacement();
+}
+function syncPlacement(){
   positionLayerBox();
-  for(const key of ['overlay_scale','overlay_x','overlay_y']){
+  for(const key of ['overlay_scale','overlay_x','overlay_y','overlay_angle']){
     const slider=$('#control-'+key);
     slider.value=p.e[key];$('#v'+key).textContent=display(key,p.e[key]);
     slider.closest('.slider').classList.toggle('edited',nonDefault(key));
@@ -219,7 +263,8 @@ function finishPlacement(cancel=false){
   const d=drag;
   if(!d?.layer)return;
   drag=null;
-  $('#layerBox').classList.remove('moving');
+  $('#layerBox').classList.remove('moving','spinning');
+  $('#spinValue').hidden=true;
   $('#layerBox .held')?.classList.remove('held');
   const stage=$('#stage');
   if(stage.hasPointerCapture(d.pointer))stage.releasePointerCapture(d.pointer);

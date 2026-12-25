@@ -6,14 +6,15 @@ const lutKeys=['lut_sat','lut_contrast','protect_dark','protect_light'];
 const neutral=()=>({
   ...overlayDefaults,
   ...creativeDefaults,
+  faces:[],face_light:0,face_size:100,
   look:0,amount:80,ev:0,contrast:0,lights:0,darks:0,whites:0,blacks:0,
   heat:0,tint:0,sat:0,vibrance:0,fade:0,glow:0,vignette:0,grain:0,ratio:0,turn:0,angle:0,zoom:100,x:.5,y:.5,
   sharp:0,radius:14,threshold:2,clarity:0,mask:[],invert:false,local:-45,feather:28,
   ...Object.fromEntries([...mixKeys,...lutKeys].map(k=>[k,0]))
 });
 const defaults=neutral();
-const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','amount','look','radius','threshold','mask','invert','local','feather',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
-const changed=e=>adjustmentKeys.some(k=>e[k]!==defaults[k]) || !!(e.look&&e.amount) || !!(e.local&&e.mask?.length) || !!(e.overlay&&e.overlay_opacity);
+const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','amount','look','radius','threshold','mask','invert','local','feather','faces','face_size','face_light',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
+const changed=e=>adjustmentKeys.some(k=>e[k]!==defaults[k]) || !!(e.look&&e.amount) || !!(e.local&&e.mask?.length) || !!(e.overlay&&e.overlay_opacity) || !!(e.face_light&&e.faces?.some(f=>!f.off));
 const looks=['Original','Amalfi','Portra','Nordlicht','Salz','Terrakotta','Silber','Nacht'];
 const ratios=['Original','1:1','4:5','3:2','16:9','9:16'];
 const factors=[0,1,.8,1.5,16/9,9/16];
@@ -47,7 +48,9 @@ function coordinates(f,e){
   };
 }
 function engineEdit(f,e){
-  return {...e,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(coordinates(f,e).project)};
+  const {project}=coordinates(f,e);
+  const face_regions=e.faces.filter(face=>!face.off).map(project).map(face=>[...face.points[0],face.radius*e.face_size/100]);
+  return {...e,face_regions,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project)};
 }
 function measure(canvas){
   const tiny=surface(224,150),ctx=tiny.getContext('2d');

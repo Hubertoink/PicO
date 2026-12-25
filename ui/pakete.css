@@ -21,6 +21,14 @@
 #layerBox{position:absolute;cursor:grab;touch-action:none;box-shadow:inset 0 0 0 1px #fffc,inset 0 0 0 2px #15151954;opacity:.76}
 #layerBox:hover,#layerBox.moving{opacity:1}
 #layerBox.moving{cursor:grabbing}
+#layerBox b{position:absolute;width:42px;height:42px;transform:translate(-50%,-50%);border-radius:50%}
+#layerBox b[data-spin^=s]{top:100%}
+#layerBox b[data-spin$=e]{left:100%}
+#layerBox b[data-spin^=n]{top:0}
+#layerBox b[data-spin$=w]{left:0}
+#layerBox.compact b:not([data-spin=se]){display:none}
+#layerBox b,#layerBox.spinning,#stage:has(.spinning){cursor:url(rotate.svg) 13 13,alias}
+#spinValue{position:absolute;top:15px;left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:20px;background:#19191ee6;color:white;font-size:12px;pointer-events:none}
 #layerBox i{position:absolute;width:18px;height:18px;display:grid;place-items:center;transform:translate(-50%,-50%);cursor:nwse-resize}
 #layerBox i::after{content:"";width:8px;height:8px;background:white;box-shadow:0 0 0 1px #16161988,0 1px 5px #0006;border-radius:2px;transition:background .12s,transform .12s}
 #layerBox i:is(:hover,.held)::after{background:var(--accent);transform:scale(1.25)}

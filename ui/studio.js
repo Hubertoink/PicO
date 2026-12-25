@@ -191,12 +191,12 @@ function updateSurround(image){
 }
 
 const toolTabs={
-  basic:{name:'Grundlagen',icon:'light',groups:['light','color','fx','detail']},
+  basic:{name:'Grundlagen',icon:'light',groups:['light','faces','color','fx','detail']},
   tones:{name:'Farbe und Farbmischer',icon:'color',groups:['mixer','color']},
   mask:{name:'Lokale Maske',icon:'mask',groups:['local']},
   crop:{name:'Zuschneiden',icon:'crop',groups:['crop']},
   creative:{name:'Kreativ',icon:'creative',groups:[...Object.keys(creativeTools),'overlays']},
-  all:{name:'Alle Werkzeuge',icon:'sliders',groups:['crop','light','color','mixer','detail','local','fx',...Object.keys(creativeTools),'overlays','analysis']}
+  all:{name:'Alle Werkzeuge',icon:'sliders',groups:['crop','light','faces','color','mixer','detail','local','fx',...Object.keys(creativeTools),'overlays','analysis']}
 };
 function activeTab(){
   const key=session.toolTab;

@@ -103,14 +103,24 @@ Halte das Auge am Werkzeug gedrückt, um dessen Wirkung vorübergehend auszublen
 
 Die Sternschnuppe unter **Bearbeiten → Kreativ** öffnet vier kombinierbare Werkzeuge. Sie arbeiten lokal am zugeschnittenen Bild. Auswählen einer Vorlage oder Verstellen eines Reglers aktiviert das Werkzeug. Mit 0 % Stärke bzw. Deckkraft blendest du es aus. Der Pfeil in der Überschrift setzt alle Werte des jeweiligen Werkzeugs zurück.
 
-- Overlays legt ein Bild über das aktuelle Foto. Bei geöffnetem Werkzeug kannst du das Overlay direkt im Foto verschieben und an den Ecken proportional skalieren. Bei hohem Zoom verschiebt **Umschalt + Ziehen** die Fotoansicht. **Esc** bricht die Bewegung ab, **Strg+Z** nimmt eine abgeschlossene Bewegung zurück. Die Griffe verschwinden beim Schließen des Werkzeugs und beim Vergleich. Stelle Deckkraft, Mischmodus, Drehung und Spiegelung ein. Unter **Position und Größe** kannst du das Overlay verschieben, skalieren und nach unten ausblenden. Bei Filmkorn empfiehlt sich **Weiches Licht**, bei Lichtreflexen auf Schwarz **Negativ multiplizieren**. Pro Foto ist ein Overlay möglich. Die Platzierung von Himmel und Planeten erfolgt manuell.
+- Overlays legt ein Bild über das aktuelle Foto. Bei geöffnetem Werkzeug kannst du das Overlay direkt im Foto verschieben und an den Ecken proportional skalieren. Ziehe knapp neben dem Eckgriff, um das Overlay frei um seine Mitte zu drehen. Dabei rastet **Umschalt** den Winkel in 15°-Schritten ein. Bei hohem Zoom verschiebt **Umschalt + Ziehen** die Fotoansicht. **Esc** bricht die Bewegung ab, **Strg+Z** nimmt eine abgeschlossene Bewegung zurück. Die Griffe verschwinden beim Schließen des Werkzeugs und beim Vergleich. Stelle Deckkraft, Mischmodus, Drehung und Spiegelung ein. Unter **Position, Größe und Drehung** kannst du das Overlay verschieben, skalieren und nach unten ausblenden. Bei Filmkorn empfiehlt sich **Weiches Licht**, bei Lichtreflexen auf Schwarz **Negativ multiplizieren**. Pro Foto ist ein Overlay möglich. Die Platzierung von Himmel und Planeten erfolgt manuell.
 - Bildalterung bringt die acht Vorlagen aus Image Aging in den Fotoeditor. Wähle zum Beispiel 70er-Film, VHS-Kassette oder Historisches Archiv. Der Würfel verteilt die Spuren neu. PicO speichert auch die gewählte Verteilung.
 - Aura überträgt die seitliche Lichtbrechung aus Aura Carousel auf ein einzelnes Foto. Die drei Vorlagen Sanft, Prisma und Glas lassen sich über Stärke, Randbreite, Wölbung und Leuchten abstimmen.
 - Verlauf legt eine Farbe über das Foto und blendet sie ins Transparente aus. Schwarz und der Pfeil nach unten dunkeln den oberen Bildrand ab. Wähle eine Farbe oder den Farbwähler, eine der vier Richtungen oder einen Winkel. Beginn legt den Bereich mit konstanter Deckkraft fest. Länge bestimmt, über welchen Anteil des restlichen Bildes die Farbe ausläuft. Pro Foto lässt sich ein Verlauf einstellen.
 
 PicO berechnet zuerst das Overlay, dann die Lichtbrechung, die Alterung und zuletzt den Verlauf. Die Effekte lassen sich mit eigenen Looks speichern und übertragen. Die Anpassungen aus den beiden Toolcraft-Projekten liegen in `src-tauri/src/creative.rs`, die Oberfläche in `ui/kreativ.js` und `ui/kreativ.css`. Die [MIT-Lizenz](ui/Toolcraft-LICENSE.txt) liegt bei.
 
+## Gesichter aufhellen
+
+Unter **Bearbeiten → Grundlagen → Gesichter** sucht **Gesichter aufhellen** im aktuellen Ausschnitt nach Gesichtern. PicO hebt vor allem dunkle Bildbereiche innerhalb weich auslaufender Ovale an. Mit **Aufhellung** regelst du die Stärke, mit **Bereich** die Größe. Über das Auge vergleichst du die Wirkung.
+
+Fahre über ein rundes Vorschaubild, um die zugehörige Stelle im Foto zu sehen. Per Klick kannst du den Bereich aus- und wieder einschalten. Bei kleinen Gesichtern, seitlichen Ansichten oder wenig Licht kann die Erkennung danebenliegen. Mit **+** kannst du von der Gesichtsmitte bis zum Rand ziehen. **Neu erkennen** ersetzt die bisherige Auswahl bei einem Treffer. **Strg+Z** macht die Änderung rückgängig.
+
+Die Suche läuft lokal mit [Facefinder](https://github.com/nenadmarkus/pico/tree/6ed0feb156a66965b0383fa0e1f5cf2573239567/core) ([MIT-Lizenz](ui/Facefinder-LICENSE.txt)). Gespeichert werden die Bereiche und Regler pro Bild. PicO gleicht keine Personen zwischen Bildern ab. Für diese Funktion ist kein API-Schlüssel erforderlich.
+
 ## Farbe, Details und Looks
+
+Markiere unter **Looks** beim Überfahren einer Filtervorschau das Herz. Das Herz neben der Überschrift zeigt deine Favoriten aus allen Sammlungen. Ein weiterer Klick öffnet wieder die Sammlung. Die Auswahl bleibt lokal nach dem Neustart erhalten. Auch unter **KI anpassen → Looks mitverwenden** kannst du die Favoriten als Sammlung wählen.
 
 Farbmischer · Details · LUTs · Lokale Maske
 

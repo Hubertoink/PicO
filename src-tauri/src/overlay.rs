@@ -21,6 +21,7 @@ pub struct Layer {
     overlay_y: f32,
     overlay_free: bool,
     overlay_rotate: u8,
+    overlay_angle: f32,
     overlay_flip: bool,
     overlay_fade: u8,
 }
@@ -66,6 +67,7 @@ impl Layer {
         ensure!(
             self.overlay_mode <= 4
                 && self.overlay_rotate <= 3
+                && (-180.0..=180.0).contains(&self.overlay_angle)
                 && self.overlay_opacity <= 100
                 && (0.0..=100.0).contains(&self.overlay_x)
                 && (0.0..=100.0).contains(&self.overlay_y)
@@ -83,6 +85,7 @@ impl Layer {
         let scale = (w / sw).max(h / sh) * self.overlay_scale * 0.01;
         let x0 = self.origin(w, sw * scale, self.overlay_x);
         let y0 = self.origin(h, sh * scale, self.overlay_y);
+        let (sin, cos) = self.overlay_angle.to_radians().sin_cos();
         let fade = h * self.overlay_fade as f32 * 0.01;
         photo
             .as_mut()
@@ -90,10 +93,7 @@ impl Layer {
             .enumerate()
             .for_each(|(iy, row)| {
                 let y = iy as f32 + 0.5;
-                let v = (y - y0) / scale;
-                if v < 0. || v >= sh {
-                    return;
-                }
+                let dy = (y - y0) / scale;
                 let t = if fade == 0. {
                     1.
                 } else {
@@ -104,8 +104,14 @@ impl Layer {
                     return;
                 }
                 for (ix, p) in row.chunks_exact_mut(3).enumerate() {
-                    let u = (ix as f32 + 0.5 - x0) / scale;
-                    if u < 0. || u >= sw {
+                    let dx = (ix as f32 + 0.5 - x0) / scale;
+                    let (u, v) = if self.overlay_angle == 0. {
+                        (dx, dy)
+                    } else {
+                        let (x, y) = (dx - sw * 0.5, dy - sh * 0.5);
+                        (x * cos + y * sin + sw * 0.5, y * cos - x * sin + sh * 0.5)
+                    };
+                    if u < 0. || u >= sw || v < 0. || v >= sh {
                         continue;
                     }
                     let u = if self.overlay_flip { sw - u } else { u };
@@ -299,6 +305,29 @@ mod tests {
         assert_eq!(out[(140, 90)][0], 0);
         layer.overlay_x = -1.;
         assert!(layer.apply(&mut out, Some(&asset)).is_err());
+    }
+
+    #[test]
+    fn arbitrary_rotation_around_layer_center() {
+        let mut layer = Layer {
+            overlay: 1,
+            overlay_opacity: 100,
+            overlay_scale: 50.,
+            overlay_x: 50.,
+            overlay_y: 50.,
+            overlay_angle: 45.,
+            ..Default::default()
+        };
+        let asset = RgbaImage::from_pixel(4, 4, Rgba([255; 4]));
+        for side in [100, 400] {
+            let mut out = RgbImage::new(side, side);
+            layer.apply(&mut out, Some(&asset)).unwrap();
+            assert_eq!(out[(side / 2, side / 5)][0], 255);
+            assert_eq!(out[(side * 3 / 10, side * 3 / 10)][0], 0);
+            assert_eq!(out[(side / 2, side / 2)][0], 255);
+        }
+        layer.overlay_angle = 181.;
+        assert!(layer.apply(&mut RgbImage::new(1, 1), Some(&asset)).is_err());
     }
 
     #[test]

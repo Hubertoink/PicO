@@ -17,6 +17,8 @@ pub struct Edit {
     #[serde(flatten)]
     pub layer: crate::overlay::Layer,
     pub look: usize,
+    face_regions: Vec<[f32; 3]>,
+    face_light: u8,
     amount: f32,
     ev: f32,
     contrast: f32,
@@ -41,6 +43,8 @@ impl Default for Edit {
             creative: Default::default(),
             layer: Default::default(),
             look: 0,
+            face_regions: Vec::new(),
+            face_light: 0,
             amount: 80.,
             ev: 0.,
             contrast: 0.,
@@ -66,6 +70,7 @@ impl Edit {
             || self.develop.changed()
             || self.creative.changed()
             || self.layer.active()
+            || self.face_light > 0 && !self.face_regions.is_empty()
             || self.ratio != 0
             || self.turn != 0
             || self.angle != 0.
@@ -331,6 +336,7 @@ pub fn render_quality(
             }
         });
     d.details(&mut rgb)?;
+    crate::faces::brighten(&mut rgb, &e.face_regions, e.face_light)?;
     e.layer.apply(&mut rgb, overlay)?;
     e.creative.render(&mut rgb)?;
     jpeg(&rgb, quality, meta.encode(width, height), icc)

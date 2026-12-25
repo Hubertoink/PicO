@@ -62,6 +62,10 @@ function gradeCollections(){
   const groups=new Map(),sets=[];
   for(const item of lookInfo()){
     if(!item.id)continue;
+    if(session.favorites.includes(item.id)){
+      if(!groups.has(null))groups.set(null,[]);
+      groups.get(null).push(item.id);
+    }
     if(!groups.has(item.collection))groups.set(item.collection,[]);
     groups.get(item.collection).push(item.id);
   }
@@ -69,7 +73,7 @@ function gradeCollections(){
     for(let i=0;i<ids.length;i+=32){
       const filters=ids.slice(i,i+32);
       const count=ids.length<=32?ids.length:(i+1)+'–'+(i+filters.length);
-      sets.push({label:name+' ('+count+')',filters});
+      sets.push({label:(name??'♥ Favoriten')+' ('+count+')',filters});
     }
   }
   return sets;
