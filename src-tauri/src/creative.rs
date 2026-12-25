@@ -210,11 +210,15 @@ const STYLES: [[u8; 18]; 8] = [
     ],
 ];
 
-fn hash(x: u32, y: u32, seed: u32) -> f32 {
+#[inline]
+pub(crate) fn pixel_random(x: u32, y: u32, seed: u32) -> u32 {
     let mut n = x.wrapping_mul(0x9e3779b9) ^ y.wrapping_mul(0x85ebca6b) ^ seed;
     n = (n ^ (n >> 16)).wrapping_mul(0x7feb352d);
     n = (n ^ (n >> 15)).wrapping_mul(0x846ca68b);
-    (n ^ (n >> 16)) as f32 / u32::MAX as f32
+    n ^ (n >> 16)
+}
+fn hash(x: u32, y: u32, seed: u32) -> f32 {
+    pixel_random(x, y, seed) as f32 / u32::MAX as f32
 }
 fn texture(x: f32, y: f32, seed: u32) -> f32 {
     let (a, b) = (x as u32, y as u32);

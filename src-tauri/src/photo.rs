@@ -208,6 +208,20 @@ fn straighten(img: RgbImage, radians: f64) -> RgbImage {
         });
     dst
 }
+
+// Mix both coordinates so adjacent rows never share a linear noise sequence.
+// Four uniform bytes give a bell-shaped distribution. Centering at 510 and
+// halving the scale preserves the RMS strength of the old single-byte grain.
+#[inline]
+fn film_grain(x: u32, y: u32, strength: f32) -> f32 {
+    if strength == 0. {
+        return 0.;
+    }
+    let bytes = crate::creative::pixel_random(x, y, 8129).to_le_bytes();
+    let sum: i32 = bytes.into_iter().map(i32::from).sum();
+    (sum - 510) as f32 * strength * 0.001
+}
+
 #[cfg(test)]
 pub fn render(bytes: Vec<u8>, e: &Edit, cube: Option<&Cube>) -> Result<Vec<u8>> {
     render_quality(bytes, e, cube, None, 96)
@@ -268,7 +282,6 @@ pub fn render_quality(
         .enumerate()
         .for_each(|(iy, row)| {
             let vy = (iy as f32 / height as f32 - 0.5).powi(2);
-            let mut seed = 8129u32.wrapping_add((iy as u32).wrapping_mul(2654435761));
             for (ix, p) in row.chunks_exact_mut(3).enumerate() {
                 let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
                 let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -322,8 +335,7 @@ pub fn render_quality(
                         * (1. - d.protect_light * 0.01 * (2. * tone - 1.).max(0.))
                 };
                 let luma = 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2];
-                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-                let noise = ((seed >> 24) as f32 - 127.5) * e.grain * 0.002;
+                let noise = film_grain(ix as u32, iy as u32, e.grain);
                 for k in 0..3 {
                     let adjusted = 128.
                         + (out[k] + d.lut_sat * 0.01 * (out[k] - luma) - 128.)
@@ -345,6 +357,30 @@ pub fn render_quality(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grain_has_no_streaks_at_high_strength() {
+        assert_eq!(film_grain(25, 30, 0.), 0.);
+        // Check each individual scanline in both directions. Averaging over
+        // the frame would hide strongly correlated columns with opposite signs.
+        for transpose in [false, true] {
+            for i in 0..512 {
+                let (mut prev, mut cross, mut energy) = (0., 0., 0.);
+                for j in 0..512 {
+                    let (x, y) = if transpose { (j, i) } else { (i, j) };
+                    let n = film_grain(x, y, 96.);
+                    cross += n * prev;
+                    energy += n * n;
+                    prev = n;
+                }
+                assert!(
+                    cross.abs() < 0.25 * energy,
+                    "line {i}, transpose={transpose}"
+                );
+                assert!((11.0..17.0).contains(&(energy / 512.).sqrt()));
+            }
+        }
+    }
+
     #[test]
     fn original_and_portrait() {
         let bytes = include_bytes!("../../entwurf/fotos/0.jpg").to_vec();

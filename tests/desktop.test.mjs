@@ -1092,16 +1092,22 @@ async function testWindowButtons(p){
     const sizes=await p.evaluate(()=>[...document.querySelectorAll('#windowBar button')].map(button=>{
       const shape=getComputedStyle(button,'::before');
       return {width:parseFloat(shape.width),height:parseFloat(shape.height),opacity:shape.opacity,
-        bg:getComputedStyle(button).backgroundColor};
+        bg:getComputedStyle(button).backgroundColor,fill:shape.backgroundColor,radius:shape.borderRadius,
+        hitWidth:button.offsetWidth,hitHeight:button.offsetHeight};
     }));
     const bar=await p.locator('#windowBar').boundingBox();
     assert.equal(bar.y,0);assert(bar.height<=36);assert.equal(bar.x+bar.width,width);
     assert(await p.evaluate(()=>document.elementFromPoint(innerWidth-1,0)?.closest('button')?.dataset.window==='close'));
     assert.equal(sizes.length,3);
-    for(const size of sizes){
+    for(const size of sizes.slice(0,2)){
       assert.equal(size.bg,'rgba(0, 0, 0, 0)');
       assert(size.width===size.height&&size.width>=28&&size.width<=32);
     }
+    const close=sizes[2];
+    assert.equal(close.width,close.hitWidth);
+    assert.equal(close.height,close.hitHeight);
+    assert.equal(close.radius,'0px');
+    assert.equal(close.fill,'rgb(232, 17, 35)');
     assert.equal(sizes[2].opacity,'1');
     assert.equal(sizes[1].opacity,'0');
     await p.screenshot({path:'output/Fenster-'+width+'.png',clip:{x:width-320,y:0,width:320,height:90}});
