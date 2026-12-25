@@ -76,14 +76,29 @@ async function cameraMenu(action,index=0){
   }catch(err){cameraError(err)}finally{cameraBusy(false)}
 }
 
+function cameraProgress(total){
+  cameraPopup('<div class="syncPool" role="progressbar" aria-label="Kameraimport" aria-valuemin="0" aria-valuemax="'+total+'" aria-valuenow="0">'+
+    '<div class="syncFill"><div class="syncSurface"></div></div></div>'+
+    '<div class="syncHeading">'+ic('camera',21)+'<b id="syncProgress">Kamera wird vorbereitet …</b><span id="syncPercent">0 %</span></div>'+
+    '<p id="syncFile">Bitte die Kamera angeschlossen lassen.</p>'+
+    '<button class="outline" id="cameraStop">Anhalten</button>');
+}
+function setCameraLevel(done,total,name){
+  const pool=$('.syncPool');
+  if(!pool)return;
+  const percent=Math.min(100,done*100/total);
+  pool.setAttribute('aria-valuenow',done);
+  pool.style.setProperty('--remaining',(100-percent)+'%');
+  $('#syncPercent').textContent=Math.floor(percent)+' %';
+  $('#syncProgress').textContent=done===total?'Abgleich abgeschlossen':'Foto '+(done+1)+' von '+total;
+  if(name)$('#syncFile').textContent=name;
+}
 async function copyCamera(token,limit){
   if(busy)return;
   cameraBusy(true);
   let stop;
   try{
-    cameraPopup('<div class="cameraWait">'+ic('camera',22)+'<b id="syncProgress">Kamera wird vorbereitet …</b></div>'+
-      '<progress id="syncBar" max="'+limit+'"></progress><p id="syncFile">Bitte die Kamera angeschlossen lassen.</p>'+
-      '<button class="outline" id="cameraStop">Anhalten</button>');
+    cameraProgress(limit);
     $('#cameraStop').onclick=async e=>{
       e.currentTarget.disabled=true;
       e.currentTarget.textContent='Wird angehalten …';
@@ -92,12 +107,14 @@ async function copyCamera(token,limit){
     await save();
     if(saveError)throw saveError;
     stop=await window.__TAURI__.event.listen('camera-progress',({payload:[i,total,name]})=>{
-      if(!$('#syncProgress'))return;
-      $('#syncProgress').textContent='Foto '+(i+1)+' von '+total;
-      $('#syncFile').textContent=name;
-      $('#syncBar').value=i;
+      setCameraLevel(i,total,name);
     });
     const report=await invoke('camera_sync',{token,limit});
+    if(!report.stopped&&!report.errors.length){
+      $('#cameraStop').disabled=true;
+      setCameraLevel(limit,limit);
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,420));
+    }
     if(report.folder)await openWorkspace(report.folder);
     else hideMenu();
     const status=[report.stopped?'Angehalten':'',fileCount(report.copied)+' kopiert',

@@ -6,6 +6,26 @@
 #trashBatch,#trashBatch:hover{color:#ffb6bf}
 #fly[data-menu=camera],#fly[data-menu=discard]{width:322px;padding:14px}
 #fly[data-menu=camera] progress{width:100%;margin:12px 0 3px;accent-color:var(--accent)}
+#fly[data-menu=camera]:has(.syncPool){isolation:isolate;overflow:hidden;padding:18px;background:#232226f7}
+.syncPool{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
+.syncFill{position:absolute;inset:0;transform:translateY(var(--remaining,100%))}
+.syncSurface,.syncFill:before{content:"";position:absolute;inset:-1px -15% -24px;border-radius:49% 53% 0 0 / 11px 16px 0 0;overflow:hidden}
+.syncFill:before{background:linear-gradient(105deg,#ff9258,#d04d5d 55%,#fdb991);transform:rotate(2deg);opacity:.68}
+.syncSurface{background:radial-gradient(ellipse at 34% -22%,#ffd692 0%,transparent 42%),radial-gradient(ellipse at 86% 32%,#e65949 0%,transparent 53%),linear-gradient(160deg,#f38346,#ac3b54 54%,#46112f);box-shadow:inset 0 1px 2px #fff5}
+.syncSurface:after{content:"";position:absolute;inset:0;background:linear-gradient(#30152533,#1b101c66),url(grain.png);background-size:auto,100px;opacity:.46}
+.syncPool:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#14111477,transparent 83%)}
+.syncHeading{display:flex;align-items:center;gap:9px;color:white;text-shadow:0 1px 4px #0006}
+.syncHeading svg{color:#ffb37a}
+#syncPercent{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums}
+#fly #syncFile{color:#f7f1f3cf;font-size:12px;margin:12px 0 22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #0007}
+#fly #cameraStop{background:#1b141d69;border-color:#fff3;color:white;backdrop-filter:blur(8px)}
+#fly #cameraStop:hover:enabled{background:#24172199}
+@media(prefers-reduced-motion:no-preference){
+  .syncFill{transition:transform .35s cubic-bezier(.27,.65,.38,1)}
+  .syncSurface{animation:poolSwell 4.8s ease-in-out infinite alternate}
+  .syncFill:before{animation:poolSwell 3.8s -.9s ease-in-out infinite alternate-reverse}
+}
+@keyframes poolSwell{from{transform:translateX(-8%) rotate(-1.6deg)}to{transform:translateX(8%) rotate(1.6deg)}}
 .cameraSource,.cameraWait,.cameraCount,.cameraDone,.cameraTarget,.cameraTools{display:flex;align-items:center;gap:10px}
 .cameraSource,.cameraWait{padding:9px 5px}
 .cameraSource>svg,.cameraWait>svg{color:var(--accent);flex:none}

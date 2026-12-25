@@ -99,6 +99,11 @@ async fn forget_folder(data: Data<'_>, folder: String) -> Cmd<()> {
     worker(move || lib.forget(&folder)).await
 }
 #[tauri::command]
+async fn shot_info(data: Data<'_>, id: String) -> Cmd<serde_json::Value> {
+    let lib = data.inner().clone();
+    worker(move || lib.shot_info(&id)).await
+}
+#[tauri::command]
 async fn preview(
     data: Data<'_>,
     id: String,
@@ -243,6 +248,7 @@ fn main() {
             camera::camera_trash,
             camera::camera_stop,
             forget_folder,
+            shot_info,
             preview,
             read_session,
             save_session,

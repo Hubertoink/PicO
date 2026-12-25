@@ -8,29 +8,22 @@ let lastTemplate=null;
 async function loadPacks(){
   [textures,templates]=await invoke('list_extras');
 }
-function templateChooser(){
-  if(!templates.length)return '';
-  const groups=new Map();
-  templates.forEach((t,index)=>{
-    const rows=groups.get(t.collection)||[];
-    rows.push('<option value="'+index+'">'+esc(t.name)+(t.edit.look?' · LUT':'')+'</option>');
-    groups.set(t.collection,rows);
-  });
-  return '<div class="collection templateChoice"><select id="templateList" aria-label="Importierte Vorlagen" title="Überträgt die unterstützten Regler als Annäherung. Strg+Z macht den Schritt rückgängig.">'+
-    '<option disabled selected value="">Paketvorlagen ('+templates.length+')</option>'+
-    [...groups].map(([key,rows])=>'<optgroup label="'+esc(key)+'">'+rows.join('')+'</optgroup>').join('')+'</select></div>';
+function templateBase(){
+  return lastTemplate?.photo===p&&lastTemplate.after===p.e?lastTemplate.base:p.e;
+}
+function templateEdit(index){
+  const patch=templates[index].edit;
+  return {...templateBase(),...(patch.look?categoryDefaults('look'):{}),...patch};
+}
+function applyTemplate(index){
+  const base=templateBase(),edit=templateEdit(index),prev=p.e;
+  p.e=edit;compare=false;
+  commit(prev);
+  lastTemplate={photo:p,base,after:p.e,index};
+  panel();paint();drawLooks();
 }
 function packSelection(target){
-  if(target.id==='templateList'){
-    const template=templates[+target.value];
-    if(!template)return true;
-    // Auditioning several templates in succession should not accumulate edits.
-    const base=lastTemplate?.photo===p&&lastTemplate.after===p.e?lastTemplate.base:p.e;
-    const patch=template.edit;
-    adjust({...base,...(patch.look?categoryDefaults('look'):{}),...patch});
-    lastTemplate={photo:p,base,after:p.e};
-    toast(template.name+' · Unterstützte Regler übernommen · Strg+Z');
-  }else if(target.id==='texturePack'){
+  if(target.id==='texturePack'){
     browsePack=target.value;panel();
     $('#textures').scrollTop=0;
   }else if(target.id==='blendMode')adjust({overlay_mode:+target.value});
@@ -270,11 +263,11 @@ async function importPacks(files){
     const count=entries.length+assets.length+presets;
     const summary=count+' neu · '+dupe+' bereits vorhanden · '+(skip+unsupported)+' übersprungen';
     if(failures.length||skip||unsupported||presets||files.length>1){
-      const rows=[[entries.length,'Farbtabellen'],[presets,'Paketvorlagen'],[assets.length,'Overlays']]
+      const rows=[[entries.length,'Farbtabellen'],[presets,'Vorlagen mit Reglern'],[assets.length,'Overlays']]
         .filter(([n])=>n).map(([n,name])=>'<div class="row">'+name+'<b>'+n+'</b></div>').join('');
       dialog('Paket-Import','<h3>'+summary+'</h3>'+rows+
         failures.map(msg=>'<p class="note">'+esc(msg)+'</p>').join('')+
-        (presets?'<p>Unter „Looks → Paketvorlagen“ findest du die passenden Regler und enthaltenen LUTs. Die Wirkung ist angenähert. KI-Funktionen, Masken und Himmelaustausch bleiben außen vor.</p>':'')+
+        (presets?'<p>Unter „Looks → Vorlagen mit Reglern“ findest du die passenden Regler und enthaltenen LUTs. Die Wirkung ist angenähert. KI-Funktionen, Masken und Himmelaustausch bleiben außen vor.</p>':'')+
         (assets.length?'<p>Die Bilddateien findest du unter „Kreativ → Overlays“.</p>':'')+
         (unsupported?'<p class="note">'+unsupported+' Vorlagen oder Profile ohne übertragbare Regler.</p>':'')+
         (skip?'<p class="note">'+skip+' Dateien konnten nicht gelesen werden.</p>':'')+

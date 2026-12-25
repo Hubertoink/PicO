@@ -3,7 +3,7 @@
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use image::metadata::Orientation;
 
-pub fn jpeg_exif(mut bytes: &[u8]) -> Option<&[u8]> {
+fn jpeg_segment<'a>(mut bytes: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
     bytes = bytes.strip_prefix(&[255, 216])?;
     while bytes.first() == Some(&255) {
         bytes = &bytes[1..];
@@ -17,12 +17,15 @@ pub fn jpeg_exif(mut bytes: &[u8]) -> Option<&[u8]> {
         bytes = &bytes[1..];
         let size = u16::from_be_bytes(bytes.get(..2)?.try_into().ok()?) as usize;
         let seg = bytes.get(2..size)?;
-        if kind == 0xe1 && seg.starts_with(b"Exif\0\0") {
-            return Some(&seg[6..]);
+        if kind == 0xe1 && seg.starts_with(prefix) {
+            return Some(&seg[prefix.len()..]);
         }
         bytes = &bytes[size..];
     }
     None
+}
+pub fn jpeg_exif(bytes: &[u8]) -> Option<&[u8]> {
+    jpeg_segment(bytes, b"Exif\0\0")
 }
 
 #[derive(Clone, Debug)]
@@ -85,7 +88,8 @@ fn fields(b: &[u8], start: usize, keep: &[u16]) -> Option<Vec<Field>> {
             _ => continue,
         };
         let count = get32(pos + 4)?;
-        if count == 0 || count > 512 || kind != 2 && count != 1 {
+        let coordinate = matches!(tag, 2 | 4) && kind == 5 && count == 3;
+        if count == 0 || count > 512 || kind != 2 && count != 1 && !coordinate {
             continue;
         }
         let size = count as usize * unit;
@@ -205,9 +209,120 @@ pub fn swapped(bytes: &[u8]) -> bool {
     Orientation::from_exif_chunk(bytes).is_some_and(|o| o.to_exif() >= 5)
 }
 
+// Location is read only for the current view. Never add GPS tags to Meta::encode.
+fn rational(raw: &[u8]) -> Option<f64> {
+    let a = u32::from_le_bytes(raw.get(..4)?.try_into().ok()?);
+    let b = u32::from_le_bytes(raw.get(4..8)?.try_into().ok()?);
+    (b != 0).then(|| a as f64 / b as f64)
+}
+fn coordinates(b: &[u8]) -> Option<[f64; 2]> {
+    if !b.starts_with(b"MM\0*") && !b.starts_with(b"II*\0") {
+        return None;
+    }
+    let offset = fields(b, 0, &[0x8825])?.first()?.value()?;
+    let gps = fields(b, offset, &[1, 2, 3, 4])?;
+    let axis = |tag: u16, positive: u8, negative: u8, max: f64| -> Option<f64> {
+        let reference = gps
+            .iter()
+            .find(|f| f.tag == tag - 1 && f.kind == 2)?
+            .raw
+            .first()?;
+        let raw = &gps
+            .iter()
+            .find(|f| f.tag == tag && f.kind == 5 && f.count == 3)?
+            .raw;
+        let (deg, min, sec) = (rational(raw)?, rational(&raw[8..])?, rational(&raw[16..])?);
+        let value = deg + min / 60. + sec / 3600.;
+        if min >= 60. || sec >= 60. || value > max {
+            return None;
+        }
+        if *reference == positive {
+            Some(value)
+        } else if *reference == negative {
+            Some(-value)
+        } else {
+            None
+        }
+    };
+    Some([axis(2, b'N', b'S', 90.)?, axis(4, b'E', b'W', 180.)?])
+}
+fn city(bytes: &[u8]) -> Option<String> {
+    use quick_xml::{events::Event, Reader};
+    let data = jpeg_segment(bytes, b"http://ns.adobe.com/xap/1.0/\0")?;
+    let mut xml = Reader::from_reader(data);
+    let mut in_city = false;
+    loop {
+        match xml.read_event().ok()? {
+            Event::Start(ref el) | Event::Empty(ref el) => {
+                in_city = el.local_name().as_ref() == "City";
+                for attr in el.attributes().flatten() {
+                    if attr.key.local_name().as_ref() == "City" {
+                        let s = attr
+                            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                            .ok()?;
+                        return Some(s.trim().chars().take(100).collect());
+                    }
+                }
+            }
+            Event::Text(text) if in_city => {
+                return Some(text.xml10_content().trim().chars().take(100).collect())
+            }
+            Event::End(_) => in_city = false,
+            Event::Eof => return None,
+            _ => {}
+        }
+    }
+}
+pub fn shot(bytes: &[u8]) -> serde_json::Value {
+    let b = jpeg_exif(bytes).unwrap_or_default();
+    let info = Meta::parse(b);
+    let value = |tag| {
+        info.sub
+            .iter()
+            .find(|f| f.tag == tag && f.kind == 5)
+            .and_then(|f| rational(&f.raw))
+            .filter(|n| *n > 0.)
+    };
+    let iso = info
+        .sub
+        .iter()
+        .find(|f| f.tag == 0x8827 && f.kind == 3)
+        .and_then(|f| Some(u16::from_le_bytes(f.raw.as_slice().try_into().ok()?)))
+        .filter(|n| *n > 0);
+    serde_json::json!({"gps":coordinates(b),"city":city(bytes),"iso":iso,
+        "exposure":value(0x829a),"aperture":value(0x829d),"focal":value(0x920a),
+        "lens":info.text(0xa434),"taken":info.taken().is_some()})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn location_is_preview_only() {
+        let mut b = b"II*\0\x08\0\0\0".to_vec();
+        b.extend([1, 0, 0x25, 0x88, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0]);
+        b.extend([
+            4, 0, 1, 0, 2, 0, 2, 0, 0, 0, b'S', 0, 0, 0, 2, 0, 5, 0, 3, 0, 0, 0, 80, 0, 0, 0,
+        ]);
+        b.extend([
+            3, 0, 2, 0, 2, 0, 0, 0, b'E', 0, 0, 0, 4, 0, 5, 0, 3, 0, 0, 0, 104, 0, 0, 0, 0, 0, 0, 0,
+        ]);
+        for value in [33u32, 30, 0, 151, 15, 0] {
+            b.extend(value.to_le_bytes());
+            b.extend(1u32.to_le_bytes());
+        }
+        assert_eq!(coordinates(&b), Some([-33.5, 151.25]));
+        assert!(coordinates(&Meta::parse(&b).encode(20, 10)).is_none());
+        for i in 0..b.len() {
+            assert!(coordinates(&b[..i]).is_none());
+        }
+        b[84] = 0;
+        assert!(coordinates(&b).is_none());
+        let xmp = b"http://ns.adobe.com/xap/1.0/\0<rdf:Description photoshop:City='Berlin'/>";
+        let mut jpeg = vec![255, 216, 255, 225, 0, (xmp.len() + 2) as u8];
+        jpeg.extend(xmp);
+        assert_eq!(shot(&jpeg)["city"], "Berlin");
+    }
     #[test]
     fn full_size_camera_export() {
         let camera = Meta {

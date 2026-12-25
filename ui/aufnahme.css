@@ -1,0 +1,23 @@
+/* Leave the photo itself unobstructed. Keep the strip centered when space permits. */
+#film{--infoWidth:clamp(218px,18vw,276px);--gutter:calc(var(--edge) + var(--infoWidth) + 10px);padding-inline:var(--gutter)}
+#strip{min-width:0}
+#shot{position:absolute;left:var(--edge);width:var(--infoWidth);top:50%;transform:translateY(-50%);display:grid;gap:clamp(3px,.7vh,9px);font-size:12px;color:#ededef;text-shadow:0 1px 5px #0008}
+#shotInfo{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:3px;padding:3px 5px;margin:0 -5px;line-height:16px;text-shadow:inherit}
+#shotInfo>span{display:flex;align-items:center;gap:7px;max-width:100%}
+#shotInfo svg{flex:none;color:#cdcad0}
+#shotInfo span span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#shotPlace{color:#cecbd1;font-size:11.5px}
+#shotInfo:hover,#shotInfo[aria-expanded=true]{background:#ffffff0b}
+.shotKeys{display:flex;align-items:center;gap:12px}
+.shotKeys button{gap:6px;padding:1px 0;color:#d4d1d6;font-size:11.5px;text-shadow:inherit;white-space:nowrap}
+.shotKeys button:hover:enabled{color:white;background:none}
+.shotKeys kbd{display:grid;place-items:center;box-sizing:border-box;width:20px;height:19px;border-radius:5px;border:1px solid #ffffff38;background:#ffffff0c;font:550 11px/1 'Segoe UI',sans-serif;color:#f0eff3}
+.shotKeys button[aria-pressed=true]{color:var(--accent)}
+.shotKeys button[data-act=shotReject][aria-pressed=true]{color:var(--changed)}
+.shotKeys button[aria-pressed=true] kbd,.shotKeys button:hover kbd{color:inherit;border-color:currentColor}
+#fly[data-menu=shot]{width:305px;padding:13px 15px}
+#fly[data-menu=shot] dl{margin:10px 5px 6px;display:grid;grid-template-columns:auto 1fr;gap:10px 14px;line-height:1.45;font-size:12px}
+#fly[data-menu=shot] dt{color:#b6b5bb}
+#fly[data-menu=shot] dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:1150px){#film:has(.tile:nth-child(6)){padding-right:clamp(12px,calc(100vw - 940px),var(--gutter))}}
+@media(max-height:705px){#shotInfo{gap:1px}#shot{gap:2px}}

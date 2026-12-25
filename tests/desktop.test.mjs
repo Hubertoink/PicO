@@ -109,7 +109,21 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await click('#analyzeLook');await p.waitForSelector('#applyGrade:enabled');
     assert.equal(await p.evaluate(()=>gradeJob.patch.darks),15);
     assert.equal(await p.evaluate(()=>p.e.darks),0);
+    assert.equal(await p.locator('dialog[open]').count(),0);
+    assert(await p.isVisible('header nav #grade[aria-pressed=true]'));
+    await click('#revise');await p.check('#allowLooks');
+    await click('#lightOnly');await p.waitForSelector('#applyGrade:enabled');
+    assert.deepEqual(await p.evaluate(()=>gradeJob.patch),{lights:-12,darks:15});
     await click('#revise');await click('[data-idea="0"]');
+    await p.selectOption('#gradeCollection',{label:'Lightframes · CC0 (8)'});
+    await click('#analyzeLook');await p.waitForSelector('#applyGrade:enabled');
+    assert.deepEqual(await p.evaluate(()=>[gradeJob.patch.look,gradeJob.patch.amount,p.e.look]),[1000000,42,0]);
+    await p.locator('#gradeMix').fill('50');await p.waitForSelector('#applyGrade:enabled');
+    assert.equal(await p.evaluate(()=>gradeJob.patch.amount),21);
+    await shots(p,'KI-Filter');
+    await p.uncheck('#useFilter');await p.waitForSelector('#applyGrade:enabled');
+    assert.equal(await p.evaluate(()=>gradeJob.patch.look),undefined);
+    await click('#revise');await p.uncheck('#allowLooks');
     assert((await p.inputValue('#styleWish')).includes('Verträumt'));
     await p.selectOption('#visionModel','gpt-6.3-astra');
     await shots(p,'KI-Anpassen');
@@ -283,7 +297,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert.equal(await p.inputValue('#visionModel'),'gpt-6.3-astra');
     await p.fill('#styleWish','Etwas verträumt und weich');
     await p.click('#analyzeLook');await p.waitForSelector('#applyGrade:enabled');
-    await p.click('[data-act=close]');
+    await p.click('#discardGrade');
     assert.equal(await p.evaluate(()=>JSON.stringify(p.e)),preGrade);
     await p.click('#grade');await p.click('[data-idea="0"]');
     await p.click('#analyzeLook');await p.waitForSelector('#applyGrade:enabled');
@@ -354,7 +368,17 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert.equal(await p.evaluate(()=>project.photos[3].e.glow),40);
     assert(await p.evaluate(()=>project.photos.some(f=>f.variant&&f.name==='3-KI-Version.jpg')));
     await p.click('#grid [data-go="1"]');await p.waitForSelector('#picture:visible');
-    await p.click('[data-mode=looks]');assert.equal(await p.innerText('#presetCount'),'Eigene Looks (2)');await p.click('[data-act=presets]');await p.click('[data-preset="1"]');
+    await p.click('[data-mode=looks]');
+    assert.equal(await p.locator('#templateList').count(),0);
+    await p.selectOption('#packs','@template:0');
+    await p.waitForSelector('[data-template="0"] img');
+    const beforeTemplate=await p.evaluate(()=>JSON.stringify(p.e));
+    await p.click('[data-template="0"]');
+    assert(await p.isVisible('[data-template="0"][aria-pressed=true]'));
+    assert(await p.evaluate(()=>Object.entries(templates[0].edit).every(([k,v])=>p.e[k]===v)));
+    await p.keyboard.press('Control+z');
+    assert.equal(await p.evaluate(()=>JSON.stringify(p.e)),beforeTemplate);
+    assert.equal(await p.innerText('#presetCount'),'Eigene Looks (2)');await p.click('[data-act=presets]');await p.click('[data-preset="1"]');
     assert.deepEqual(await p.evaluate(()=>[p.e.glow,p.e.ev,p.e.s5,p.e.mask.length,p.e.look]),[40,14,-15,0,0]);
     await p.click('#personal [data-act=presets]');await p.click('[data-drop="0"]');await p.click('[data-drop-confirm="0"]');
     assert.equal(await p.innerText('#presetCount'),'Eigene Looks (1)');
@@ -372,6 +396,17 @@ test('Camera sync / only new photos, batch trash, restart and individual trash',
   photo(1);photo(2);photo(3);
   fs.writeFileSync(path.join(dcim,'video.MOV'),'not a photo');
   await run('sync1',async p=>{
+    await p.evaluate(()=>cameraProgress(97));
+    await p.evaluate(()=>setCameraLevel(27,97,'DSCF0076.JPG'));
+    assert.equal(await p.innerText('#syncProgress'),'Foto 28 von 97');
+    assert.equal(await p.getAttribute('.syncPool','aria-valuenow'),'27');
+    await shots(p,'Kamera-Fortschritt');
+    await p.evaluate(()=>setCameraLevel(63,97,'DSCF0040.JPG'));
+    await shots(p,'Kamera-Verlauf');
+    await p.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await p.evaluate(()=>getComputedStyle($('.syncSurface')).animationName),'none');
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.evaluate(()=>hideMenu());
     await p.click('#startCamera');
     await p.waitForSelector('#cameraSync');
     assert.match(await p.innerText('#cameraSync'),/3 Fotos kopieren/);
@@ -398,6 +433,9 @@ test('Camera sync / only new photos, batch trash, restart and individual trash',
     await p.click('#fly [data-act=dismiss]');
   });
   photo(4);
+  const file=path.join(dcim,'DSCF0004.JPG'),jpeg=fs.readFileSync(file);
+  const xmp=Buffer.from('http://ns.adobe.com/xap/1.0/\0<rdf:Description photoshop:City="Berlin"/>');
+  fs.writeFileSync(file,Buffer.concat([jpeg.subarray(0,2),Buffer.from([255,225,0,xmp.length+2]),xmp,jpeg.subarray(2)]));
   await run('sync2',async p=>{
     await p.click('#sideCamera');
     await p.waitForSelector('#cameraSync');
@@ -406,6 +444,21 @@ test('Camera sync / only new photos, batch trash, restart and individual trash',
     await p.waitForFunction(()=>!busy&&project.photos[0].name==='DSCF0004.JPG');
     await p.click('#grid .tile');
     await p.waitForSelector('#picture:visible');
+    await p.waitForFunction(()=>$('#shotPlace').textContent.includes('Berlin'));
+    assert.match(await p.innerText('#shotSize'),/\d+ × \d+ px/);
+    await p.keyboard.press('a');
+    assert.equal(await p.getAttribute('[data-act=shotPick]','aria-pressed'),'true');
+    await p.click('[data-act=shotReject]');
+    assert.equal(await p.getAttribute('[data-act=shotReject]','aria-pressed'),'true');
+    await p.keyboard.press('x');
+    assert.equal(await p.getAttribute('[data-act=shotReject]','aria-pressed'),'false');
+    await shots(p,'Bildinfo');
+    await p.click('#shotInfo');
+    assert.match(await p.innerText('#fly dl'),/Berlin/);
+    await p.click('#fly [data-act=dismiss]');
+    await p.setViewportSize({width:960,height:630});
+    assert(await p.evaluate(()=>$('#shot').getBoundingClientRect().right<$('#film [data-act=prev]').getBoundingClientRect().left));
+    await shots(p,'Bildinfo-Klein');
     await p.keyboard.press('Delete');
     await p.click('#confirmTrash');
     await p.waitForFunction(()=>!busy&&session.projects.length===1&&project.photos.length===1);
@@ -808,7 +861,7 @@ async function testSurround(p){
   assert.equal(await p.locator('#surround').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(32, 32, 35)');
   assert.equal(await p.locator('#rail .hasTags').evaluate(el=>getComputedStyle(el).color),'rgb(255, 178, 203)');
   assert(await p.evaluate(()=>{
-    const rail=document.querySelector('#rail'),grade=document.querySelector('#grade');
+    const rail=document.querySelector('#rail'),grade=rail.lastElementChild;
     const r=rail.getBoundingClientRect(),g=grade.getBoundingClientRect();
     const radius=el=>parseFloat(getComputedStyle(el).borderBottomLeftRadius);
     return Math.abs((r.bottom-g.bottom)-(g.left-r.left))<.1&&Math.abs(radius(rail)-radius(grade)-(g.left-r.left))<.1;

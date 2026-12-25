@@ -30,8 +30,6 @@ section:not(.edited) .toolEye,.fine:not(.tuned)~.toolEye,.activeLook:not(.change
 .slider.edited :is(output,label),#right button.rotated{color:var(--changed)}
 .slider.edited input::-webkit-slider-thumb{background:var(--changed)}
 .rateActions{display:flex;justify-self:end;align-items:center;gap:8px}
-#grade{padding:7px 12px 7px 10px;gap:6px;border:1px solid #ffc3974a;background:linear-gradient(112deg,#ff83451f,#ed866811);color:#ffac85;font-weight:600;border-radius:20px;white-space:nowrap}
-#grade:hover{background:#ff87502e;border-color:#ff965b8f;color:#ffd9c6}
 .variantLabel{position:absolute;top:5px;left:6px;padding:3px 6px;font-size:10px;font-weight:650;color:#ffbe97;background:#1a110edb;border-radius:6px;pointer-events:none}
 @media(max-width:1130px){.topActions [data-act=import]{padding:6px 9px;gap:4px}.rateActions button[data-act=pick] span{display:none}.rateActions{gap:4px}}
 @media(max-width:1000px){header{padding-inline:13px}.topActions button.primary{font-size:11px}}

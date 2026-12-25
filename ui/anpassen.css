@@ -1,23 +1,38 @@
-dialog:has(.gradeGrid,.gradeReview){width:min(1020px,95vw);max-height:93vh}
-.gradeGrid{grid-template-columns:minmax(0,1.52fr) minmax(345px,1fr)}
-.gradeGrid .sourceFrame img{max-height:52vh}
-.gradeGrid .gradeIdeas{gap:6px}
-.gradeGrid .gradeIdeas button{padding:7px 9px;border-radius:20px;white-space:nowrap}
-.gradeGrid button[data-idea][aria-pressed=true]{color:#ffb390;background:#ff895619;border-color:#ff89565c}
-.gradeReview{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:24px}
-.gradeCompare{display:flex;flex-direction:column;min-width:0}
-.gradeCompare .comparePane{flex:1}
-.gradeCompare .chooseView{margin:12px 0 0}
-.gradeCompare .chooseView button{white-space:nowrap}
-.proposed{display:flex;flex-direction:column;gap:12px;min-width:0;align-self:start;width:100%}
-.proposed h3{font-size:20px;letter-spacing:-.03em;line-height:1.2;overflow-wrap:anywhere}
-.proposed .modelName{margin:0;font-size:12px}
-.reason{margin:0;color:#c6c6ca;font-size:13px;line-height:1.5}
+.gradeForm,.proposed{display:flex;flex-direction:column;gap:10px;padding-bottom:8px;min-width:0;font-size:12px}
+#gradeError{color:#ffac8c;line-height:1.5;overflow-wrap:anywhere}
+#gradeError:empty{display:none}
+.gradeForm small,.reason{color:#c6c4ca;font-size:11.5px;line-height:1.45;margin:0}
+.gradeForm label[for=styleWish]{font-weight:600;margin-top:3px;padding-top:12px;border-top:1px solid var(--thin)}
+.gradeForm textarea,.gradeForm select,#gradeTitle{font:inherit;color:inherit;background:#141417a6;border:1px solid var(--thin);padding:8px 10px;border-radius:8px;min-width:0}
+.gradeForm textarea{width:100%;resize:vertical;min-height:60px;line-height:1.45}
+.gradeForm select option{background:#242429}
+.gradeForm .outline,.gradeForm .primary{display:flex;gap:7px;min-height:35px;font-size:12px}
+#lightOnly{color:#ffc49c;background:#ff98590e;border-color:#ff985940}
+#lightOnly:hover:enabled{background:#ff985921}
+#lightOnly+small{margin-top:-5px}
+.gradeIdeas{display:flex;flex-wrap:wrap;gap:5px}
+.gradeIdeas button,.gradeView button{font-size:11.5px;padding:6px 9px;border-radius:16px;background:#ffffff0b}
+.gradeIdeas button:hover,.gradeView button:hover{background:#ffffff16}
+.gradeIdeas button[aria-pressed=true],.gradeView button[aria-pressed=true]{color:#ffb390;background:#ff985925;box-shadow:inset 0 0 0 1px #ff985942}
+.gradeToggle,.gradeModel{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gradeToggle{cursor:pointer;margin-top:4px}
+#allowLooks{appearance:none;display:flex;align-items:center;background:#ffffff25;border-radius:20px;width:32px;height:18px;padding:3px;cursor:pointer;margin:0;transition:background .16s}
+#allowLooks::before{content:"";background:#eceaed;border-radius:50%;width:12px;height:12px;transition:transform .16s}
+#allowLooks:checked{background:var(--accent)}
+#allowLooks:checked::before{transform:translateX(14px);background:#342119}
+#filterChoice select{display:block;width:100%;margin-bottom:5px}
+.gradeModel select{width:70%}
+.gradeView,.gradeActions{display:flex;align-items:center;gap:5px}
+.gradeView button,.gradeActions button{flex:1}
+.gradeActions button,#revise{font-size:12px;padding:9px 5px;gap:5px}
+.gradeActions .primary{flex:1.4}
+.proposed h3{margin:0;font-size:16px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.filterRow.proposedValue{grid-template-columns:auto 1fr auto;color:#ffc49c;overflow-wrap:anywhere}
 .blend{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:13px;font-weight:550;margin-top:3px}
 .blend output,.proposedValue output{color:#ffac82}
 .blend input[type=range]::-webkit-slider-thumb{background:#ff996d}
 .adjustmentList{max-height:clamp(128px,25vh,260px);overflow:auto;border-block:1px solid var(--thin);padding:4px 6px 4px 0;scrollbar-color:#55555b transparent;scrollbar-width:thin}
-.proposedValue{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto 42px;align-items:center;gap:8px;min-height:31px;font-size:12px;cursor:pointer}
+.proposedValue{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto 42px;align-items:center;gap:5px;min-height:31px;font-size:12px;cursor:pointer}
 .proposedValue:is(:hover,:focus-within){background:#ffffff07}
 .proposedValue:not(:has(:checked)){opacity:.55}
 .proposedValue svg,.oldValue{color:var(--muted)}
@@ -25,10 +40,16 @@ dialog:has(.gradeGrid,.gradeReview){width:min(1020px,95vw);max-height:93vh}
 .saveGrade{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer}
 .proposed input[type=checkbox]{margin:0 2px;accent-color:var(--orange)}
 #gradeTitle{width:100%}
-.gradeActions{margin-top:19px;border-top:1px solid var(--line);padding-top:16px}
-#revise{margin-right:auto;gap:6px;color:#d9d9dd}
 .preset small{color:#ffb08c;white-space:nowrap}
-@media(max-height:740px){.proposed{gap:8px}.gradeGrid .sourceFrame img{max-height:49vh}.gradeReview .adjustmentList{max-height:130px}.gradeActions{margin-top:12px;padding-top:12px}.gradeGrid .retouchForm{gap:10px}}
-@media(max-width:1180px){.rateActions [data-act=pick] span{display:none}}
-@media(max-width:1000px){#grade{font-size:12px;padding-inline:8px}.gradeCompare .chooseView{gap:4px}}
+@media(max-height:740px){.proposed,.gradeForm{gap:8px}.proposed .adjustmentList{max-height:130px}}
+@media(max-width:1180px){.rateActions [data-act=pick] span{display:none}header nav button[data-mode]{width:43px}}
+@media(max-height:740px){
+  .gradeForm{gap:6px}
+  .gradeForm label[for=styleWish]{padding-top:7px}
+  .gradeIdeas button{padding:5px 7px}
+  .gradeForm textarea{height:60px}
+  .gradeForm .outline,.gradeForm .primary{padding-block:7px}
+  #lightOnly+small{margin-top:-2px}
+}
+@media(prefers-reduced-motion:reduce){#allowLooks,#allowLooks::before{transition:none}}
 

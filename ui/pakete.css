@@ -1,5 +1,5 @@
-.templateChoice{margin-top:7px}
-.templateChoice select,.textureChoice select{width:100%;text-overflow:ellipsis}
+.templateNote{color:#d2cbd0;font-size:11.5px;line-height:1.45;margin:7px 0}
+.textureChoice select{width:100%;text-overflow:ellipsis}
 #right .textureChoice{margin-bottom:10px}
 #right .textureChoice button{width:31px;height:31px}
 #textures{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-height:108px;overflow:auto;scrollbar-width:thin;padding:3px;margin:0 -3px 7px;scroll-padding:4px}

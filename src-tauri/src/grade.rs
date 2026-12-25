@@ -132,6 +132,62 @@ fn body(image: &str, model: &str, wish: &str, current: &Controls, lut: bool) -> 
         }}
     }))
 }
+const LIGHT: &[&str] = &["ev", "contrast", "lights", "darks", "whites", "blacks"];
+const BUILTINS: [&str; 8] = [
+    "",
+    "warm highlights and cyan shadows",
+    "warm soft pastel film",
+    "cool teal muted blues",
+    "faded desaturated warm",
+    "strong warm amber",
+    "high contrast monochrome",
+    "deep shadows with cool highlights",
+];
+
+// Sample a fixed reference palette locally. No collection names, private LUT files or paths.
+fn profiles(lib: &crate::library::Library, ids: &[usize]) -> Result<Vec<Value>> {
+    ensure!(ids.len() <= 32, "Zu viele Filter.");
+    ids.iter()
+        .map(|&id| {
+            ensure!(id > 0, "Unbekannter Filter");
+            if id < 8 {
+                return Ok(json!(BUILTINS[id]));
+            }
+            let cube = lib.load_lut(id)?.context("Filter fehlt")?;
+            let swatches = [
+                [32., 32., 32.],
+                [128., 128., 128.],
+                [228., 228., 228.],
+                [205., 145., 110.],
+                [70., 130., 190.],
+                [95., 150., 65.],
+            ];
+            Ok(json!(swatches.map(|rgb| cube
+                .sample(rgb)
+                .map(|v| v.round().clamp(0., 255.) as u8))))
+        })
+        .collect()
+}
+fn configure(req: &mut Value, light: bool, looks: &[Value]) {
+    let mut prompt = req["instructions"].as_str().unwrap().to_owned();
+    let schema = &mut req["text"]["format"]["schema"];
+    if light {
+        prompt.push_str("\nOptimize only light for this scene. Balance subject exposure and contrast, preserve skin, highlight detail, black point and lighting intent. No other changes.");
+        schema["properties"]["changes"]["items"]["properties"]["control"]["enum"] = json!(LIGHT);
+    } else if !looks.is_empty() {
+        prompt = prompt.replace(
+            "Keep the existing LUT, framing and local masks.",
+            "Keep framing and masks.",
+        );
+        prompt.push_str("\nOptionally choose ONE filter only if it improves the result. filter=0 keeps the current look. Other indices start at 1 in the following list and replace the look. Set strength to 1-100 percent, usually 15-55, or 0 if skipped. Avoid duplicating the filter effect with sliders. Unnamed filters show RGB outputs for inputs [32,32,32],[128,128,128],[228,228,228],[205,145,110],[70,130,190],[95,150,65]. List in order: ");
+        prompt.push_str(&json!(looks).to_string());
+        schema["properties"]["filter"] =
+            json!({"type":"integer","enum":(0..=looks.len()).collect::<Vec<_>>()});
+        schema["properties"]["strength"] = json!({"type":"integer"});
+        schema["required"] = json!(["title", "reason", "changes", "filter", "strength"]);
+    }
+    req["instructions"] = prompt.into();
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Step {
@@ -141,12 +197,18 @@ struct Step {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Advice {
+    filter: Option<usize>,
+    strength: Option<i32>,
     title: String,
     reason: String,
     changes: Vec<Step>,
 }
 
+#[cfg(test)]
 fn parse(response: &Value, current: &Controls) -> Result<Value> {
+    parse_grade(response, current, false, &[])
+}
+fn parse_grade(response: &Value, current: &Controls, light: bool, ids: &[usize]) -> Result<Value> {
     if response["status"] == "incomplete" {
         bail!("Die Analyse war unvollständig. Bitte den Wunsch kürzer formulieren.")
     }
@@ -192,7 +254,20 @@ fn parse(response: &Value, current: &Controls) -> Result<Value> {
     deltas.retain(|_, d| *d != 0);
     let title: String = raw.title.trim().chars().take(50).collect();
     let reason: String = raw.reason.trim().chars().take(300).collect();
-    Ok(json!({"title":title,"reason":reason,"deltas":deltas}))
+    if light {
+        deltas.retain(|key, _| LIGHT.contains(&key.as_str()));
+    }
+    let mut result = json!({"title":title,"reason":reason,"deltas":deltas});
+    if !light && !ids.is_empty() {
+        if let Some(index) = raw.filter.filter(|&n| n > 0) {
+            let id = ids.get(index - 1).context("Ungültige Filterwahl")?;
+            let strength = raw.strength.unwrap_or(0).clamp(0, 100);
+            if strength > 0 {
+                result["look"] = json!({"id":id,"amount":strength});
+            }
+        }
+    }
+    Ok(result)
 }
 
 #[cfg(any(test, feature = "fixtures"))]
@@ -209,6 +284,7 @@ fn fixture(wish: &str) -> Value {
 
 #[tauri::command]
 pub async fn ai_adjust(
+    data: crate::Data<'_>,
     state: tauri::State<'_, Analysis>,
     serial: u64,
     model: String,
@@ -216,8 +292,17 @@ pub async fn ai_adjust(
     wish: String,
     current: Controls,
     lut: bool,
+    light: bool,
+    filters: Vec<usize>,
 ) -> Cmd<Value> {
-    let request = body(&image, &model, &wish, &current, lut).map_err(crate::explain)?;
+    let mut request = body(
+        &image,
+        &model,
+        if light { "" } else { &wish },
+        &current,
+        lut,
+    )
+    .map_err(crate::explain)?;
     let (tx, rx) = oneshot::channel();
     {
         let mut active = state.0.lock().unwrap();
@@ -227,14 +312,27 @@ pub async fn ai_adjust(
         *active = Some((serial, tx));
     }
     let run = async {
+        let lib = data.inner().clone();
+        let ids = if light { vec![] } else { filters };
+        let chosen = ids.clone();
+        let list = tauri::async_runtime::spawn_blocking(move || profiles(&lib, &chosen)).await??;
+        configure(&mut request, light, &list);
         #[cfg(not(feature = "fixtures"))]
         let reply = assistant::respond(request).await?;
         #[cfg(feature = "fixtures")]
         let reply = {
             let _ = request;
-            fixture(wish.trim())
+            let mut reply = fixture(if light { "" } else { wish.trim() });
+            if !ids.is_empty() {
+                let text = &mut reply["output"][0]["content"][0]["text"];
+                let mut v: Value = serde_json::from_str(text.as_str().unwrap())?;
+                v["filter"] = json!(1);
+                v["strength"] = json!(42);
+                *text = v.to_string().into();
+            }
+            reply
         };
-        let mut result = parse(&reply, &current)?;
+        let mut result = parse_grade(&reply, &current, light, &ids)?;
         if wish.trim().is_empty() {
             if let Some(changes) = result["deltas"].as_object_mut() {
                 changes.retain(|k, _| !CREATIVE.contains(&k.as_str()));
@@ -278,6 +376,38 @@ mod tests {
             "data:image/jpeg;base64,{}",
             base64::engine::general_purpose::STANDARD.encode(bytes)
         )
+    }
+    #[test]
+    fn filter_candidates_and_light_only_are_enforced_locally() {
+        let base = Controls::new();
+        let mut req = body(&photo(28), SOL, "", &base, false).unwrap();
+        let mut light = req.clone();
+        configure(&mut light, true, &[]);
+        assert_eq!(
+            light["text"]["format"]["schema"]["properties"]["changes"]["items"]["properties"]
+                ["control"]["enum"],
+            json!(LIGHT)
+        );
+        configure(&mut req, false, &[json!("warm"), json!("cool")]);
+        assert_eq!(
+            req["text"]["format"]["schema"]["properties"]["filter"]["enum"],
+            json!([0, 1, 2])
+        );
+        let mut reply = fixture("");
+        let text = &mut reply["output"][0]["content"][0]["text"];
+        let mut value: Value = serde_json::from_str(text.as_str().unwrap()).unwrap();
+        value["filter"] = json!(2);
+        value["strength"] = json!(140);
+        *text = value.to_string().into();
+        let only = parse_grade(&reply, &base, true, &[7, 12]).unwrap();
+        assert_eq!(only["deltas"], json!({"lights":-12,"darks":15}));
+        assert!(only.get("look").is_none());
+        assert!(parse(&reply, &base).unwrap().get("look").is_none());
+        assert!(parse_grade(&reply, &base, false, &[7]).is_err());
+        assert_eq!(
+            parse_grade(&reply, &base, false, &[7, 12]).unwrap()["look"],
+            json!({"id":12,"amount":100})
+        );
     }
     #[test]
     fn both_models_only_receive_the_approved_preview() {

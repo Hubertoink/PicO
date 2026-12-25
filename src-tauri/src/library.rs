@@ -344,6 +344,21 @@ impl Library {
         );
         Ok((data, PathBuf::from(path), md.modified()?.into()))
     }
+    pub fn shot_info(&self, id: &str) -> Result<serde_json::Value> {
+        let (path, expected): (String, String) = self.db.lock().unwrap().query_row(
+            "SELECT path,stamp FROM files WHERE id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let file = fs::File::open(path)?;
+        ensure!(
+            stamp(&file.metadata()?)? == expected,
+            "Original wurde geändert"
+        );
+        let mut header = Vec::new();
+        file.take(512 * 1024).read_to_end(&mut header)?;
+        Ok(meta::shot(&header))
+    }
     pub fn preview(&self, id: &str, size: u32) -> Result<Vec<u8>> {
         ensure!(
             valid_id(id) && matches!(size, 420 | 1800),

@@ -103,7 +103,7 @@ impl Cube {
         );
         Ok(())
     }
-    fn sample(&self, input: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn sample(&self, input: [f32; 3]) -> [f32; 3] {
         let mut i = 0;
         let mut fract = [0.; 3];
         let mut stride = 3;

@@ -103,6 +103,7 @@ function bindThumb(im,f){
   if(thumbs.has(f.id))im.src=thumbs.get(f.id);else observer.observe(im);
 }
 function show(){
+  gradeJob=null;
   hideFloating();
   mutedTool='';eyePress=null;fullPreview=null;lastTemplate=null;browsePhoto=null;
   const job=++sequence;stroke=null;lookJob++;collection='';
@@ -126,6 +127,7 @@ function show(){
   if(grid){$('#strip').replaceChildren();renderGrid();return}
   $('#grid').replaceChildren();
   showName();
+  showShot(p);
   $('#count').innerHTML='<b>'+num(files.indexOf(p)+1)+'</b> / '+num(files.length);
   drawFlags();
   $('#strip').replaceChildren(...files.map(f=>tile(f,false)));
@@ -155,6 +157,7 @@ function sidebar(empty){
   $('#details').innerHTML='<div class="title">Bildinfo</div><div>'+esc(p.name)+'</div><div>'+p.w+' × '+p.h+' px</div><div>'+esc(p.date)+'</div><div>'+esc(p.camera||'')+'</div>';
 }
 function drawFlags(){
+  drawShotKeys();
   const pick=$('#rail [data-act=pick]');
   pick.innerHTML=ic('heart',21);
   pick.title=p.flag===1?'Auswahl aufheben (A)':'Zur Auswahl hinzufügen (A)';
@@ -236,6 +239,11 @@ function panel(){
   const layerScroll=$('#textures')?.scrollTop||0,placement=$('#placement')?.open;
   const previousPack=$('#looks')?.dataset.collection,scroll=$('#looks')?.scrollTop||0;
   right.classList.toggle('looksPanel',mode()==='looks');
+  right.classList.toggle('gradePanel',mode()==='ai');
+  if(mode()==='ai'){
+    gradePanel();drawFlags();indicateChanges();positionLayerBox();return;
+  }
+  gradeJob=null;
   const html=mode()==='looks'?'<div class="ptitle">Looks<button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+lookPanel():toolsPanel();
   right.innerHTML=html;metrics();drawFlags();indicateChanges();
   positionLayerBox();
@@ -282,26 +290,31 @@ function lookInfo(){
 function lookPanel(){
   const all=lookInfo(),selected=all.find(l=>l.id===p.e.look);
   const groups=[...new Set(all.map(l=>l.collection))];
-  if(!groups.includes(collection))collection=selected?.collection||'PicO';
-  const options=groups.map(s=>'<option '+(s===collection?'selected':'')+' value="'+esc(s)+'">'+esc(s)+' ('+all.filter(l=>l.collection===s).length+')</option>').join('');
-  const gallery=all.filter(l=>l.collection===collection).map(({name,id,size})=>
+  const packs=[...new Set(templates.map(t=>t.collection))];
+  const pack=packs.find((_,i)=>collection==='@template:'+i);
+  if(pack==null&&!groups.includes(collection))collection=selected?.collection||'PicO';
+  const options='<optgroup label="Farbfilter">'+groups.map(s=>'<option '+(s===collection?'selected':'')+' value="'+esc(s)+'">'+esc(s)+' ('+all.filter(l=>l.collection===s).length+')</option>').join('')+'</optgroup>'+
+    (packs.length?'<optgroup label="Vorlagen mit Reglern">'+packs.map((s,i)=>'<option '+(pack===s?'selected':'')+' value="@template:'+i+'">Vorlagen · '+esc(s)+' ('+templates.filter(t=>t.collection===s).length+')</option>').join('')+'</optgroup>':'');
+  const gallery=pack!=null?templates.map((t,i)=>t.collection!==pack?'':'<button data-template="'+i+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(lastTemplate?.index===i)+'"><span></span><small>'+esc(t.name)+'</small></button>').join(''):all.filter(l=>l.collection===collection).map(({name,id,size})=>
     '<button data-look="'+id+'" title="'+esc(name)+(size?' · '+size+'³':'')+'" aria-pressed="'+(p.e.look===id)+'"><span></span><small>'+esc(name)+'</small></button>').join('');
   const detail=fine?slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]):'';
   return '<div id="personal"><button data-act="presets" aria-haspopup="true"><span id="presetCount">Eigene Looks ('+session.presets.length+')</span>'+ic('down',14)+'</button><button data-act="remember" title="Aktuellen Look speichern" aria-label="Look speichern">'+ic('save',18)+'</button></div>'+
-    templateChooser()+'<div class="collection"><select id="packs" aria-label="LUT-Sammlung">'+options+'</select><button data-act="cube" title="LUTs, Vorlagen und Overlays importieren">'+ic('plus')+'</button></div>'+
-    '<div id="looks">'+gallery+'</div><div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
-    slider(['amount','Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div>'+detail+'</div>'+
+    '<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select><button data-act="cube" title="LUTs, Vorlagen und Overlays importieren">'+ic('plus')+'</button></div>'+
+    (pack!=null?'<p class="templateNote">Vorlagen ändern Regler und teils den Farbfilter. Strg+Z macht den Schritt rückgängig.</p>':'')+
+    '<div id="looks">'+gallery+'</div>'+
+    (pack!=null&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
+    slider(['amount',pack!=null?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div>'+detail+'</div>')+
     '<button data-act="batch" class="outline">'+ic('stack')+'Look auf Auswahl</button>';
 }
 let lookJob=0;
 async function drawLooks(){
   const job=++lookJob;
   if(!currentImage||mode()!=='looks')return;
-  const target=p,buttons=$$('[data-look]');
+  const target=p,buttons=$$('[data-look],[data-template]');
   async function next(){
     while(buttons.length&&job===lookJob&&target===p&&mode()==='looks'){
       const b=buttons.shift();
-      const edit={...target.e,amount:95,look:+b.dataset.look,mask:[]};
+      const edit=b.dataset.template!=null?templateEdit(+b.dataset.template):{...target.e,amount:95,look:+b.dataset.look,mask:[]};
       try{
         const img=await getImage(target,420,edit);
         if(b.isConnected&&job===lookJob)b.firstElementChild.replaceChildren(img);
@@ -445,23 +458,31 @@ async function paint(){
   if(drag?.layer&&drag.moved&&drawPlacement())return;
   if(painting){pending=true;return}
   const job=sequence,f=p,original=compare,img=currentImage,omit=mutedTool;
-  const stillCurrent=()=>job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
+  const review=gradeJob?.after?gradeJob:null;
+  const stillCurrent=()=>review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
   painting=true;pending=false;
   try{
     const edit=omit?{...f.e,...categoryDefaults(omit)}:f.e;
     // Keep one full frame so releasing the eye restores it without rendering twice.
     const key=original||omit?null:JSON.stringify(edit);
     let out=img;
-    if(!original&&changed(edit)){
+    if(review)out=original?review.before:review.after;
+    else if(!original&&changed(edit)){
       out=key&&fullPreview?.key===key?fullPreview.image:await getImage(f,1800,edit);
     }
     if(!stillCurrent()||drag?.layer&&drag.moved&&drawPlacement())return;
-    if(key)fullPreview={key,image:out};
+    if(key&&!review)fullPreview={key,image:out};
     const c=$('#photo');c.width=out.width;c.height=out.height;c.getContext('2d').drawImage(out,0,0);
+    if(review&&!original&&review.split){
+      const ctx=c.getContext('2d'),x=c.width*review.split/100;
+      ctx.save();ctx.beginPath();ctx.rect(0,0,x,c.height);ctx.clip();
+      ctx.drawImage(review.before,0,0,c.width,c.height);ctx.restore();
+      if(x<c.width){ctx.fillStyle='#fffc';ctx.fillRect(x-1,0,2,c.height)}
+    }
     updateSurround(c);stats=measure(c);metrics();
     $('#stage').classList.remove('unavailable');
     $('#picture').style.visibility='visible';
-    $('#before').textContent=omit?'Ohne '+toolName(omit):'Original';
+    $('#before').textContent=omit?'Ohne '+toolName(omit):review?'Vorher':'Original';
     $('#before').hidden=!compare&&!omit;
     $('[data-act="compare"]').setAttribute('aria-pressed',compare);
     $('#guides').hidden=group!=='crop'||compare||!!omit||mode()!=='edit';
@@ -673,8 +694,8 @@ $('#cube').onchange=async ev=>{
 };
 const actions={
   toOverlays:()=>{dlg.close();goToOverlays()},
-  toTemplates:()=>{dlg.close();switchMode('looks');$('#templateList')?.focus()},
-  grade:gradeDialog,retouch:retouchDialog,generate:generateRetouch,acceptCopy:acceptRetouch,
+  toTemplates:()=>{dlg.close();switchMode('looks');collection='@template:0';panel();drawLooks();$('#packs')?.focus()},
+  retouch:retouchDialog,generate:generateRetouch,acceptCopy:acceptRetouch,
   removeKey:async()=>{await invoke('ai_key',{key:''});await editKeyForm()},
   bandreset:()=>adjust({['h'+band]:0,['s'+band]:0,['l'+band]:0}),
   noLook:()=>resetCategory('look'),
@@ -689,6 +710,7 @@ const actions={
   closeDelivery:()=>closeDeliveryToast(),
   includeCurrent:()=>{flag(p,1);exportMenu()},
   camera:()=>cameraMenu('detect'),trashBatch:()=>confirmTrash(true),trashPhoto:()=>confirmTrash(false),
+  shotInfo:shotMenu,shotPick:()=>flag(p,1),shotReject:()=>flag(p,2),
   include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||changed(f.e)))f.flag=1;show();save();exportMenu()},
   open:openFolder,folders,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
   import:()=>overview(false),export:()=>overview(true),stop:()=>{cancelled=true},similar:scanSimilar,
@@ -754,6 +776,7 @@ document.addEventListener('click',async ev=>{
     if(section)section.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   if(d.ratio!=null)adjust({ratio:+d.ratio,x:.5,y:.5,zoom:100});
+  if(d.template!=null){applyTemplate(+d.template);return}
   if(d.look!=null)adjust({look:+d.look});
   if(d.tag!=null){
     if(mode()==='grid'){

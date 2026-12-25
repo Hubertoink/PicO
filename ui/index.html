@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="kreativ.css">
 <link rel="stylesheet" href="pakete.css">
 <link rel="stylesheet" href="kamera.css">
+<link rel="stylesheet" href="aufnahme.css">
 </head>
 <body class="start">
 <div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
@@ -32,6 +33,7 @@
     <button data-mode="grid" data-i="image" title="Arbeitstisch"></button>
     <button data-mode="edit" data-i="sliders" title="Bearbeiten"></button>
     <button data-mode="looks" data-i="magic" title="Looks"></button>
+    <button id="grade" data-i="stars" data-mode="ai" title="KI anpassen" aria-label="KI anpassen"></button>
   </nav>
   <div class="topActions">
     <div id="editActions">
@@ -64,7 +66,6 @@
     <button data-act="pick" title="Zur Auswahl hinzufügen (A)"></button>
     <button data-act="tag" data-i="tag" title="Tags hinzufügen und verwalten" aria-controls="left" aria-expanded="false"></button>
     <button data-act="more" data-i="more" title="Weitere Fotoaktionen" aria-haspopup="true"></button>
-    <button id="grade" data-i="stars" data-act="grade" title="KI anpassen"></button>
   </div>
   <aside id="left" aria-label="Bibliothek">
     <div class="sidebody">
@@ -101,6 +102,15 @@
         <span id="before" role="status" hidden>Original</span>
       </div>
       <div id="film">
+        <div id="shot">
+          <button id="shotInfo" data-act="shotInfo" title="Bildinformationen" aria-haspopup="true" aria-expanded="false">
+            <span id="shotSize"></span><span id="shotPlace"></span>
+          </button>
+          <div class="shotKeys">
+            <button data-act="shotPick" aria-keyshortcuts="A"><kbd>A</kbd><span>Auswählen</span></button>
+            <button data-act="shotReject" aria-keyshortcuts="X"><kbd>X</kbd><span>Aussortieren</span></button>
+          </div>
+        </div>
         <button data-act="prev" title="Vorheriges Foto (←)" data-i="left"></button>
         <div id="strip"></div>
         <button data-act="next" title="Nächstes Foto (→)" data-i="right"></button>
@@ -132,6 +142,7 @@
 <script src="komfort.js"></script>
 <script src="studio.js"></script>
 <script src="kamera.js"></script>
+<script src="aufnahme.js"></script>
 <script src="pico.js"></script>
 </body>
 </html>

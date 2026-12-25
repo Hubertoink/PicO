@@ -33,12 +33,11 @@ async function retouchDialog(){
   }finally{busy=false}
 }
 function validatePrompt(){
-  if($('#analyzeLook'))$('#analyzeLook').disabled=!gradeJob?.available;
   if($('#instructions'))$('[data-act=generate]').disabled=!retouchJob?.available||!$('#instructions').value.trim();
 }
 async function editKeyForm(){
-  const job=gradeJob||retouchJob,status=await invoke('ai_status');
-  if(!job||job!==(gradeJob||retouchJob)||!$('#keySlot'))return;
+  const job=retouchJob,status=await invoke('ai_status');
+  if(!job||job!==retouchJob||!$('#keySlot'))return;
   job.available=status.available;
   $('#keySlot').innerHTML=status.available?
     '<div class="keyOK">'+ic('check',14)+(status.saved?'API-Schlüssel gespeichert':'API-Schlüssel verfügbar')+(status.saved?'<button data-act="removeKey">Entfernen</button>':'')+'</div>':

@@ -56,41 +56,52 @@ function gradeSummary(k,e){
   if(k==='aura')return 'Rand '+e.aura_width+' % · Wölbung '+e.aura_warp+' · Licht '+e.aura_glow;
   return gradHex(e).toUpperCase()+' · '+e.grad_angle+'° · Beginn '+e.grad_start+' % · Länge '+e.grad_length+' %';
 }
-async function gradeDialog(){
-  if(!project||!p||busy||dlg.open)return;
-  const job=gradeJob={source:p,base:{...p.e},wish:'',serial:++gradeSerial};
-  busy=true;
-  dialog('KI anpassen','<p>Vorschau wird lokal vorbereitet …</p><progress></progress>',false);
-  try{
-    const img=await getImage(job.source,1800,job.base);
-    const scale=Math.min(1,1024/Math.max(img.width,img.height));
-    const canvas=surface(img.width*scale,img.height*scale);
-    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-    job.frame=canvas.toDataURL('image/jpeg',.9);
-    job.resolution=canvas.width+' × '+canvas.height;
-    const before=surface(img.width,img.height);
-    before.getContext('2d').drawImage(img,0,0);
-    job.before={url:before.toDataURL('image/png'),w:img.width,h:img.height};
-    await gradeForm(job);
-  }finally{busy=false}
+// Only eligible colour filters enter the candidate list. Templates can change
+// unrelated sliders, so they stay in the manual gallery.
+function gradeCollections(){
+  const groups=new Map(),sets=[];
+  for(const item of lookInfo()){
+    if(!item.id)continue;
+    if(!groups.has(item.collection))groups.set(item.collection,[]);
+    groups.get(item.collection).push(item.id);
+  }
+  for(const [name,ids] of groups){
+    for(let i=0;i<ids.length;i+=32){
+      const filters=ids.slice(i,i+32);
+      const count=ids.length<=32?ids.length:(i+1)+'–'+(i+filters.length);
+      sets.push({label:name+' ('+count+')',filters});
+    }
+  }
+  return sets;
 }
-async function gradeForm(job){
-  job.revision=(job.revision||0)+1;
-  job.preview=null;
-  dialog('KI anpassen',
-    '<div class="retouchGrid gradeGrid"><div class="sourceFrame"><img id="sendPhoto" alt="Dieses JPEG wird zur Analyse gesendet"><div class="sourceInfo"><span>'+esc(job.source.name)+'</span><span>'+job.resolution+' px · ohne EXIF</span></div></div>'+
-    '<div class="retouchForm"><label for="styleWish">Welchen Look möchtest du?</label>'+
-    '<textarea id="styleWish" rows="3" maxlength="700" placeholder="Zum Beispiel verträumt, mit weichem Licht und warmen Hauttönen …"></textarea>'+
-    '<div class="examples gradeIdeas">'+gradeIdeas.map(([label],i)=>'<button data-idea="'+i+'">'+label+'</button>').join('')+'</div>'+
-    '<p class="notice">Lass das Feld leer für eine natürliche Korrektur von Licht und Farbe.</p>'+
-    '<div class="outputSettings"><label for="visionModel">Modell</label><select id="visionModel">'+Object.entries(visionModels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></div>'+
-    '<div id="keySlot"></div>'+
-    '<p class="notice">„Analysieren“ sendet die gezeigte Vorschau, die Reglerwerte und deinen Wunsch an OpenAI. Die Analyse kostet API-Guthaben. PicO berechnet den Look lokal in deinen Werkzeugen.</p>'+
-    '<div id="genError" role="alert"></div><div class="actions"><button data-act="close">Abbrechen</button><button class="primary" id="analyzeLook" disabled>'+ic('magic')+'Analysieren</button></div></div></div>');
-  $('#sendPhoto').src=job.frame;
-  const wish=$('#styleWish'),select=$('#visionModel');
+function gradePanel(){
+  const job=gradeJob={source:p,base:{...p.e},wish:'',revision:0,pack:0,looks:false};
+  gradeForm(job);
+}
+function gradeForm(job){
+  job.revision++;job.preview=null;job.after=null;compare=false;
+  const sets=gradeCollections();
+  $('#right').innerHTML='<div class="ptitle">KI anpassen</div><div class="gradeForm">'+
+    '<button class="outline" id="lightOnly" disabled>'+ic('light',18)+'Licht optimieren</button>'+
+    '<small>Nur Belichtung und Tonwerte.</small>'+
+    '<label for="styleWish">Eigener Wunsch</label>'+
+    '<textarea id="styleWish" rows="3" maxlength="700" placeholder="Leer lassen für natürliches Licht und ausgewogene Farben …"></textarea>'+
+    '<div class="gradeIdeas">'+gradeIdeas.map(([label],i)=>'<button data-idea="'+i+'">'+label+'</button>').join('')+'</div>'+
+    '<label class="gradeToggle">Looks mitverwenden<input id="allowLooks" type="checkbox" role="switch"></label>'+
+    '<div id="filterChoice" hidden><select id="gradeCollection" aria-label="Filter für die KI">'+sets.map(({label},i)=>'<option value="'+i+'">'+esc(label)+'</option>').join('')+'</select>'+
+    '<small>Optionaler Filtervorschlag anhand von Stilbeschreibungen oder Farbproben.</small></div>'+
+    '<label class="gradeModel">Modell<select id="visionModel">'+Object.entries(visionModels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
+    '<small>Beide Aktionen senden Vorschau (bis 1024 px, ohne EXIF), Regler und ggf. Wunsch an OpenAI. Es fallen API-Kosten an.</small>'+
+    '<div id="gradeError" role="alert"></div><button id="gradeKey" class="outline" hidden>OpenAI einrichten</button>'+
+    '<button class="primary" id="analyzeLook" disabled>'+ic('stars',17)+'Analysieren</button></div>';
+  $('#right').scrollTop=0;
+  const wish=$('#styleWish'),select=$('#visionModel'),allow=$('#allowLooks'),pack=$('#gradeCollection');
   select.value=Object.hasOwn(visionModels,session.visionModel)?session.visionModel:'gpt-6.2-sol';
   select.onchange=()=>{session.visionModel=select.value;save()};
+  pack.value=job.pack;pack.onchange=()=>job.pack=+pack.value;
+  allow.checked=job.looks;
+  allow.onchange=()=>{job.looks=allow.checked;$('#filterChoice').hidden=!job.looks};
+  allow.onchange();
   const syncWish=()=>{
     job.wish=wish.value;
     for(const b of $$('[data-idea]'))b.setAttribute('aria-pressed',gradeIdeas[b.dataset.idea][1]===wish.value);
@@ -100,53 +111,87 @@ async function gradeForm(job){
     wish.value=b.getAttribute('aria-pressed')==='true'?'':gradeIdeas[b.dataset.idea][1];
     syncWish();wish.focus();
   };
-  $('#analyzeLook').onclick=()=>analyzeLook(job,select.value);
-  await editKeyForm();
-  if(job===gradeJob&&dlg.open)wish.focus();
+  $('#gradeKey').onclick=()=>settings('openai');
+  $('#analyzeLook').onclick=()=>analyzeLook(job,select.value,false,job.looks?sets[job.pack].filters:[]);
+  $('#lightOnly').onclick=()=>analyzeLook(job,select.value,true,[]);
+  gradeStatus(job);
 }
-async function analyzeLook(job,model){
-  if(job!==gradeJob||!job.available||busy)return;
+async function gradeStatus(job){
+  try{
+    const status=await invoke('ai_status');
+    if(job!==gradeJob||!$('#analyzeLook'))return;
+    $('#analyzeLook').disabled=$('#lightOnly').disabled=!status.available;
+    $('#gradeKey').hidden=status.available;
+    $('#analyzeLook').hidden=!status.available;
+    $('#visionModel').value=session.visionModel||'gpt-6.2-sol';
+  }catch(err){
+    if(job===gradeJob&&$('#gradeError'))$('#gradeError').textContent=String(err);
+  }
+}
+document.querySelector('dialog').addEventListener('close',()=>{
+  if(gradeJob&&$('#analyzeLook'))gradeStatus(gradeJob);
+});
+function lockGrade(locked){
+  busy=locked;
+  for(const el of $$('header,#layout > :not(#right)'))el.inert=locked;
+}
+async function analyzeLook(job,model,light,filters){
+  if(job!==gradeJob||busy)return;
   job.model=model;
+  const serial=job.serial=++gradeSerial;
   const current=Object.fromEntries(Object.keys(gradeControls()).filter(k=>job.base[k]!==0).map(k=>[k,job.base[k]]));
-  const form=$('.gradeGrid .retouchForm');
-  busy=true;form.hidden=true;$('.dialogtitle button').hidden=true;
-  form.insertAdjacentHTML('afterend','<div class="waitRetouch"><b>'+visionModels[model]+' analysiert dein Foto</b><progress></progress><p>PicO wartet auf die Einstellungen. Dein Bild bleibt bis zum Übernehmen unverändert.</p><button id="cancelGrade" class="outline">Anfrage abbrechen</button></div>');
+  lockGrade(true);
+  $('#right').innerHTML='<div class="ptitle">KI anpassen</div><div class="gradeForm"><strong>'+visionModels[model]+' analysiert dein Foto …</strong><progress></progress><button id="cancelGrade" class="outline">Anfrage abbrechen</button></div>';
   $('#cancelGrade').onclick=()=>{
-    invoke('cancel_adjustment',{serial:job.serial}).catch(()=>{});
-    gradeJob=null;busy=false;dlg.close();
+    invoke('cancel_adjustment',{serial}).catch(()=>{});
+    job.serial=null;lockGrade(false);gradeForm(job);
   };
   try{
-    const advice=await invoke('ai_adjust',{serial:job.serial,model,image:job.frame,wish:job.wish.trim(),current,lut:!!(job.base.look&&job.base.amount)});
-    if(job!==gradeJob)return;
-    if(!Object.keys(gradeValues(job.base,advice.deltas,100)).length)throw new Error(advice.reason||'Keine sinnvolle Änderung verfügbar. Probiere einen anderen Wunsch.');
+    const img=await getImage(job.source,1800,job.base);
+    if(job.serial!==serial)return;
+    job.before=img;
+    const scale=Math.min(1,1024/Math.max(img.width,img.height));
+    const canvas=surface(img.width*scale,img.height*scale);
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    const image=canvas.toDataURL('image/jpeg',.9);
+    const advice=await invoke('ai_adjust',{serial,model,image,wish:light?'':job.wish.trim(),current,lut:!!(job.base.look&&job.base.amount),light,filters});
+    if(job!==gradeJob||job.serial!==serial)return;
+    if(!advice.look&&!Object.keys(gradeValues(job.base,advice.deltas,100)).length)throw new Error(advice.reason||'Keine sinnvolle Änderung verfügbar.');
     job.advice=advice;
     reviewLook(job);
   }catch(error){
-    if(job!==gradeJob)return;
-    form.hidden=false;$('.waitRetouch')?.remove();$('.dialogtitle button').hidden=false;
-    $('#genError').textContent=error.message||String(error);
-  }finally{if(job===gradeJob)busy=false}
+    if(job!==gradeJob||job.serial!==serial)return;
+    gradeForm(job);
+    $('#gradeError').textContent=error.message||String(error);
+  }finally{if(job.serial===serial)lockGrade(false)}
 }
 function reviewLook(job){
-  const {advice,base,before}=job,controls=gradeControls();
+  const {advice,base}=job,controls=gradeControls();
   const keys=[...new Set(Object.keys(gradeValues(base,advice.deltas,100)).map(creativeOwner))];
   const title=advice.title||'Mein Look';
-  dialog('Anpassung prüfen',
-    '<div class="gradeReview"><div class="gradeCompare">'+comparisonView()+'</div>'+
-    '<div class="proposed"><div class="modelName">'+ic('magic')+visionModels[job.model]+'</div><h3>'+esc(title)+'</h3><p class="reason">'+esc(advice.reason)+'</p>'+
+  const filter=advice.look&&lookInfo().find(item=>item.id===advice.look.id);
+  $('#right').innerHTML='<div class="ptitle">KI-Vorschlag<button id="revise" title="Wunsch ändern">'+ic('left',16)+'Zurück</button></div>'+
+    '<div class="proposed"><h3>'+esc(title)+'</h3><p class="reason">'+esc(advice.reason)+'</p>'+
+    '<div class="gradeView"><button data-split="100">Vorher</button><button data-split="50">Vergleich</button><button data-split="0">Nachher</button></div>'+
     '<label class="blend"><span>Stärke</span><output id="mixValue" for="gradeMix"></output><input id="gradeMix" type="range" min="0" max="100" value="100"></label>'+
-    '<div class="adjustmentList">'+keys.map(k=>gradeRow(k,base,controls)).join('')+'</div>'+
+    '<div class="adjustmentList">'+(filter?'<label class="proposedValue filterRow"><input type="checkbox" checked id="useFilter"><span>Filter · '+esc(filter.name)+'</span><output id="filterAmount"></output></label>':'')+keys.map(k=>gradeRow(k,base,controls)).join('')+'</div>'+
     '<label class="saveGrade"><input id="keepGrade" type="checkbox">Als eigenen Look speichern</label>'+
     '<input id="gradeTitle" aria-label="Name des Looks" hidden maxlength="50" value="'+esc(title)+'">'+
-    '<div id="genError" role="alert"></div></div></div>'+
-    '<div class="actions gradeActions"><button id="revise">'+ic('left',15)+'Wunsch ändern</button><button data-act="close">Verwerfen</button><button id="applyGrade" class="primary" disabled>'+ic('check',16)+'Übernehmen</button></div>');
-  initComparison(before,before);
-  $('[data-split="0"]').click();
+    '<div id="gradeError" role="alert"></div>'+
+    '<div class="gradeActions"><button id="discardGrade">Verwerfen</button><button id="applyGrade" class="primary" disabled>'+ic('check',16)+'Übernehmen</button></div></div>';
+  $('#right').scrollTop=0;
+  for(const button of $$('.gradeView button'))button.onclick=()=>{
+    job.split=+button.dataset.split;compare=false;
+    for(const b of $$('.gradeView button'))b.setAttribute('aria-pressed',b===button);
+    paint();
+  };
+  $('.gradeView [data-split="0"]').click();
+  $('#discardGrade').onclick=()=>switchMode('edit');
+  $('#revise').onclick=()=>{gradeForm(job);paint()};
   $('#keepGrade').onchange=()=>{
     $('#gradeTitle').hidden=!$('#keepGrade').checked;
     if(!$('#gradeTitle').hidden)$('#gradeTitle').select();
   };
-  $('#revise').onclick=()=>gradeForm(job).catch(problem);
   const refresh=()=>{
     const mix=+$('#gradeMix').value;
     $('#mixValue').textContent=mix+' %';
@@ -157,13 +202,18 @@ function reviewLook(job){
       $('#change-'+k).textContent=display(k,patch[k]??base[k]);
       if(Object.hasOwn(creativeTools,k))$('#effect-'+k).textContent=gradeSummary(k,{...base,...patch});
     }
-    if($('#split').value==='100')$('[data-split="0"]').click();
+    if(filter){
+      const amount=$('#useFilter').checked?Math.round(advice.look.amount*mix/100):0;
+      if(amount)Object.assign(patch,categoryDefaults('look'),{look:filter.id,amount});
+      $('#filterAmount').textContent=amount?amount+' %':'Aus';
+    }
+    if(job.split===100)$('.gradeView [data-split="0"]').click();
     $('#applyGrade').disabled=true;
     job.preview={patch,revision:++job.revision};
     renderGrade(job);
   };
   $('#gradeMix').oninput=refresh;
-  for(const box of $$('[data-apply-key]'))box.onchange=refresh;
+  for(const box of $$('[data-apply-key],#useFilter'))box.onchange=refresh;
   $('#applyGrade').onclick=()=>applyGrade(job);
   refresh();
 }
@@ -177,22 +227,14 @@ async function renderGrade(job){
       job.preview=null;
       try{
         const values=Object.keys(patch);
-        let url=job.before.url;
-        if(values.length){
-          const image=await getImage(job.source,1800,{...job.base,...patch});
-          if(job!==gradeJob||job.revision!==revision)continue;
-          const frame=surface(image.width,image.height);
-          frame.getContext('2d').drawImage(image,0,0);
-          url=frame.toDataURL('image/jpeg',.98);
-        }
-        const loaded=new Image();loaded.src=url;await loaded.decode();
-        if(job!==gradeJob||job.revision!==revision||!dlg.open)continue;
-        $('#afterPhoto').src=url;
-        job.patch=patch;
-        $('#genError').textContent='';
+        const after=values.length?await getImage(job.source,1800,{...job.base,...patch}):job.before;
+        if(job!==gradeJob||job.revision!==revision)continue;
+        job.after=after;job.patch=patch;
+        paint();
+        $('#gradeError').textContent='';
         $('#applyGrade').disabled=!values.length;
       }catch(err){
-        if(job===gradeJob&&job.revision===revision&&dlg.open)$('#genError').textContent=String(err);
+        if(job===gradeJob&&job.revision===revision)$('#gradeError').textContent=String(err);
       }
     }
   }finally{job.rendering=false}
@@ -207,25 +249,18 @@ function applyGrade(job){
     if(!name){$('#gradeTitle').focus();return}
     const deltas={},edit={};
     for(const [k,val] of Object.entries(job.patch)){
-      if(creativeKeys.includes(k)){
+      if(categoryKeys('look').includes(k))edit[k]=val;
+      else if(creativeKeys.includes(k)){
         for(const key of categoryKeys(creativeOwner(k)))edit[key]=job.patch[key]??job.base[key];
       }else deltas[k]=val-job.base[k];
     }
     session.presets.push({name,deltas,edit});
   }
-  gradeJob=null;dlg.close();
-  if(mode()==='edit'){
-    group=[...Object.keys(creativeTools),'light','color','mixer','detail','fx'].find(g=>categoryKeys(g).some(k=>k in job.patch))||group;
-    if(Object.hasOwn(creativeTools,group))session.toolTab='creative';
-  }
+  gradeJob=null;session.mode='edit';updateNav();
+  group=[...Object.keys(creativeTools),'light','color','mixer','detail','fx'].find(g=>categoryKeys(g).some(k=>k in job.patch))||group;
+  if(Object.hasOwn(creativeTools,group))session.toolTab='creative';
   adjust(job.patch);
   $('#right .section[aria-expanded=true]')?.parentElement.scrollIntoView({block:'nearest'});
   toast('Anpassung übernommen · Strg+Z zum Rückgängigmachen');
 }
-document.querySelector('dialog').addEventListener('close',()=>{
-  if(!document.querySelector('dialog').open){
-    gradeJob=null;
-    if(document.querySelector('.gradeGrid,.gradeReview'))document.querySelector('.modal').replaceChildren();
-  }
-});
 

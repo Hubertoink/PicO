@@ -144,7 +144,7 @@ function openAIPage(panel){
     '<label>API-Schlüssel<input type="password" id="openAISecret" autocomplete="new-password" placeholder="Schlüssel einfügen" required></label>'+
     '<div id="authError" role="alert"></div><div class="actions"><button type="button" id="clearAI" hidden>Entfernen</button><button class="primary">Schlüssel speichern</button></div></form>'+
     keyNote()+'<div class="prefBlock"><label for="defaultVision">Modell für „KI anpassen“</label><select id="defaultVision">'+
-    options(visionModels,session.visionModel)+'</select><small>PicO merkt sich auch die letzte Auswahl im KI-Dialog.</small></div>';
+    options(visionModels,session.visionModel)+'</select><small>PicO merkt sich auch die letzte Auswahl im KI-Bereich.</small></div>';
   const badge=$('#aiState'),input=$('#openAISecret'),clear=$('#clearAI');
   let version=0;
   function showState(state){

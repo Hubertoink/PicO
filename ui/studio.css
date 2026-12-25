@@ -76,10 +76,8 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #rail button:focus-visible{outline-offset:-2px}
 #rail button:hover:enabled,#rail button[aria-expanded=true]{background:#ffffff0e;color:#fff}
 #rail button svg{width:21px;height:21px}
-#rail #libraryButton,#rail [aria-pressed=true],#rail button[aria-expanded=true],#rail #grade{color:var(--accent)}
+#rail #libraryButton,#rail [aria-pressed=true],#rail button[aria-expanded=true]{color:var(--accent)}
 #rail [data-act=pick][aria-pressed=true] svg path:first-child{opacity:1}
-#rail #grade{margin-top:5px;background:#ff985917}
-#rail #grade:hover{background:#ff98592b}
 #rail [data-act=more] svg{width:24px;height:24px}
 #rail [data-act=more] svg [opacity]{display:none}
 #rail .hasTags::after,#rail .out::after,.toolTabs .hasChanges[aria-pressed=false]::after{content:"";width:5px;height:5px;border-radius:50%;position:absolute;right:5px;top:5px;background:var(--changed)}
