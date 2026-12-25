@@ -472,10 +472,11 @@ async function paint(){
   if(painting){pending=true;return}
   const job=sequence,f=p,original=compare,img=currentImage,omit=mutedTool;
   const review=gradeJob?.after?gradeJob:null;
-  const stillCurrent=()=>review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
+  const facePreview=drag?.preview;
+  const stillCurrent=()=>facePreview===drag?.preview&&review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
   painting=true;pending=false;
   try{
-    const edit=omit?{...f.e,...categoryDefaults(omit)}:f.e;
+    const edit=omit?{...f.e,...categoryDefaults(omit)}:facePreview??f.e;
     // Keep one full frame so releasing the eye restores it without rendering twice.
     const key=original||omit?null:JSON.stringify(edit);
     let out=img;
@@ -552,7 +553,7 @@ $('#right').addEventListener('dblclick',e=>{
 });
 $('#stage').onpointerdown=ev=>{
   if(!currentImage||compare||ev.button!==0||stroke||drag||busy||!ev.isPrimary)return;
-  if(mode()==='edit'&&group==='faces'&&$('#picture.addFace')){startFace(ev);return}
+  if(mode()==='edit'&&group==='faces'&&!mutedTool&&!ev.shiftKey&&startFace(ev))return;
   if(ev.target.closest('#layerBox')&&(ev.target.dataset.spin||!(ev.shiftKey&&magnify>1))){startPlacement(ev);return}
   const crop=group==='crop'&&mode()==='edit'&&magnify===1;
   if(!crop&&magnify===1)return;
@@ -560,7 +561,7 @@ $('#stage').onpointerdown=ev=>{
   drag={crop,x:ev.clientX,y:ev.clientY,e:{...p.e},offset:{...offset}};
 };
 $('#stage').onpointermove=ev=>{
-  if(!drag)return;
+  if(!drag){hoverFace(ev);return}
   if(drag.face){moveFace(ev);return}
   if(drag.layer){movePlacement(ev);return}
   const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;

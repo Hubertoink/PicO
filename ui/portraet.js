@@ -5,7 +5,7 @@ function faceForm(){
   const n=p.e.faces.length;
   return '<div id="faceTools"><button class="outline" id="detectFaces">'+ic('faces',17)+(n?'Neu erkennen':'Gesichter aufhellen')+'</button>'+
     '<button class="outline" id="manualFace" title="Gesicht von Hand markieren" aria-label="Gesicht von Hand markieren" aria-pressed="false">'+ic('plus',17)+'</button></div>'+
-    '<p id="faceStatus" role="status">'+(n?'Klicke auf ein Gesicht, um es ein- oder auszuschalten.':'Erkennung auf diesem Gerät. Mit + kannst du ein Gesicht selbst markieren.')+'</p>'+
+    '<p id="faceStatus" role="status">'+(n?'Im Foto am Oval ziehen, am Rand die Größe ändern. Die Vorschaubilder schalten einzelne Gesichter ein oder aus.':'Erkennung auf diesem Gerät. Mit + kannst du ein Gesicht selbst markieren.')+'</p>'+
     (n?'<div id="faceList">'+p.e.faces.map((face,i)=>'<button data-face="'+i+'" title="Gesicht '+(i+1)+'" aria-label="Gesicht '+(i+1)+' aufhellen" aria-pressed="'+!face.off+'"><canvas width="96" height="96"></canvas>'+ic('check',13)+'</button>').join('')+'</div>'+
       slider(['face_light','Aufhellung',0,100])+slider(['face_size','Bereich',50,175]):'');
 }
@@ -28,7 +28,7 @@ function drawFaceTiles(){
   }
 }
 function initFaceTools(){
-  $('#faceHint').hidden=true;$('#picture').classList.remove('addFace');
+  hideFaceHint();$('#picture').classList.remove('addFace');
   if(!$('#detectFaces'))return;
   drawFaceTiles();
   const detect=$('#detectFaces'),add=$('#manualFace'),status=$('#faceStatus');
@@ -59,31 +59,93 @@ function initFaceTools(){
     adjust({faces:p.e.faces.map((f,j)=>j===i?{...f,off:!f.off}:f)});
   };
 }
+function hideFaceHint(){
+  $('#faceHint').hidden=true;
+  $('#stage').style.removeProperty('cursor');
+}
+function hitFace(ev,box){
+  const {project}=coordinates(p,p.e);
+  const x=(ev.clientX-box.left)/box.width,y=(ev.clientY-box.top)/box.height;
+  const short=Math.min(box.width,box.height);
+  let nearest=null;
+  for(const [index,stored] of p.e.faces.entries()){
+    if(stored.off)continue;
+    const face=project(stored),[cx,cy]=face.points[0];
+    const d=face.radius*p.e.face_size/100,r=d*short/2;
+    const dx=(x-cx)*box.width,dy=(y-cy)*box.height/1.16;
+    const distance=Math.hypot(dx,dy);
+    if(distance>r+7||nearest&&nearest.distance<=distance)continue;
+    const resize=distance>Math.max(r-7,r*.55);
+    const cursor=resize?['ew','nwse','ns','nesw'][(Math.round(Math.atan2(dy,dx)*4/Math.PI)+4)%4]+'-resize':'grab';
+    nearest={index,x:cx,y:cy,d,distance,resize,cursor};
+  }
+  return nearest;
+}
+function hoverFace(ev){
+  if(mode()!=='edit'||group!=='faces'||!p||!p.e.faces.length)return;
+  if(compare||mutedTool||$('#picture.addFace')||ev.shiftKey){hideFaceHint();return}
+  const hit=hitFace(ev,$('#picture').getBoundingClientRect());
+  if(!hit){hideFaceHint();return}
+  $('#stage').style.cursor=hit.cursor;
+  faceHint(hit.x,hit.y,hit.d);
+}
 function startFace(ev){
   const box=$('#picture').getBoundingClientRect();
   const x=(ev.clientX-box.left)/box.width,y=(ev.clientY-box.top)/box.height;
-  if(x<0||x>1||y<0||y>1)return;
+  const add=!!$('#picture.addFace');
+  if(add&&(x<0||x>1||y<0||y>1))return false;
+  const hit=add?{x,y,d:.2}:hitFace(ev,box);
+  if(!hit)return false;
   ev.preventDefault();ev.currentTarget.setPointerCapture(ev.pointerId);
-  drag={face:true,pointer:ev.pointerId,owner:p,x,y,box,d:.2};
-  faceHint(x,y,.2);
+  drag={face:true,pointer:ev.pointerId,owner:p,base:p.e,box,hit,add,startX:ev.clientX,startY:ev.clientY};
+  if(!add)$('#stage').style.cursor=hit.resize?hit.cursor:'grabbing';
+  faceHint(hit.x,hit.y,hit.d);
+  return true;
 }
 function moveFace(ev){
-  const {pointer,box,x,y}=drag;
-  if(pointer!==ev.pointerId)return;
-  const r=Math.hypot(ev.clientX-box.left-x*box.width,ev.clientY-box.top-y*box.height);
-  drag.d=r<4 ? .2 : limit(2*r/Math.min(box.width,box.height),.03,1.5);
-  faceHint(x,y,drag.d);
+  const {pointer,box,hit,add,startX,startY,base}=drag;
+  if(pointer!==ev.pointerId||drag.owner!==p)return;
+  const dx=ev.clientX-startX,dy=ev.clientY-startY;
+  let {x,y,d}=hit;
+  const short=Math.min(box.width,box.height);
+  if(add){
+    const r=Math.hypot(dx,dy);
+    d=r<4 ? .2 : limit(2*r/short,.03,1.5);
+  }else if(hit.resize){
+    const r=Math.hypot(ev.clientX-box.left-x*box.width,(ev.clientY-box.top-y*box.height)/1.16);
+    d=limit(d+2*(r-hit.distance)/short,.015,Math.max(d,2));
+  }else{
+    x=limit(x+dx/box.width);y=limit(y+dy/box.height);
+  }
+  faceHint(x,y,d);
+  if(add){drag.hit.d=d;return}
+  if(!drag.preview&&Math.hypot(dx,dy)<2)return;
+  const region=coordinates(p,base).store({points:[[x,y]],radius:d*100/base.face_size});
+  drag.preview={...base,faces:base.faces.map((f,i)=>i===hit.index?{...f,...region}:f)};
+  requestPaint();
 }
 function endFace(cancel=false){
-  const d=drag;drag=null;$('#faceHint').hidden=true;
-  if(cancel||d.owner!==p||!$('#manualFace'))return;
-  const face=coordinates(p,p.e).store({points:[[d.x,d.y]],radius:d.d*100/p.e.face_size});
+  const d=drag;drag=null;hideFaceHint();
+  const stage=$('#stage');
+  if(stage.hasPointerCapture(d.pointer))stage.releasePointerCapture(d.pointer);
+  if(d.owner!==p||p.e!==d.base||!$('#manualFace'))return;
+  if(cancel){if(d.preview)paint();return}
+  if(!d.add){
+    if(d.preview)adjust({faces:d.preview.faces});
+    return;
+  }
+  const {x,y,d:diameter}=d.hit;
+  const face=coordinates(p,p.e).store({points:[[x,y]],radius:diameter*100/p.e.face_size});
   adjust({faces:[...p.e.faces,face],face_light:p.e.face_light||50});
 }
+document.getElementById('stage').addEventListener('pointerleave',()=>{if(!drag&&group==='faces')hideFaceHint()});
 window.addEventListener('blur',()=>{if(drag?.face)endFace(true)});
 document.addEventListener('keydown',e=>{
+  if(drag?.face){
+    if(e.key==='Escape')endFace(true);
+    e.preventDefault();return;
+  }
   if(e.key==='Escape'&&$('#picture.addFace')){
-    if(drag?.face)endFace(true);
     $('#manualFace')?.click();e.preventDefault();
   }
 },true);

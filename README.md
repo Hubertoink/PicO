@@ -114,6 +114,8 @@ PicO berechnet zuerst das Overlay, dann die Lichtbrechung, die Alterung und zule
 
 Unter **Bearbeiten → Grundlagen → Gesichter** sucht **Gesichter aufhellen** im aktuellen Ausschnitt nach Gesichtern. PicO hebt vor allem dunkle Bildbereiche innerhalb weich auslaufender Ovale an. Mit **Aufhellung** regelst du die Stärke, mit **Bereich** die Größe. Über das Auge vergleichst du die Wirkung.
 
+Fahre im Foto über ein Gesicht, um das Oval einzublenden. Ziehe es innen, um die Mitte zu verschieben. Am Rand änderst du die Größe für dieses Gesicht. **Esc** bricht die Bewegung ab. Bei vergrößertem Foto kannst du mit **Umschalt** die Ansicht verschieben.
+
 Fahre über ein rundes Vorschaubild, um die zugehörige Stelle im Foto zu sehen. Per Klick kannst du den Bereich aus- und wieder einschalten. Bei kleinen Gesichtern, seitlichen Ansichten oder wenig Licht kann die Erkennung danebenliegen. Mit **+** kannst du von der Gesichtsmitte bis zum Rand ziehen. **Neu erkennen** ersetzt die bisherige Auswahl bei einem Treffer. **Strg+Z** macht die Änderung rückgängig.
 
 Die Suche läuft lokal mit [Facefinder](https://github.com/nenadmarkus/pico/tree/6ed0feb156a66965b0383fa0e1f5cf2573239567/core) ([MIT-Lizenz](ui/Facefinder-LICENSE.txt)). Gespeichert werden die Bereiche und Regler pro Bild. PicO gleicht keine Personen zwischen Bildern ab. Für diese Funktion ist kein API-Schlüssel erforderlich.

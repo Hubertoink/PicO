@@ -22,3 +22,6 @@
 #faceList button[aria-pressed=true]{outline:1.5px solid var(--accent);outline-offset:1px}
 #stage #picture.addFace{cursor:crosshair}
 #faceHint{pointer-events:none;position:absolute;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #0005,0 0 16px #0003;transform:translate(-50%,-50%);background:#ffaf761c}
+#faceHint::before,#faceHint::after{content:"";position:absolute;top:50%;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0006;transform:translate(-50%,-50%)}
+#faceHint::before{left:0}
+#faceHint::after{left:100%}
