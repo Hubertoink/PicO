@@ -25,7 +25,7 @@ function placeMenu(){
   const a=flyAnchor.getBoundingClientRect();
   const width=fly.offsetWidth,height=fly.offsetHeight,margin=12;
   let left=a.right-width,top=a.bottom+9;
-  if(flyEdge==='side'){left=a.right+12;top=a.top-8}
+  if(flyEdge==='side'){left=(flyAnchor.closest('#left')?.getBoundingClientRect().right??a.right)+12;top=a.top-8}
   if(flyEdge==='left')left=a.left;
   if(flyEdge==='panel')left=$('#right').getBoundingClientRect().right-width-12;
   if(flyEdge==='above')top=a.top-height-8;

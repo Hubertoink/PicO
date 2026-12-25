@@ -301,6 +301,20 @@ impl Library {
         self.clear_previews(&ids);
         Ok(())
     }
+    // AI copies live only in SQLite. Give the OS trash a recoverable JPEG.
+    pub(crate) fn stage_variant(&self, name: &str, bytes: &[u8]) -> Result<tempfile::TempPath> {
+        let stem = Path::new(name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .context("Bildname")?;
+        let mut file = tempfile::Builder::new()
+            .prefix(&format!("{stem}-"))
+            .suffix(".jpg")
+            .tempfile_in(&self.cache)?;
+        file.write_all(bytes)?;
+        file.as_file().sync_all()?;
+        Ok(file.into_temp_path())
+    }
     pub(crate) fn clear_previews(&self, ids: &[String]) {
         for id in ids {
             if valid_id(&id) {

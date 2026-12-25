@@ -34,8 +34,6 @@ header .topActions{margin-right:calc(3 * var(--caption) + 2px);min-width:max-con
 .folderRow:is(:hover,:focus-within) [data-remove]{opacity:.85}
 .folderRow [data-remove]:hover{background:#ff617d26;color:#ffb6bf}
 @media(hover:none){.folderRow [data-remove]{opacity:1}}
-#rail button[data-act=reject][aria-pressed=true]{background:#ff8c9a15;color:#ff9daf}
-#rail button[data-act=reject][aria-pressed=true] path:first-child{opacity:.42}
 .localHint{display:block;color:var(--muted);font-size:11px;text-align:center;margin:5px 0 12px}
 
 /* Accent palette. Pink editing indicators and image controls keep their own meaning. */

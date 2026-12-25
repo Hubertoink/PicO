@@ -64,6 +64,11 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #strip{flex:0 1 auto;padding:7px;max-width:calc((var(--film) * .86 + 10px) * 8 + 4px);gap:10px;border:none;background:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-padding:8px}
 #strip .tile{margin:0;width:calc(var(--film) * .86);max-width:unset;aspect-ratio:1.45;border-radius:7px;box-shadow:0 2px 7px #0002}
 #strip .tile.active{outline-color:var(--accent);outline-offset:2px}
+#strip{touch-action:pan-y;cursor:grab}
+#strip.dragging,#strip.dragging .tile{cursor:grabbing}
+#strip.dragging .tile:hover{transform:none}
+#strip .tile.dragTarget{outline:2px solid var(--accent);outline-offset:2px}
+#strip .tile.dragTarget img{opacity:1}
 #strip .tile img{opacity:.76}
 #film>button{padding:8px 6px;border-radius:50%;color:#e0e0e0aa}
 #film>button:hover:enabled{color:white}

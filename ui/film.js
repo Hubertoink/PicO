@@ -1,0 +1,63 @@
+'use strict';
+
+(()=>{
+  const strip=document.getElementById('strip');
+  let press=null,blockClick=false;
+  strip.addEventListener('wheel',e=>{
+    if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){
+      e.preventDefault();
+      strip.scrollLeft+=e.deltaY;
+    }
+  },{passive:false});
+
+  // Keep the native button click until the gesture is clearly horizontal.
+  strip.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!e.isPrimary||press)return;
+    blockClick=false;
+    press={id:e.pointerId,x:e.clientX,y:e.clientY,left:strip.scrollLeft,
+      scroll:strip.scrollWidth>strip.clientWidth+1,source:strip.firstElementChild};
+  });
+  function move(e){
+    if(!press||e.pointerId!==press.id)return;
+    if(press.source!==strip.firstElementChild||!(e.buttons&1)){end();return}
+    const dx=e.clientX-press.x;
+    if(!press.dragging){
+      if(Math.abs(dx)<6||Math.abs(dx)<Math.abs(e.clientY-press.y))return;
+      strip.setPointerCapture(e.pointerId);
+      press.dragging=true;
+      blockClick=true;
+      strip.classList.add('dragging');
+    }
+    if(press.scroll){
+      strip.scrollLeft=press.left-dx;
+    }else{
+      // With a short strip there is nothing to scroll. Scrub across its tiles.
+      const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('#strip [data-go]');
+      if(press.target!==target){
+        press.target?.classList.remove('dragTarget');
+        press.target=target;
+        target?.classList.add('dragTarget');
+      }
+    }
+  }
+  function end(e){
+    if(!press||e?.pointerId!=null&&e.pointerId!==press.id)return;
+    const {dragging,target,id}=press;
+    press=null;
+    if(!dragging)return;
+    strip.classList.remove('dragging');
+    target?.classList.remove('dragTarget');
+    if(strip.hasPointerCapture(id))strip.releasePointerCapture(id);
+    if(e?.type==='pointerup'&&target?.isConnected&&!target.classList.contains('active')){
+      choose(project.photos[target.dataset.go]);
+    }
+  }
+  window.addEventListener('pointermove',move);
+  for(const name of ['pointerup','pointercancel','blur'])window.addEventListener(name,end);
+  strip.addEventListener('lostpointercapture',e=>{if(e.target===strip)end(e)});
+  strip.addEventListener('click',e=>{
+    if(!blockClick||!e.detail)return;
+    blockClick=false;
+    e.preventDefault();e.stopPropagation();
+  },true);
+})();

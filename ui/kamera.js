@@ -125,32 +125,41 @@ async function copyCamera(token,limit){
   finally{stop?.();cameraBusy(false)}
 }
 
-const discardedImports=()=>project.photos.filter(f=>f.imported&&!f.missing&&f.flag===2);
+const discardedPhotos=()=>project.photos.filter(f=>!f.missing&&f.flag===2);
 function drawDiscard(){
-  const n=discardedImports().length;
-  const btn=$('#trashBatch');
-  btn.hidden=!n||project.filter!==2;
-  if(!btn.hidden)btn.innerHTML=ic('trash',17)+'In den Papierkorb ('+n+')';
+  const n=discardedPhotos().length;
+  if(!n)return;
+  const filter=$('#filters [data-filter="2"]'),row=document.createElement('div');
+  row.id='discardRow';
+  filter.replaceWith(row);row.append(filter);
+  const label=fileCount(n)+' aus „'+esc(project.name)+'“ in den Papierkorb verschieben';
+  row.insertAdjacentHTML('beforeend','<button id="trashBatch" data-act="trashBatch" title="'+label+'" aria-label="'+label+'" aria-haspopup="true">'+ic('trash',17)+'</button>');
 }
 function confirmTrash(batch){
   if(busy)return;
-  const files=batch?discardedImports():[p].filter(f=>f?.imported&&!f.missing);
+  const files=batch?discardedPhotos():[p].filter(f=>f?.imported&&!f.missing);
   if(!files.length)return;
   const anchor=batch?'#trashBatch':'#rail [data-act=more]';
+  const folder=project.id,originals=files.filter(f=>!f.imported&&!f.variant).length;
+  const missing=batch?project.photos.filter(f=>f.flag===2&&f.missing).length:0;
   menu(anchor,'discard',menuTitle('In den Papierkorb?')+
-    '<div class="previews"></div><b>'+esc(files.length===1?files[0].name:fileCount(files.length))+'</b>'+
-    '<p>Die lokalen Kamerakopien und ihre Bearbeitungen werden vom Arbeitstisch entfernt. Die Dateien landen im Papierkorb. Kamera und Immich bleiben unverändert.</p>'+
-    '<p>Beim nächsten Abgleich überspringt PicO diese Fotos.</p>'+
+    '<div class="previews"></div><b>'+esc(batch?fileCount(files.length)+' aus „'+project.name+'“':files[0].name)+'</b>'+
+    (batch?'<p>Alle aussortierten Fotos dieses Ordners sind betroffen, auch außerhalb der Suche.</p>':'')+
+    (originals?'<p class="cameraWarning">Darunter '+originals+(originals===1?' Originaldatei':' Originaldateien')+' aus dem Quellordner.</p>':'')+
+    '<p>Die Dateien landen im Papierkorb. Ihre Bearbeitungen werden aus PicO entfernt. Kamera und Immich bleiben unverändert.</p>'+
+    (files.some(f=>f.imported)?'<p>Beim nächsten Abgleich überspringt PicO diese Kameraimporte.</p>':'')+
+    (missing?'<p>'+missing+' fehlend · werden übersprungen</p>':'')+
     '<div class="actions"><button data-act="dismiss">Abbrechen</button><button id="confirmTrash">'+ic('trash',16)+'Verschieben</button></div>','side');
   thumbList(files.slice(0,8));
   $('#confirmTrash').onclick=async()=>{
-    if(busy)return;
+    if(busy||project.id!==folder)return;
     cameraBusy(true);
+    fly.querySelector('.actions').innerHTML='<span role="status">Wird in den Papierkorb verschoben …</span>';
     fly.inert=true;
     try{
       await save();
       if(saveError)throw saveError;
-      const {removed,error}=await invoke('camera_trash',{ids:files.map(f=>f.id)});
+      const {removed,error}=await invoke('camera_trash',{ids:files.map(f=>f.id),rejectedIn:batch?folder:null});
       const ids=new Set(removed);
       for(const folder of session.projects){
         const prev=folder.photos[folder.index];
@@ -168,7 +177,7 @@ function confirmTrash(batch){
         ids.forEach(id=>{thumbs.delete(id);edits.delete(id)});
         p=project.photos[project.index];show();await save();
       }
-      if(error)problem(error);
+      if(error)problem((files.filter(f=>ids.has(f.id)).length)+' von '+fileCount(files.length)+' im Papierkorb. '+error);
       else toast(fileCount(files.length)+' im Papierkorb');
     }catch(err){problem(err)}
     finally{fly.inert=false;cameraBusy(false)}

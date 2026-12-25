@@ -643,7 +643,9 @@ fn recycle(path: &Path) -> Result<()> {
         let bin = PathBuf::from(dir).join("Bin");
         fs::create_dir_all(&bin)?;
         ensure!(
-            path.starts_with(bin.parent().unwrap().join("Pictures")),
+            ["Pictures", "Fotos", "data/Vorschauen"]
+                .iter()
+                .any(|source| path.starts_with(bin.parent().unwrap().join(source))),
             "Kein Testfoto"
         );
         fs::rename(path, bin.join(path.file_name().unwrap()))?;
@@ -661,42 +663,106 @@ fn recycle(path: &Path) -> Result<()> {
 fn trash_one(
     lib: &Library,
     id: &str,
+    rejected_in: Option<&str>,
     move_to_bin: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<Vec<String>> {
-    // Never accept a path from the webview. Only files recorded during a successful import qualify.
+    // Resolve only registered IDs. The batch action is scoped to the saved active
+    // folder and a current X flag. Single-photo removal remains camera-only.
     let mut db = lib.db.lock().unwrap();
     let tx = db.transaction()?;
-    let (name,expected,digest):(String,String,String)=tx.query_row(
-        "SELECT f.path,f.stamp,c.digest FROM files f JOIN camera_files c ON f.path=c.path AND f.stamp=c.stamp WHERE f.id=?1",
-        [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?.context("Nur unveränderte lokale Kameraimporte können entfernt werden.")?;
-    let path = Path::new(&name);
-    local_target(path)?;
-    let meta = fs::symlink_metadata(path)?;
-    ensure!(
-        meta.is_file()
-            && !meta.is_symlink()
-            && meta.len() <= MAX_BYTES as u64
-            && stamp(&meta)? == expected
-            && hash(fs::read(path)?) == digest,
-        "Datei wurde verändert. Sie bleibt erhalten."
-    );
-    let ids = {
-        let mut stmt = tx.prepare("SELECT id FROM files WHERE path=?1 AND stamp=?2")?;
-        let rows = stmt.query_map(params![name, expected], |r| r.get::<_, String>(0))?;
-        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    let raw: Option<String> = tx
+        .query_row("SELECT v FROM prefs WHERE k='session'", [], |r| r.get(0))
+        .optional()?;
+    let mut state: serde_json::Value = raw
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()?
+        .unwrap_or_default();
+    if let Some(folder) = rejected_in {
+        let eligible = state["projects"]
+            .as_array()
+            .and_then(|projects| projects.iter().find(|f| f["id"] == folder))
+            .and_then(|f| f["photos"].as_array())
+            .is_some_and(|photos| {
+                photos.iter().any(|photo| {
+                    photo["id"] == id && photo["flag"] == 2 && photo["missing"] != true
+                })
+            });
+        ensure!(
+            state["active"] == folder && eligible,
+            "Die Auswahl hat sich geändert. Bitte erneut prüfen."
+        );
+    }
+    let record: Option<(String, String, String, Option<String>)> = tx.query_row(
+        "SELECT f.folder,f.path,f.stamp,c.digest FROM files f LEFT JOIN camera_files c ON f.path=c.path AND f.stamp=c.stamp WHERE f.id=?1",
+        [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
+    let staged;
+    let (path, ids) = if let Some((folder, name, expected, digest)) = record {
+        if let Some(scope) = rejected_in {
+            ensure!(scope == folder, "Foto gehört zu einem anderen Ordner.");
+        } else {
+            ensure!(
+                digest.is_some(),
+                "Nur lokale Kameraimporte können einzeln entfernt werden."
+            );
+        }
+        let path = PathBuf::from(&name);
+        local_target(&path)?;
+        ensure!(
+            !path
+                .components()
+                .any(|part| part.as_os_str().eq_ignore_ascii_case("DCIM")),
+            "Fotos im Kameraordner DCIM bleiben geschützt."
+        );
+        let meta = fs::symlink_metadata(&path)?;
+        ensure!(
+            meta.is_file()
+                && !meta.is_symlink()
+                && meta.len() <= MAX_BYTES as u64
+                && stamp(&meta)? == expected,
+            "Datei wurde verändert. Sie bleibt erhalten."
+        );
+        if let Some(hash_expected) = digest {
+            ensure!(
+                hash(fs::read(&path)?) == hash_expected,
+                "Kamerakopie wurde verändert. Sie bleibt erhalten."
+            );
+        }
+        let ids = {
+            let mut stmt = tx.prepare("SELECT id FROM files WHERE path=?1 AND stamp=?2")?;
+            let rows = stmt.query_map(params![name, expected], |r| r.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        if let Some(scope) = rejected_in {
+            let shared = state["projects"].as_array().unwrap().iter().any(|other| {
+                other["id"] != scope
+                    && other["photos"].as_array().is_some_and(|photos| {
+                        photos.iter().any(|p| ids.iter().any(|key| p["id"] == *key))
+                    })
+            });
+            ensure!(!shared,"Ein Foto wird auch in einem anderen geöffneten Ordner verwendet und bleibt erhalten.");
+        }
+        tx.execute("DELETE FROM camera_files WHERE path=?1", [&name])?;
+        tx.execute(
+            "DELETE FROM files WHERE path=?1 AND stamp=?2",
+            params![name, expected],
+        )?;
+        (path, ids)
+    } else {
+        let folder = rejected_in.context("Kamerakopie nicht gefunden.")?;
+        let (name, bytes): (String, Vec<u8>) = tx
+            .query_row(
+                "SELECT name,bytes FROM ai_copies WHERE id=?1 AND folder=?2",
+                params![id, folder],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .context("Bild nicht gefunden.")?;
+        staged = lib.stage_variant(&name, &bytes)?;
+        tx.execute("DELETE FROM ai_copies WHERE id=?1", [id])?;
+        (staged.to_path_buf(), vec![id.to_owned()])
     };
-    tx.execute("DELETE FROM camera_files WHERE path=?1", [&name])?;
-    tx.execute(
-        "DELETE FROM files WHERE path=?1 AND stamp=?2",
-        params![name, expected],
-    )?;
-    if let Some(raw) = tx
-        .query_row("SELECT v FROM prefs WHERE k='session'", [], |r| {
-            r.get::<_, String>(0)
-        })
-        .optional()?
-    {
-        let mut state: serde_json::Value = serde_json::from_str(&raw)?;
+    if raw.is_some() {
         if let Some(projects) = state["projects"].as_array_mut() {
             for project in projects.iter_mut() {
                 if let Some(photos) = project["photos"].as_array_mut() {
@@ -730,24 +796,27 @@ fn trash_one(
             [state.to_string()],
         )?;
     }
-    move_to_bin(path)?;
+    move_to_bin(&path)?;
     tx.commit()?;
     drop(db);
     lib.clear_previews(&ids);
     Ok(ids)
 }
 #[tauri::command]
-pub async fn camera_trash(data: Data<'_>, ids: Vec<String>) -> Cmd<serde_json::Value> {
+pub async fn camera_trash(
+    data: Data<'_>,
+    ids: Vec<String>,
+    rejected_in: Option<String>,
+) -> Cmd<serde_json::Value> {
     let lib = data.inner().clone();
     worker(move || {
         let mut removed = vec![];
         let mut error = None;
         for id in ids {
-            match trash_one(&lib, &id, recycle) {
+            match trash_one(&lib, &id, rejected_in.as_deref(), recycle) {
                 Ok(list) => removed.extend(list),
                 Err(e) => {
-                    error = Some(crate::explain(e));
-                    break;
+                    error.get_or_insert_with(|| crate::explain(e));
                 }
             }
         }
@@ -797,6 +866,45 @@ mod tests {
         }
     }
     #[test]
+    fn only_rejected_in_active_folder_and_variants_reach_trash() {
+        let t = Test::new();
+        fs::create_dir_all(&t.dest).unwrap();
+        let file = t.dest.join("Local.jpg");
+        fs::write(&file, JPG).unwrap();
+        let folder = t.lib.scan(&t.dest).unwrap();
+        let id = &folder.photos[0].id;
+        let variant = t.lib.save_copy(id, 64, 64, JPG).unwrap();
+        let save = |flag, other| {
+            let mut state = serde_json::json!({"active":folder.id,"projects":[{"id":folder.id,"photos":[{"id":id,"flag":flag},{"id":variant.id,"flag":2}]}]});
+            if other {
+                state["projects"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(serde_json::json!({"id":"other","photos":[{"id":id,"flag":1}]}));
+            }
+            t.lib.save("session", &state.to_string()).unwrap();
+        };
+        let scope = Some(folder.id.as_str());
+        save(1, false);
+        assert!(trash_one(&t.lib, id, scope, |_| panic!()).is_err());
+        save(2, true);
+        assert!(trash_one(&t.lib, id, scope, |_| panic!()).is_err());
+        save(2, false);
+        assert!(trash_one(&t.lib, id, Some("other"), |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, id, scope, |_| bail!("Kein Papierkorb")).is_err());
+        assert!(file.is_file());
+        trash_one(&t.lib, &variant.id, scope, |path| {
+            assert_ne!(path, file);
+            assert_eq!(fs::read(path)?, JPG);
+            fs::rename(path, t._dir.path().join("variant.jpg"))?;
+            Ok(())
+        })
+        .unwrap();
+        fs::write(&file, b"changed").unwrap();
+        assert!(trash_one(&t.lib, id, scope, |_| panic!()).is_err());
+        assert_eq!(fs::read(file).unwrap(), b"changed");
+    }
+    #[test]
     fn history_survives_rename_trash_restart_and_forget() {
         let t = Test::new();
         let file = t.card.join("100_FUJI/DSCF0002.JPG");
@@ -812,11 +920,11 @@ mod tests {
         assert_eq!(t.scan().0.fresh, 0);
         let original = t.lib.scan(&t.card).unwrap();
         assert!(!original.photos[0].imported);
-        assert!(trash_one(&t.lib, &original.photos[0].id, |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, &original.photos[0].id, None, |_| panic!()).is_err());
         t.lib.rename_photo(id, "DSCF0002.JPG", "Auswahl").unwrap();
         let trash = t._dir.path().join("trashed.jpg");
-        assert!(trash_one(&t.lib, id, |_| bail!("Kein Papierkorb")).is_err());
-        let removed = trash_one(&t.lib, id, |path| {
+        assert!(trash_one(&t.lib, id, None, |_| bail!("Kein Papierkorb")).is_err());
+        let removed = trash_one(&t.lib, id, None, |path| {
             assert_eq!(path.file_name().unwrap(), "Auswahl.JPG");
             fs::rename(path, &trash)?;
             Ok(())
@@ -863,7 +971,7 @@ mod tests {
                 .unwrap();
             assert!(Path::new(&local).starts_with(&dir));
             fs::write(&local, b"replaced").unwrap();
-            assert!(trash_one(&t.lib, &f.id, |_| panic!()).is_err());
+            assert!(trash_one(&t.lib, &f.id, None, |_| panic!()).is_err());
         }
         assert_eq!(t.scan().0.fresh, 0);
     }

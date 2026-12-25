@@ -13,7 +13,6 @@
 .shotKeys button:hover:enabled{color:white;background:none}
 .shotKeys kbd{display:grid;place-items:center;box-sizing:border-box;width:20px;height:19px;border-radius:5px;border:1px solid #ffffff38;background:#ffffff0c;font:550 11px/1 'Segoe UI',sans-serif;color:#f0eff3}
 .shotKeys button[aria-pressed=true]{color:var(--accent)}
-.shotKeys button[data-act=shotReject][aria-pressed=true]{color:var(--changed)}
 .shotKeys button[aria-pressed=true] kbd,.shotKeys button:hover kbd{color:inherit;border-color:currentColor}
 #fly[data-menu=shot]{width:305px;padding:13px 15px}
 #fly[data-menu=shot] dl{margin:10px 5px 6px;display:grid;grid-template-columns:auto 1fr;gap:10px 14px;line-height:1.45;font-size:12px}

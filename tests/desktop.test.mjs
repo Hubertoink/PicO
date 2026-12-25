@@ -491,11 +491,11 @@ test('Camera sync / only new photos, batch trash, restart and individual trash',
     await p.click('#grid [data-flag="2"][data-idx="0"]');
     await p.click('#grid [data-flag="2"][data-idx="1"]');
     await p.click('#filters [data-filter="2"]');
-    await p.click('#trashBatch');
+    await p.hover('#discardRow');await p.click('#trashBatch');
     await shots(p,'Papierkorb');
     await p.click('#fly [data-act=dismiss]');
     assert(!fs.existsSync(path.join(files,'Bin')));
-    await p.click('#trashBatch');
+    await p.hover('#discardRow');await p.click('#trashBatch');
     await p.click('#confirmTrash');
     await p.waitForFunction(()=>!busy&&project.photos.length===1);
     assert.equal(fs.readdirSync(path.join(files,'Bin')).length,2);
@@ -1042,6 +1042,69 @@ test('Local person mask / real model, brush, crop and persistence',async()=>{
     await p.click('[data-act=suggest]');await p.waitForSelector('.aiPreview');
     await p.click('dialog [data-act=close]');
     assert.equal(await p.evaluate(()=>p.e.mask.length),2);
+  },root);
+});
+
+test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/strip-'));
+  const dir=path.join(root,'Fotos'),bin=path.join(root,'Bin');
+  fs.mkdirSync(dir);
+  for(let i=0;i<15;i++)fs.copyFileSync('entwurf/fotos/'+i%8+'.jpg',path.join(dir,String(i).padStart(2,'0')+'.jpg'));
+  await run('film',async p=>{
+    await p.click('#welcome [data-act=open]');
+    await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    const slide=async (from,to)=>{
+      const start=await p.locator('#strip [data-go="'+from+'"]').boundingBox();
+      const end=await p.locator('#strip [data-go="'+to+'"]').boundingBox();
+      const y=start.y+start.height/2;
+      await p.mouse.move(start.x+start.width/2,y);
+      await p.mouse.down();
+      await p.mouse.move(end.x+end.width/2,y,{steps:10});
+      await p.mouse.up();
+    };
+    await slide(5,2);
+    assert(await p.locator('#strip').evaluate(el=>el.scrollLeft>100));
+    assert.equal(await p.evaluate(()=>p.name),'00.jpg');
+    await p.click('#strip [data-go="6"]');
+    assert.equal(await p.evaluate(()=>p.name),'06.jpg');
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await p.evaluate(()=>p.name),'07.jpg');
+    await p.click('#rail [data-act=pick]');
+    await p.mouse.move(10,10);await delay(240);
+    const style=el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor];
+    const picked=await p.locator('#rail [data-act=pick]').evaluate(style);
+    await p.keyboard.press('ArrowRight');
+    await p.click('#rail [data-act=reject]');
+    await p.mouse.move(10,10);await delay(240);
+    assert.deepEqual(await p.locator('#rail [data-act=reject]').evaluate(style),picked);
+    await p.keyboard.press('ArrowRight');await p.keyboard.press('x');
+    await p.click('#libraryButton');
+    await p.hover('#discardRow');
+    await shots(p,'Aussortiert');
+    await p.click('#trashBatch');
+    assert.match(await p.innerText('#fly'),/2 Originaldateien/);
+    await shots(p,'Ordner-Papierkorb');
+    await p.click('#fly .actions [data-act=dismiss]');
+    assert.equal(fs.readdirSync(dir).length,15);
+    await p.click('#filters [data-filter="2"]');
+    await p.waitForSelector('#picture:visible');
+    await slide(9,8);
+    assert.equal(await p.evaluate(()=>p.name),'08.jpg');
+    await p.click('[data-mode=grid]');
+    await p.click('#filters [data-filter="0"]');
+    await p.fill('#search','07.jpg');
+    await p.hover('#discardRow');await p.click('#trashBatch');
+    await p.click('#confirmTrash');
+    await p.waitForFunction(()=>!busy&&project.photos.length===13);
+    assert.deepEqual(fs.readdirSync(bin).sort(),['08.jpg','09.jpg']);
+    assert(fs.existsSync(path.join(dir,'07.jpg')));
+    assert.equal(await p.locator('#trashBatch').count(),0);
+    assert.equal(await p.evaluate(()=>selected().length),1);
+  },root);
+  await run('film2',async p=>{
+    assert.equal(await p.locator('#grid .tile').count(),13);
+    assert.equal(await p.evaluate(()=>selected()[0].name),'07.jpg');
   },root);
 });
 
