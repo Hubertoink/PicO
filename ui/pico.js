@@ -280,7 +280,8 @@ let paintMode='add',brushSize=8,displayMask=true,stroke=null,maskDraft=null;
 function mixer(){
   const hue=[0,30,60,120,180,235,275,320][band];
   const swatches=bands.map((name,i)=>'<button data-band="'+i+'" title="'+name+'" aria-label="'+name+'" aria-pressed="'+(i===band)+'" style="--swatch:'+tones[i]+'"></button>').join('');
-  return '<div class="bands">'+swatches+'</div><div class="band-name">'+bands[band]+'<button data-act="bandreset">Zurücksetzen</button></div>'+
+  const reset=bands[band]+' zurücksetzen';
+  return '<div class="bands">'+swatches+'</div><div class="band-name">'+bands[band]+'<button data-act="bandreset" title="'+reset+'" aria-label="'+reset+'">'+ic('reset',15)+'</button></div>'+
     '<div class="hsl" style="--hue:'+hue+'">'+slider(['h'+band,'Farbton',-45,45])+slider(['s'+band,'Sättigung'])+slider(['l'+band,'Helligkeit'])+'</div>';
 }
 function localTools(){

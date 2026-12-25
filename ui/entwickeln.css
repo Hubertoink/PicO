@@ -24,7 +24,8 @@
 .hsl input[data-k^=s]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#838386,hsl(var(--hue) 95% 58%))}
 .hsl input[data-k^=l]::-webkit-slider-runnable-track{background:linear-gradient(90deg,hsl(var(--hue) 50% 20%),hsl(var(--hue) 70% 55%),hsl(var(--hue) 90% 92%))}
 .band-name{font-weight:550;margin-bottom:10px}
-.band-name button{color:var(--muted);font-size:11px}
+.band-name button{padding:5px;color:var(--changed)}
+.band-name button:disabled{color:var(--muted);opacity:.55}
 .segments{padding:3px;background:#141416;border-radius:7px;margin:6px 0 14px}
 .segments button,.maskopts button,.aiOptions button{flex:1;font-size:11px;padding:8px 3px;color:#b9b9be;min-width:0}
 .segments button[aria-pressed=true],.maskopts button[aria-pressed=true],.aiOptions button{background:#38383d;color:white}

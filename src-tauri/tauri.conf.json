@@ -1,6 +1,6 @@
 {
   "productName": "PicO",
-  "version": "0.13.5",
+  "version": "0.13.6",
   "identifier": "app.pico.fototisch",
   "plugins": {
     "updater": {

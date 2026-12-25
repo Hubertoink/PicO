@@ -113,6 +113,7 @@ function indicateChanges(){
   for(const swatch of $$('#right [data-band]')){
     swatch.classList.toggle('tuned',['h','s','l'].some(k=>nonDefault(k+swatch.dataset.band)));
   }
+  $('#right [data-act=bandreset]')?.toggleAttribute('disabled',!['h','s','l'].some(k=>nonDefault(k+band)));
   $('#right [data-act="rotate"]')?.classList.toggle('rotated',nonDefault('turn'));
   $('#right .fine')?.classList.toggle('tuned',lutKeys.some(nonDefault));
   $('#right [data-reset-group=fine]')?.toggleAttribute('hidden',!lutKeys.some(nonDefault));

@@ -1,103 +1,124 @@
-//! Local, on-demand face regions. No identities or descriptors.
-//! Model: nenadmarkus/pico core/facefinder at 6ed0feb156a66965b0383fa0e1f5cf2573239567.
-//! Binary v6, MIT, see ui/Facefinder-LICENSE.txt.
-use anyhow::{ensure, Result};
-use image::{GrayImage, RgbImage};
+//! Offline face regions only. No identification or persistent descriptors.
+//! YuNet 2023mar from OpenCV Zoo, MIT. See ui/YuNet-LICENSE.txt.
+use anyhow::{ensure, Context, Result};
+use image::{DynamicImage, RgbImage};
 use rayon::prelude::*;
+use rten_tensor::{Layout, NdTensor};
 
-const MODEL: &[u8; 209688] = include_bytes!("../facefinder.bin");
+const SIDE: usize = 640;
+const MODEL: &[u8] = include_bytes!("../yunet.onnx");
 
-fn score(gray: &[u8], center: i32, width: i32, size: i32) -> f32 {
-    // Each depth-six decision tree compares local pixel pairs. Reject
-    // unpromising windows as soon as they fall below a stage threshold.
-    let mut total = 0i32;
-    let mut threshold = 0;
-    for tree in MODEL[24..].chunks_exact(448) {
-        let mut node = 1;
-        for _ in 0..6 {
-            let k = (node - 1) * 4;
-            let sample = |j: usize| {
-                let offset = |n: u8| (n as i8 as i32 * size) >> 8;
-                gray[(center + offset(tree[j]) * width + offset(tree[j + 1])) as usize] as i32
-            };
-            let delta = sample(k) - sample(k + 2);
-            node = node * 2 + usize::from(delta <= tree[252 + node] as i8 as i32);
-        }
-        let k = 316 + 2 * (node - 64);
-        total += i16::from_le_bytes([tree[k], tree[k + 1]]) as i32;
-        threshold = i32::from_le_bytes(tree[444..448].try_into().unwrap());
-        if total <= threshold {
-            return 0.;
-        }
-    }
-    (total - threshold) as f32 / 4096.
+#[derive(Clone, Copy)]
+struct Detection {
+    score: f32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
 }
 
-fn detect(gray: &GrayImage) -> Vec<[f32; 3]> {
-    let (w, h) = (gray.width() as i32, gray.height() as i32);
-    let mut sizes = Vec::new();
-    let mut size = 28;
-    while size <= w.min(h) {
-        sizes.push(size);
-        size = (size * 111 + 50) / 100;
+impl Detection {
+    fn overlaps(&self, other: &Self) -> bool {
+        let span = |a: f32, b: f32, d: f32| ((a + b) * 0.5 - d.abs()).clamp(0., a.min(b));
+        let shared =
+            span(self.w, other.w, self.x - other.x) * span(self.h, other.h, self.y - other.y);
+        shared > 0.3 * (self.w * self.h + other.w * other.h - shared)
     }
-    let mut hits: Vec<_> = sizes
-        .par_iter()
-        .flat_map_iter(|&s| {
-            let step = (s / 17).max(2) as usize;
-            let half = (s + 1) / 2;
-            let mut hits = Vec::new();
-            for y in (half..=h - half).step_by(step) {
-                for x in (half..=w - half).step_by(step) {
-                    let q = score(gray.as_raw(), y * w + x, w, s);
-                    if q > 0. {
-                        hits.push((q, x as f32, y as f32, s as f32))
-                    }
-                }
-            }
-            hits
-        })
-        .collect();
-    hits.sort_by(|a, b| b.0.total_cmp(&a.0));
-    hits.truncate(4096);
-    let mut regions = Vec::new();
-    while !hits.is_empty() && regions.len() < 32 {
-        let (_, x, y, s) = hits[0];
-        let (mut sx, mut sy, mut size, mut sum, mut votes) = (0., 0., 0., 0., 0);
-        hits.retain(|&(q, u, v, d)| {
-            if (x - u).hypot(y - v) > (s + d) * 0.20 || s.max(d) > 2. * s.min(d) {
-                return true;
-            }
-            sum += q;
-            sx += q * u;
-            sy += q * v;
-            size += q * d;
-            votes += 1;
-            false
-        });
-        if votes >= 3 && sum >= 12. {
-            regions.push([
-                sx / sum / w as f32,
-                sy / sum / h as f32,
-                size / sum / w.min(h) as f32,
-            ]);
+}
+
+fn detect(model: &rten::Model, image: &DynamicImage, target: u32) -> Result<Vec<[f32; 3]>> {
+    // YuNet expects raw BGR planes at a fixed size. Pad instead of stretching
+    // a portrait into a square. Coordinates below are relative to the crop.
+    let rgb = image.thumbnail(target, target).into_rgb8();
+    let (w, h) = (rgb.width() as usize, rgb.height() as usize);
+    let (left, top) = ((SIDE - w) / 2, (SIDE - h) / 2);
+    let mut input = vec![0f32; 3 * SIDE * SIDE];
+    for (x, y, p) in rgb.enumerate_pixels() {
+        let pos = (top + y as usize) * SIDE + left + x as usize;
+        for c in 0..3 {
+            input[c * SIDE * SIDE + pos] = p[2 - c] as f32;
         }
     }
-    regions.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    regions
+    let input = NdTensor::from_data([1, 3, SIDE, SIDE], input);
+    let mut nodes = Vec::new();
+    for stride in [8, 16, 32] {
+        for kind in ["cls", "obj", "bbox"] {
+            nodes.push(model.node_id(&format!("{kind}_{stride}"))?);
+        }
+    }
+    let results = model.run(vec![(model.node_id("input")?, input.into())], &nodes, None)?;
+    let mut results = results.into_iter();
+    let mut hits = Vec::new();
+    for stride in [8, 16, 32] {
+        let cols = SIDE / stride;
+        let cells = cols * cols;
+        let mut next = |channels| -> Result<NdTensor<f32, 3>> {
+            let value: NdTensor<f32, 3> = results
+                .next()
+                .context("Unvollständige Gesichtserkennung")?
+                .try_into()?;
+            ensure!(
+                value.shape() == [1, cells, channels],
+                "Unerwartetes Format der Gesichtserkennung"
+            );
+            Ok(value)
+        };
+        let (class, object, bounds) = (next(1)?, next(1)?, next(4)?);
+        for i in 0..cells {
+            let score = (class[[0, i, 0]].clamp(0., 1.) * object[[0, i, 0]].clamp(0., 1.)).sqrt();
+            if !score.is_finite() || score < 0.8 {
+                continue;
+            }
+            let b = |j| bounds[[0, i, j]];
+            let unit = stride as f32;
+            let x = ((i % cols) as f32 + b(0)) * unit - left as f32;
+            let y = ((i / cols) as f32 + b(1)) * unit - top as f32;
+            if (0.0..w as f32).contains(&x) && (0.0..h as f32).contains(&y) {
+                hits.push(Detection {
+                    score,
+                    x,
+                    y,
+                    w: b(2).exp() * unit,
+                    h: b(3).exp() * unit,
+                });
+            }
+        }
+    }
+    hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+    let mut kept = Vec::new();
+    for hit in hits {
+        if !kept.iter().any(|other| hit.overlaps(other)) {
+            kept.push(hit);
+            if kept.len() == 32 {
+                break;
+            }
+        }
+    }
+    kept.sort_by(|a, b| a.x.total_cmp(&b.x));
+    Ok(kept
+        .into_iter()
+        .map(|face| {
+            // PicO's editable oval is 1.16 times as tall as it is wide.
+            let diameter = face.w.max(face.h / 1.16) * 1.06;
+            [
+                face.x / w as f32,
+                face.y / h as f32,
+                diameter / w.min(h) as f32,
+            ]
+        })
+        .collect())
 }
 
 pub fn find(data: &[u8]) -> Result<Vec<[f32; 3]>> {
-    let (mut image, _) = crate::photo::decode(data)?;
-    if image.width().max(image.height()) > 1000 {
-        image = image.thumbnail(1000, 1000)
+    let (image, _) = crate::photo::decode(data)?;
+    let model = rten::Model::load_static_slice(MODEL)?;
+    let faces = detect(&model, &image, SIDE as u32)?;
+    // A close-up can exceed the model's useful face size at full scale.
+    if faces.is_empty() {
+        detect(&model, &image, 320)
+    } else {
+        Ok(faces)
     }
-    let mut gray = image.into_luma8();
-    // Lift dark input tones slightly for the detector only.
-    for value in gray.as_mut() {
-        *value = (255. * (*value as f32 / 255.).powf(0.75)).round() as u8
-    }
-    Ok(detect(&gray))
 }
 
 // The radius is relative to the shorter edge of the current crop.
@@ -172,34 +193,47 @@ mod tests {
         assert!(a[(50, 50)][0] > 75);
         assert_eq!(a[(0, 0)][0], 52);
         assert_eq!(a[(51, 50)][0], 250);
-        assert!(detect(&GrayImage::new(200, 200)).is_empty());
     }
     #[test]
     fn detector_model() {
-        assert_eq!(&MODEL[..4], &6i32.to_le_bytes());
-        assert_eq!(&MODEL[16..20], &4096i32.to_le_bytes());
-        if let Ok(path) = std::env::var("PICO_PORTRAIT_TEST") {
-            let bytes = std::fs::read(path).unwrap();
-            let hits = find(&bytes).unwrap();
-            assert!(hits
-                .iter()
-                .any(|[x, y, _]| (x - 0.44).abs() < 0.05 && (y - 0.22).abs() < 0.05));
-            let mut portrait = crate::photo::decode(&bytes).unwrap().0.to_rgb8();
-            for value in portrait.as_mut() {
-                *value /= 3;
-            }
-            let mut pair = RgbImage::new(1024, 512);
-            image::imageops::replace(&mut pair, &portrait, 0, 0);
-            image::imageops::replace(&mut pair, &portrait, 512, 0);
-            let jpeg = crate::photo::jpeg(&pair, 93, vec![], vec![]).unwrap();
-            let hits = find(&jpeg).unwrap();
-            for expected in [0.22, 0.72] {
-                assert!(
-                    hits.iter()
-                        .any(|[x, y, _]| (x - expected).abs() < 0.03 && (y - 0.22).abs() < 0.05),
-                    "{hits:?}"
-                );
+        let bytes = include_bytes!("../../tests/astronaut.png");
+        let hits = find(bytes).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        let [x, y, d] = hits[0];
+        assert!(
+            (x - 0.44).abs() < 0.05 && (y - 0.22).abs() < 0.05 && (0.13..0.27).contains(&d),
+            "{hits:?}"
+        );
+        let mut portrait = crate::photo::decode(bytes).unwrap().0.to_rgb8();
+        let jpeg = |image| crate::photo::jpeg(image, 93, vec![], vec![]).unwrap();
+        // Make a dark face against a bright background with extra shade at eye level.
+        for (x, y, p) in portrait.enumerate_pixels_mut() {
+            for c in &mut p.0 {
+                if (156..290).contains(&x) && (36..194).contains(&y) {
+                    *c /= if (70..108).contains(&y) { 6 } else { 4 };
+                } else {
+                    *c = c.saturating_add(100)
+                }
             }
         }
+        let close = image::imageops::crop_imm(&portrait, 148, 18, 152, 190).to_image();
+        let hits = find(&jpeg(&close)).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert!(
+            (hits[0][0] - 0.5).abs() < 0.1 && (hits[0][1] - 0.5).abs() < 0.1,
+            "{hits:?}"
+        );
+        let mut pair = RgbImage::new(1024, 512);
+        image::imageops::replace(&mut pair, &portrait, 0, 0);
+        image::imageops::replace(&mut pair, &portrait, 512, 0);
+        let hits = find(&jpeg(&pair)).unwrap();
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        for (face, expected) in hits.iter().zip([0.22, 0.72]) {
+            assert!(
+                (face[0] - expected).abs() < 0.03 && (face[1] - 0.22).abs() < 0.05,
+                "{hits:?}"
+            );
+        }
+        assert!(find(&jpeg(&RgbImage::new(200, 200))).unwrap().is_empty());
     }
 }

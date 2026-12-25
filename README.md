@@ -128,7 +128,9 @@ Fahre im Foto über ein Gesicht, um das Oval einzublenden. Ziehe es innen, um di
 
 Fahre über ein rundes Vorschaubild, um die zugehörige Stelle im Foto zu sehen. Per Klick kannst du den Bereich aus- und wieder einschalten. Bei kleinen Gesichtern, seitlichen Ansichten oder wenig Licht kann die Erkennung danebenliegen. Mit **+** kannst du von der Gesichtsmitte bis zum Rand ziehen. **Neu erkennen** ersetzt die bisherige Auswahl bei einem Treffer. **Strg+Z** macht die Änderung rückgängig.
 
-Die Suche läuft lokal mit [Facefinder](https://github.com/nenadmarkus/pico/tree/6ed0feb156a66965b0383fa0e1f5cf2573239567/core) ([MIT-Lizenz](ui/Facefinder-LICENSE.txt)). Gespeichert werden die Bereiche und Regler pro Bild. PicO gleicht keine Personen zwischen Bildern ab. Für diese Funktion ist kein API-Schlüssel erforderlich.
+Die Suche läuft lokal auf der CPU mit [YuNet aus dem OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet) und RTen. Ohne Treffer prüft PicO den Ausschnitt in einer zweiten Größe für Nahaufnahmen. Gespeichert werden die Bereiche und Regler pro Bild. PicO gleicht keine Personen zwischen Bildern ab. Für diese Funktion ist kein API-Schlüssel erforderlich.
+
+PicO enthält das unveränderte Modell `face_detection_yunet_2023mar.onnx` als `src-tauri/yunet.onnx` (SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`). [MIT-Lizenz und Copyright](ui/YuNet-LICENSE.txt) liegen der App bei.
 
 ## Farbe, Details und Looks
 
