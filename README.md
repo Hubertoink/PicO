@@ -25,6 +25,33 @@ Alternativ kannst du die Datei mit `chmod +x PicO-x86_64.AppImage` ausführbar m
 
 </details>
 
+## Neue Fotos von der Kamera
+
+1. Schließe die Kamera mit einem Datenkabel an und schalte sie für die Bildübertragung ein. Klicke beim Start auf **Kamera** oder auf dem Arbeitstisch links auf **Kamera abgleichen**.
+2. PicO zeigt die Zahl der neuen Fotos an. Wähle alle neuen oder nur die jüngsten Aufnahmen. Über den Stift kannst du den Speicherort ändern. Standardmäßig legt PicO für jeden Abgleich einen neuen Ordner mit Datum und Uhrzeit unter **Bilder/PicO** an. Das Ziel bleibt gespeichert.
+3. Klicke auf **Fotos kopieren**. Nach dem Kopieren öffnet PicO die lokale Serie als eigenen Arbeitstisch. Du kannst die Kamera jetzt trennen. Falls die Übertragung abbricht, bleiben erfolgreich geprüfte Kopien erhalten. Über **Letzten Import öffnen** gelangst du wieder zur letzten Serie.
+4. Sortiere mit **X** aus. Unter **Aussortiert → In den Papierkorb** kannst du die lokalen Kameraimporte nach einer Bestätigung gemeinsam entfernen. Im Editor geht das einzeln mit **Entf** oder über **… → In den Papierkorb**. Die zugehörigen Bearbeitungen in PicO werden entfernt. Originale auf der Kamera und bereits hochgeladene Immich-Fotos bleiben erhalten.
+5. Markiere deine Favoriten mit **A**. Über **Exportieren → In Immich importieren** sendest du die Auswahl in voller Auflösung. Bei bearbeiteten Bildern wird die bearbeitete Fassung übertragen. Sichere die unveränderten Originale bei Bedarf separat.
+
+Der Abgleich läuft in eine Richtung und startet erst auf deinen Klick. PicO erkennt bekannte Fotos am Pfad in DCIM, an Dateigröße und Zeitstempel. Beim Kopieren prüft es zusätzlich den Inhalt über SHA-256. Der Verlauf gehört zum jeweiligen Benutzerkonto und Rechner. Auch umbenannte oder in den Papierkorb verschobene Importe bleiben als bekannt markiert. Bereits vor dem ersten PicO-Abgleich von Hand kopierte Dateien sind nicht automatisch im Verlauf. JPEG, PNG und WebP werden unterstützt. Videos und RAW-Dateien bleiben auf der Karte.
+
+<details>
+<summary>Vorschau des Kameraabgleichs</summary>
+
+![Kameraabgleich mit Anzahl neuer Aufnahmen, Speicherort und Auswahl der neuesten Fotos](docs/kamera.jpg)
+
+</details>
+
+### Kamerazugriff unter Windows und Omarchy
+
+Windows liest die Kamera über Windows Portable Devices, auch ohne Laufwerksbuchstaben. Unter Omarchy verwendet PicO für USB-Kameras [gphoto2](https://archlinux.org/packages/extra/x86_64/gphoto2/). Installiere das Paket einmalig, falls es noch fehlt.
+
+```bash
+sudo pacman -S --needed gphoto2
+```
+
+Ist die Kamera im Dateimanager bereits geöffnet, kann dieser den direkten USB-Zugriff blockieren. Wähle in PicO **DCIM wählen** und öffne den eingebundenen Kameraordner oder die SD-Karte. Alternativ gib die Kamera im Dateimanager frei und klicke auf **Neu suchen**. PicO berücksichtigt unter Linux auch eingebundene Kameras über [GVfs](https://archlinux.org/packages/extra/x86_64/gvfs-gphoto2/). Zum Verschieben in den Papierkorb verwendet es `gio trash`.
+
 ## Updates
 
 Unter **Einstellungen → Updates** kannst du GitHub nach neuen Versionen fragen oder die Prüfung beim Start aktivieren. Sie ist standardmäßig aus. Der Download beginnt nach deiner Bestätigung. PicO speichert vor der Installation den Arbeitsstand und prüft das Paket samt Versionsnummer über den [Tauri-Updater](https://v2.tauri.app/plugin/updater/). Bei Fehlern bleibt der aktuelle Stand erhalten. Unter Linux unterstützt die direkte Installation die AppImage-Ausgabe.
@@ -39,7 +66,7 @@ Unter **Einstellungen → Updates** kannst du GitHub nach neuen Versionen fragen
 ## Betrieb
 
 - Öffne einen bereits lokal gesicherten Ordner mit Fotos. Bildbearbeitungen lassen die Quelldaten unangetastet. Beim bestätigten Umbenennen ändert sich der Dateiname im Quellordner. PicO verwaltet die Auswahl, die zuletzt geöffnete Ansicht, Tags, importierte LUTs, Paketvorlagen, Overlays und Einstellungen in `%LOCALAPPDATA%\app.pico.fototisch\pico.sqlite3` bzw. unter Linux in `$XDG_DATA_HOME/app.pico.fototisch/pico.sqlite3` (standardmäßig `~/.local/share/app.pico.fototisch/pico.sqlite3`). Das Verzeichnis `Vorschauen` enthält lokal erzeugte JPEGs. Sichere die Originale separat und die Datenbank bei beendeter App.
-- Bilder werden anhand von Pfad, Dateigröße und Änderungszeit zugeordnet. Bei veränderten Quellen bitte den Ordner erneut öffnen. Verschobene Fotos werden nicht automatisch neu zugeordnet. Bei der Suche nach ähnlichen Bildern werden Farbmittelwerte und Helligkeitsverläufe verglichen. PicO löscht keine Fotos.
+- Bilder werden anhand von Pfad, Dateigröße und Änderungszeit zugeordnet. Bei veränderten Quellen bitte den Ordner erneut öffnen. Verschobene Fotos werden nicht automatisch neu zugeordnet. Bei der Suche nach ähnlichen Bildern werden Farbmittelwerte und Helligkeitsverläufe verglichen. Nur geprüfte lokale Kameraimporte lassen sich in PicO in den Papierkorb verschieben.
 - Das Vorschaubild hat maximal 1.800 Pixel Kantenlänge. Der Export benutzt das Original. Die Regler sind auf sRGB-JPEGs ausgelegt. Bei anderen Farbprofilen kann die Ansicht abweichen. Bearbeitete Bilder werden als JPEG mit einstellbarer Qualität (60–100 %, Standard 96 %) und ausgewählten EXIF-Daten exportiert. Die App hat keine RAW-Entwicklung, keine Personen- oder Albenverwaltung und keine automatische Übertragung im Hintergrund.
 
 ## Einstellungen und Dateinamen
