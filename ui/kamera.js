@@ -1,0 +1,159 @@
+'use strict';
+
+function cameraPopup(html){
+  menu(project?'#sideCamera':'#startCamera','camera',html,'side');
+}
+function cameraBusy(value){
+  busy=value;
+  freezeWorkspace(value);
+  $('#welcome').inert=value;
+}
+const fileCount=n=>n+(n===1?' Foto':' Fotos');
+const compactSize=n=>n?(n/1048576).toLocaleString('de-DE',{maximumFractionDigits:0})+' MB':'';
+function cameraError(err){
+  cameraPopup(menuTitle('Kamera')+'<p class="cameraWarning">'+esc(err)+'</p>'+cameraTools());
+  bindCameraTools();
+}
+function cameraTools(){
+  return '<div class="cameraTools"><button id="chooseCard">'+ic('card',17)+'DCIM wählen</button>'+
+    '<button id="detectCamera">'+ic('sync',17)+'Neu suchen</button></div>';
+}
+function bindCameraTools(){
+  $('#chooseCard').onclick=()=>cameraMenu('card');
+  $('#detectCamera').onclick=()=>cameraMenu('detect');
+}
+async function cameraMenu(action,index=0){
+  if(busy||!ready)return;
+  cameraBusy(true);
+  try{
+    cameraPopup('<div class="cameraWait">'+ic('camera',22)+'Kamera wird gesucht …</div><progress></progress>');
+    const dev=await invoke('camera_devices',{action});
+    if(index>=dev.labels.length)index=0;
+    let summary,notice=dev.hint;
+    if(dev.labels.length){
+      $('.cameraWait').textContent='Aufnahmen werden abgeglichen …';
+      try{summary=await invoke('camera_scan',{index})}catch(err){notice=String(err)}
+    }
+    const label=dev.labels[index]||'Keine Kamera gefunden';
+    const name=label.split(/[\\/]/).at(-1)?.toUpperCase()==='DCIM'?'Speicherkarte':label;
+    const source=dev.labels.length>1?
+      '<select id="cameraSource" aria-label="Kamera">'+dev.labels.map((v,i)=>'<option value="'+i+'"'+(i===index?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select>':
+      '<b title="'+esc(label)+'">'+esc(name)+'</b>';
+    const n=summary?.fresh||0;
+    const stats=summary?[
+      summary.total-n+' bekannt',summary.skipped?summary.skipped+' übersprungen':'',compactSize(summary.bytes)
+    ].filter(Boolean).join(' · '):'';
+    const limits=[1,5,10,25,50].filter(k=>k<n);
+    const destination=dev.target.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ');
+    cameraPopup(menuTitle('Kamera abgleichen')+
+      '<div class="cameraSource">'+ic('camera',24)+'<div>'+source+
+      (summary?'<small>'+esc(stats)+'</small>':'')+'</div></div>'+
+      (notice?'<p class="cameraWarning">'+esc(notice)+'</p>':
+      !summary?'<p>Schalte die Kamera ein und verbinde sie per USB. Alternativ kannst du den DCIM-Ordner der Speicherkarte öffnen.</p>':
+      n?'<div class="cameraCount"><strong>'+n+(n===1?' neues Foto':' neue Fotos')+'</strong>'+
+        (limits.length?'<select id="cameraLimit" aria-label="Anzahl der neuesten Fotos"><option value="'+n+'">Alle neuen</option>'+
+          limits.map(k=>'<option value="'+k+'">'+(k===1?'Nur das neueste':'Neueste '+k)+'</option>').join('')+'</select>':'')+'</div>':
+        '<p class="cameraDone">'+ic('pick',18)+(summary.total?'Alles abgeglichen':'Keine unterstützten Fotos in DCIM')+'</p>')+
+      '<button class="cameraTarget" title="'+esc(dev.target)+'" id="cameraTarget">'+ic('folder',18)+'<span><small>Speicherort</small>'+esc(destination)+'</span>'+ic('pencil',15)+'</button>'+
+      (n?'<p>PicO öffnet die Kopien als neuen Arbeitstisch. Auf der Kamera bleibt alles erhalten.</p><button id="cameraSync" class="primary deliver"></button>':'')+
+      (dev.last?'<button id="cameraLast" title="'+esc(dev.last)+'" class="menuRow">'+ic('photos',17)+'Letzten Import öffnen'+ic('right',14)+'</button>':'')+
+      cameraTools());
+    bindCameraTools();
+    if($('#cameraSource'))$('#cameraSource').onchange=e=>cameraMenu('select',+e.target.value);
+    $('#cameraTarget').onclick=()=>cameraMenu('target',index);
+    if($('#cameraLast'))$('#cameraLast').onclick=async()=>{
+      if(busy)return;
+      cameraBusy(true);
+      try{await openWorkspace(await invoke('camera_last'))}catch(err){cameraError(err)}finally{cameraBusy(false)}
+    };
+    if(n){
+      const limit=()=>Number($('#cameraLimit')?.value||n);
+      const syncButton=()=>$('#cameraSync').innerHTML=ic('download',18)+fileCount(limit())+' kopieren';
+      syncButton();
+      if($('#cameraLimit'))$('#cameraLimit').onchange=syncButton;
+      $('#cameraSync').onclick=()=>copyCamera(summary.token,limit());
+    }
+  }catch(err){cameraError(err)}finally{cameraBusy(false)}
+}
+
+async function copyCamera(token,limit){
+  if(busy)return;
+  cameraBusy(true);
+  let stop;
+  try{
+    cameraPopup('<div class="cameraWait">'+ic('camera',22)+'<b id="syncProgress">Kamera wird vorbereitet …</b></div>'+
+      '<progress id="syncBar" max="'+limit+'"></progress><p id="syncFile">Bitte die Kamera angeschlossen lassen.</p>'+
+      '<button class="outline" id="cameraStop">Anhalten</button>');
+    $('#cameraStop').onclick=async e=>{
+      e.currentTarget.disabled=true;
+      e.currentTarget.textContent='Wird angehalten …';
+      await invoke('camera_stop');
+    };
+    await save();
+    if(saveError)throw saveError;
+    stop=await window.__TAURI__.event.listen('camera-progress',({payload:[i,total,name]})=>{
+      if(!$('#syncProgress'))return;
+      $('#syncProgress').textContent='Foto '+(i+1)+' von '+total;
+      $('#syncFile').textContent=name;
+      $('#syncBar').value=i;
+    });
+    const report=await invoke('camera_sync',{token,limit});
+    if(report.folder)await openWorkspace(report.folder);
+    else hideMenu();
+    const status=[report.stopped?'Angehalten':'',fileCount(report.copied)+' kopiert',
+        report.duplicates?report.duplicates+' bereits bekannt':''].filter(Boolean).join(' · ');
+    if(report.errors.length)cameraError(status+' · '+report.errors.join(' · '));
+    else toast(status);
+  }catch(err){cameraError(err)}
+  finally{stop?.();cameraBusy(false)}
+}
+
+const discardedImports=()=>project.photos.filter(f=>f.imported&&!f.missing&&f.flag===2);
+function drawDiscard(){
+  const n=discardedImports().length;
+  const btn=$('#trashBatch');
+  btn.hidden=!n||project.filter!==2;
+  if(!btn.hidden)btn.innerHTML=ic('trash',17)+'In den Papierkorb ('+n+')';
+}
+function confirmTrash(batch){
+  if(busy)return;
+  const files=batch?discardedImports():[p].filter(f=>f?.imported&&!f.missing);
+  if(!files.length)return;
+  const anchor=batch?'#trashBatch':'#rail [data-act=more]';
+  menu(anchor,'discard',menuTitle('In den Papierkorb?')+
+    '<div class="previews"></div><b>'+esc(files.length===1?files[0].name:fileCount(files.length))+'</b>'+
+    '<p>Die lokalen Kamerakopien und ihre Bearbeitungen werden vom Arbeitstisch entfernt. Die Dateien landen im Papierkorb. Kamera und Immich bleiben unverändert.</p>'+
+    '<p>Beim nächsten Abgleich überspringt PicO diese Fotos.</p>'+
+    '<div class="actions"><button data-act="dismiss">Abbrechen</button><button id="confirmTrash">'+ic('trash',16)+'Verschieben</button></div>','side');
+  thumbList(files.slice(0,8));
+  $('#confirmTrash').onclick=async()=>{
+    if(busy)return;
+    cameraBusy(true);
+    fly.inert=true;
+    try{
+      await save();
+      if(saveError)throw saveError;
+      const {removed,error}=await invoke('camera_trash',{ids:files.map(f=>f.id)});
+      const ids=new Set(removed);
+      for(const folder of session.projects){
+        const prev=folder.photos[folder.index];
+        folder.photos=folder.photos.filter(f=>!ids.has(f.id));
+        const retained=folder.photos.indexOf(prev);
+        folder.index=retained>=0?retained:Math.max(0,Math.min(folder.index,folder.photos.length-1));
+        if(folder.filter&&!folder.photos.some(f=>f.flag===folder.filter))folder.filter=0;
+      }
+      session.projects=session.projects.filter(f=>f.photos.length);
+      hideMenu();
+      if(!project.photos.length){
+        session.mode='grid';
+        await activate(session.projects[0]?.id);
+      }else{
+        ids.forEach(id=>{thumbs.delete(id);edits.delete(id)});
+        p=project.photos[project.index];show();await save();
+      }
+      if(error)problem(error);
+      else toast(fileCount(files.length)+' im Papierkorb');
+    }catch(err){problem(err)}
+    finally{fly.inert=false;cameraBusy(false)}
+  };
+}

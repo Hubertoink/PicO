@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="kreativ.css">
 <link rel="stylesheet" href="pakete.css">
+<link rel="stylesheet" href="kamera.css">
 </head>
 <body class="start">
 <div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
@@ -48,8 +49,11 @@
 <div id="welcome">
     <article>
       <h1>Arbeitstisch</h1>
-      <p>Öffne einen Fotoordner auf deinem Rechner. Deine Auswahl und alle Bearbeitungen werden hier automatisch gesichert.</p>
+      <p>Öffne einen Fotoordner oder hole neue Aufnahmen von deiner Kamera. Deine Auswahl und Bearbeitungen werden automatisch gesichert.</p>
+      <div class="startSources">
       <button class="primary" data-i="folderPlus" data-act="open">Ordner öffnen</button>
+      <button class="outline" id="startCamera" data-i="camera" data-act="camera" aria-haspopup="true">Kamera</button>
+      </div>
       <small>JPG · PNG · WEBP</small>
     </article>
     <figure><img src="manarola.jpg" alt="Manarola am Abend"><figcaption>Manarola, Italien <span>Sander Crombach · Unsplash</span></figcaption></figure>
@@ -66,7 +70,9 @@
     <div class="sidebody">
       <div class="title">Ordner <button data-act="open" title="Ordner öffnen" data-i="plus"></button></div>
       <button id="folder" data-act="folders" title="Ordner wechseln"></button>
+      <button id="sideCamera" data-i="camera" data-act="camera" aria-haspopup="true">Kamera abgleichen</button>
       <div id="filters"></div>
+      <button id="trashBatch" data-act="trashBatch" data-i="trash" hidden></button>
       <button data-act="similar" data-i="stack" id="similar">Ähnliche Fotos</button>
       <hr>
       <div class="title" id="tagtitle">Tags am Foto <button data-act="inlineTag" title="Tag hinzufügen" data-i="plus"></button></div>
@@ -125,6 +131,7 @@
 <script src="updates.js"></script>
 <script src="komfort.js"></script>
 <script src="studio.js"></script>
+<script src="kamera.js"></script>
 <script src="pico.js"></script>
 </body>
 </html>

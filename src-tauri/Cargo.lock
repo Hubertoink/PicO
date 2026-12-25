@@ -2882,7 +2882,7 @@ dependencies = [
 
 [[package]]
 name = "pico"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2905,6 +2905,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "walkdir",
+ "windows",
  "zip 0.6.6",
 ]
 

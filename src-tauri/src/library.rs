@@ -34,6 +34,7 @@ pub struct Library {
 #[derive(Serialize)]
 pub struct Item {
     pub id: String,
+    pub imported: bool,
     variant: bool,
     name: String,
     w: u32,
@@ -87,6 +88,9 @@ impl Library {
             PRAGMA synchronous=FULL;
             CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,folder TEXT NOT NULL,path TEXT NOT NULL,stamp TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS byfolder ON files(folder);
+            CREATE TABLE IF NOT EXISTS camera_history(source TEXT PRIMARY KEY,digest TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS camera_digest ON camera_history(digest);
+            CREATE TABLE IF NOT EXISTS camera_files(path TEXT PRIMARY KEY,stamp TEXT NOT NULL,digest TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS ai_copies(
               id TEXT PRIMARY KEY,folder TEXT NOT NULL,parent TEXT NOT NULL,
               name TEXT NOT NULL,w INTEGER NOT NULL,h INTEGER NOT NULL,
@@ -200,6 +204,7 @@ impl Library {
                     .unwrap_or(DateTime::from(meta.modified()?));
                 let item = Item {
                     id: id.clone(),
+                    imported: false,
                     variant: false,
                     name: entry.file_name().to_string_lossy().into_owned(),
                     w,
@@ -252,8 +257,18 @@ impl Library {
             let mut q = tx.prepare_cached(
                 "INSERT OR REPLACE INTO files(id,folder,path,stamp) VALUES(?1,?2,?3,?4)",
             )?;
+            let mut check = tx.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM camera_files WHERE path=?1 AND stamp=?2)",
+            )?;
+            let mut imports = HashSet::new();
             for (id, file, s) in rows {
+                if check.query_row(params![file, s], |r| r.get::<_, bool>(0))? {
+                    imports.insert(id.clone());
+                }
                 q.execute(params![id, folder, file, s])?;
+            }
+            for item in &mut photos {
+                item.imported = imports.contains(&item.id);
             }
         }
         tx.commit()?;
@@ -283,6 +298,10 @@ impl Library {
             tx.commit()?;
             ids
         };
+        self.clear_previews(&ids);
+        Ok(())
+    }
+    pub(crate) fn clear_previews(&self, ids: &[String]) {
         for id in ids {
             if valid_id(&id) {
                 for n in [420, 1800] {
@@ -290,7 +309,6 @@ impl Library {
                 }
             }
         }
-        Ok(())
     }
     fn source(&self, id: &str) -> Result<(Vec<u8>, PathBuf, DateTime<Utc>)> {
         ensure!(valid_id(id), "Ungültige Bildkennung");
@@ -416,6 +434,7 @@ impl Item {
             .to_string();
         Ok(Self {
             id,
+            imported: false,
             variant: true,
             name,
             w,

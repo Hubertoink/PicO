@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod camera;
 mod creative;
 mod develop;
 mod grade;
@@ -213,6 +214,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(grade::Analysis::default())
+        .manage(camera::Camera::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -234,6 +236,12 @@ fn main() {
             updates::check_update,
             updates::install_update,
             open_folder,
+            camera::camera_devices,
+            camera::camera_scan,
+            camera::camera_sync,
+            camera::camera_last,
+            camera::camera_trash,
+            camera::camera_stop,
             forget_folder,
             preview,
             read_session,

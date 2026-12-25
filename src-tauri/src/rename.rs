@@ -121,6 +121,10 @@ impl Library {
             }
             let new = old.with_file_name(&next);
             tx.execute(
+                "UPDATE camera_files SET path=?1 WHERE path=?2 AND stamp=?3",
+                params![new.to_str().context("Pfad ungültig")?,path,fingerprint],
+            )?;
+            tx.execute(
                 "UPDATE files SET path=?1 WHERE id=?2",
                 params![new.to_str().context("Pfad ungültig")?, id],
             )?;

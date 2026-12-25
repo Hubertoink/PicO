@@ -36,4 +36,8 @@ Categories=Graphics;Photography;
 StartupNotify=true
 DESKTOP
 echo "PicO ist im App-Menü verfügbar. Die Datei liegt unter $dest/PicO.AppImage."
+if [[ ! -x /usr/bin/gphoto2 ]]; then
+  echo 'Für den direkten Kameraimport unter Omarchy kannst du gphoto2 installieren.'
+  echo 'sudo pacman -S --needed gphoto2'
+fi
 

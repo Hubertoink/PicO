@@ -1,0 +1,29 @@
+#welcome .startSources{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#startCamera{width:auto;padding:12px 16px;font-size:14px}
+#sideCamera,#trashBatch{justify-content:flex-start;padding:10px;font-size:13px;gap:10px;color:#c7c7cc;white-space:nowrap}
+#sideCamera{margin:4px 0 8px}
+#sideCamera[aria-expanded=true],#sideCamera:hover,#startCamera[aria-expanded=true]{color:var(--accent);background:#ff98590d}
+#trashBatch,#trashBatch:hover{color:#ffb6bf}
+#fly[data-menu=camera],#fly[data-menu=discard]{width:322px;padding:14px}
+#fly[data-menu=camera] progress{width:100%;margin:12px 0 3px;accent-color:var(--accent)}
+.cameraSource,.cameraWait,.cameraCount,.cameraDone,.cameraTarget,.cameraTools{display:flex;align-items:center;gap:10px}
+.cameraSource,.cameraWait{padding:9px 5px}
+.cameraSource>svg,.cameraWait>svg{color:var(--accent);flex:none}
+.cameraSource>div,.cameraTarget span{min-width:0;flex:1}
+.cameraTarget span,.cameraSource b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cameraSource small,.cameraTarget small{display:block;color:#b1b1b9;font-size:11.5px}
+.cameraSource small{margin-top:5px}
+#fly .cameraDone{color:#addfc0}
+#fly .cameraWarning{color:#ffbea0}
+.cameraCount{justify-content:space-between;margin:9px 4px 12px}
+.cameraCount strong{font-weight:550}
+#fly[data-menu=camera] select{color:#e8e8ed;background:#333337;border:1px solid var(--thin);padding:6px;border-radius:7px;max-width:100%;font-size:12px}
+#fly .cameraTarget{width:100%;padding:10px 11px;background:#ffffff09;text-align:left;border-radius:9px;font-size:12px}
+#fly .cameraTarget:hover{background:#ffffff12}
+.cameraTarget small{margin-bottom:3px}
+.cameraTools{justify-content:space-between;border-top:1px solid var(--thin);margin-top:11px;padding-top:8px;gap:0}
+.cameraTools button,#cameraLast{font-size:12px;color:#cccbd1}
+#cameraLast{margin-top:7px}
+#confirmTrash{background:#ffb1b9;color:#2b151a;font-weight:600;padding:9px 12px}
+#confirmTrash:hover{background:#ffc0c7;color:#241217}
+@media(max-width:1100px){#sideCamera,#trashBatch{padding:9px 5px;font-size:12px;gap:7px}#welcome .startSources button{padding:11px;font-size:13px}}

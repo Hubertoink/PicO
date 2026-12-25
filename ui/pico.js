@@ -141,6 +141,7 @@ function show(){
 }
 function sidebar(empty){
   $('#folder').innerHTML=ic('folder',18)+'<span>'+esc(project.name)+'</span>'+ic('down',15);
+  drawDiscard();
   $('#filters').innerHTML=['Alle Fotos','Ausgewählt','Aussortiert'].map((s,i)=>
     '<button data-filter="'+i+'" class="'+(project.filter===i?'active':'')+'">'+ic(['photos','pick','reject'][i])+s+'<small>'+project.photos.filter(f=>!i||f.flag===i).length+'</small></button>').join('');
   const list=mode()==='grid';
@@ -542,6 +543,10 @@ async function openFolder(){
   try{
     const found=await invoke('open_folder');
     if(!found){dlg.close();return}
+    await openWorkspace(found);
+  }finally{busy=false}
+}
+async function openWorkspace(found){
     const old=session.projects.find(x=>x.id===found.id);
     const previous=new Map(old?.photos.map(f=>[f.id,f]));
     const activeId=old?.photos[old.index]?.id;
@@ -556,7 +561,6 @@ async function openFolder(){
     session.mode='grid';dlg.close();await activate(next.id);
     const info=[photos.length+' Fotos',found.raw?found.raw+' RAW ausgelassen':'',found.skipped?found.skipped+' nicht lesbar':'',missing.length?missing.length+' ältere Quellen nicht erreichbar':''].filter(Boolean);
     toast(info.join(' · '));
-  }finally{busy=false}
 }
 function folders(){
   if(dlg.open){
@@ -566,7 +570,8 @@ function folders(){
   menu('#folder','folders',menuTitle('Arbeitstische')+session.projects.map((x,i)=>'<div class="row"><button data-project="'+i+'">'+ic('folder')+'<span>'+esc(x.name)+' · '+x.photos.length+'<small>'+esc(x.path)+'</small></span></button><button data-remove="'+i+'" title="Arbeitstisch entfernen">'+ic('cross')+'</button></div>').join('')+'<button class="outline" data-act="open">'+ic('folderPlus')+'Ordner öffnen</button><p>Öffne denselben Ordner erneut, um weitere Aufnahmen einzulesen. Bearbeitungen für unveränderte Fotos bleiben erhalten.</p>','left');
 }
 function help(){
-  dialog('PicO · 0.9.0','<p>Ein Klick im Raster öffnet das Foto. Die Bearbeitung bleibt auf diesem Rechner. Zum Aktualisieren eines Ordners einfach denselben Ordner erneut öffnen.</p>'+
+  dialog('PicO · '+appInfo.version,'<p>Ein Klick im Raster öffnet das Foto. Die Bearbeitung bleibt auf diesem Rechner. Zum Aktualisieren eines Ordners einfach denselben Ordner erneut öffnen.</p>'+
+    '<p>Über „Kamera abgleichen“ kopierst du neue Fotos auf den Rechner. Mit X sortierst du aus. Im Filter „Aussortiert“ kannst du lokale Kameraimporte in den Papierkorb legen. Die Kamera bleibt unverändert.</p>'+
     '<p>Das Plus unter „Looks“ oder „Kreativ → Overlays“ liest ZIP-Pakete, LUTs, Vorlagen und Bilddateien ein. Importierte Vorlagen übertragen die unterstützten Regler als Annäherung.</p>'+
     '<p>Halte das Auge neben einem geänderten Werkzeug gedrückt, um das Foto ohne diesen Bereich zu sehen. Ein kurzer Klick schaltet die Vorschau um. Erneut klicken oder Esc beendet den Vergleich.</p>'+
     '<p>Unter „Kreativ“ findest du Bildalterung, Aura und einen Farbverlauf. Mit dem Würfel verteilst du die Alterungsspuren neu. Die Pfeile zeigen, in welche Richtung der Verlauf ausblendet.</p>'+
@@ -683,6 +688,7 @@ const actions={
   dismiss:()=>hideMenu(true),
   closeDelivery:()=>closeDeliveryToast(),
   includeCurrent:()=>{flag(p,1);exportMenu()},
+  camera:()=>cameraMenu('detect'),trashBatch:()=>confirmTrash(true),trashPhoto:()=>confirmTrash(false),
   include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||changed(f.e)))f.flag=1;show();save();exportMenu()},
   open:openFolder,folders,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
   import:()=>overview(false),export:()=>overview(true),stop:()=>{cancelled=true},similar:scanSimilar,
@@ -764,6 +770,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='?'){help();return}
   if($('#canvasArea').hidden)return;
   const k=e.key.toLowerCase();
+  if(k==='delete'&&p.imported&&!e.repeat){e.preventDefault();confirmTrash(false);return}
   if(e.ctrlKey){if(['z','y'].includes(k)){e.preventDefault();undo(k==='y'||e.shiftKey)}return}
   if(e.target.matches('input[type=range]')&&k.startsWith('arrow'))return;
   const bind={arrowleft:'prev',arrowright:'next',a:'pick',x:'reject'};

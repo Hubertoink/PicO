@@ -1,0 +1,892 @@
+//! One-way import. The source is never used as a workspace or as a write target.
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+mod wpd;
+
+use crate::{
+    library::{hash, stamp, Folder, Library},
+    worker, Cmd, Data,
+};
+use anyhow::{bail, ensure, Context, Result};
+use chrono::Local;
+use rusqlite::{params, OptionalExtension};
+use serde::Serialize;
+use std::{
+    collections::HashMap,
+    fs,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tempfile::NamedTempFile;
+
+const MAX_BYTES: usize = 256 * 1024 * 1024;
+#[derive(Clone)]
+enum Source {
+    Card(PathBuf),
+    #[cfg(windows)]
+    Device(String, String),
+    #[cfg(target_os = "linux")]
+    Usb(String, String),
+}
+struct Entry {
+    locator: String,
+    path: String,
+    size: u64,
+    mtime: i64,
+}
+impl Entry {
+    fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or_default()
+    }
+    fn key(&self) -> String {
+        hash(format!(
+            "{}\0{}\0{}",
+            self.path.to_lowercase(),
+            self.size,
+            self.mtime
+        ))
+    }
+    fn supported(&self) -> bool {
+        let ext = self
+            .name()
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_lowercase())
+            .unwrap_or_default();
+        matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp")
+    }
+}
+enum Reader {
+    Card(PathBuf),
+    #[cfg(windows)]
+    Device(wpd::Reader),
+    #[cfg(target_os = "linux")]
+    Usb(String),
+}
+impl Source {
+    fn label(&self) -> String {
+        match self {
+            Self::Card(path) => path.to_string_lossy().to_string(),
+            #[cfg(windows)]
+            Self::Device(_, label) => label.clone(),
+            #[cfg(target_os = "linux")]
+            Self::Usb(label, _) => label.clone(),
+        }
+    }
+    fn open(&self) -> Result<Reader> {
+        Ok(match self {
+            Self::Card(path) => Reader::Card(path.clone()),
+            #[cfg(windows)]
+            Self::Device(id, _) => Reader::Device(wpd::Reader::open(id)?),
+            #[cfg(target_os = "linux")]
+            Self::Usb(_, port) => Reader::Usb(port.clone()),
+        })
+    }
+}
+fn find_dcim(root: &Path) -> Option<PathBuf> {
+    // PTP stores commonly have one storage level above DCIM.
+    walkdir::WalkDir::new(root)
+        .max_depth(2)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| e.file_type().is_dir())
+        .flatten()
+        .find(|e| e.file_name().eq_ignore_ascii_case("DCIM"))
+        .map(|e| e.into_path())
+}
+impl Reader {
+    fn list(&self) -> Result<Vec<Entry>> {
+        match self {
+            Self::Card(root) => {
+                let mut files = vec![];
+                for item in walkdir::WalkDir::new(root).max_depth(8).follow_links(false) {
+                    let item = item.context("Speicherkarte nicht lesbar")?;
+                    if !item.file_type().is_file() {
+                        continue;
+                    }
+                    let md = item.metadata()?;
+                    let mtime = md
+                        .modified()?
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs() as i64;
+                    let path = format!(
+                        "DCIM/{}",
+                        item.path()
+                            .strip_prefix(root)?
+                            .to_str()
+                            .context("Ungültiger Dateiname")?
+                            .replace('\\', "/")
+                    );
+                    files.push(Entry {
+                        locator: item.path().to_str().unwrap().into(),
+                        path,
+                        size: md.len(),
+                        mtime,
+                    });
+                }
+                Ok(files)
+            }
+            #[cfg(windows)]
+            Self::Device(reader) => reader.list(),
+            #[cfg(target_os = "linux")]
+            Self::Usb(port) => linux::list(port),
+        }
+    }
+    fn read(&self, file: &Entry) -> Result<Vec<u8>> {
+        ensure!(file.size <= MAX_BYTES as u64, "Kameradatei zu groß");
+        let bytes = match self {
+            Self::Card(root) => {
+                let path = Path::new(&file.locator);
+                ensure!(
+                    path.canonicalize()?.starts_with(root.canonicalize()?)
+                        && fs::symlink_metadata(path)?.is_file(),
+                    "Quelle hat sich geändert"
+                );
+                let f = fs::File::open(path)?;
+                let md = f.metadata()?;
+                ensure!(
+                    md.len() == file.size
+                        && md
+                            .modified()?
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs() as i64
+                            == file.mtime,
+                    "Karte hat sich geändert"
+                );
+                let mut bytes = Vec::new();
+                (&f).take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+                ensure!(
+                    stamp(&md)? == stamp(&f.metadata()?)?,
+                    "Foto wurde beim Kopieren geändert"
+                );
+                bytes
+            }
+            #[cfg(windows)]
+            Self::Device(reader) => reader.read(file)?,
+            #[cfg(target_os = "linux")]
+            Self::Usb(port) => linux::read(port, file)?,
+        };
+        ensure!(
+            !bytes.is_empty()
+                && bytes.len() <= MAX_BYTES
+                && (file.size == 0 || bytes.len() as u64 == file.size),
+            "Übertragung unvollständig"
+        );
+        Ok(bytes)
+    }
+}
+
+#[derive(Default)]
+pub struct Camera {
+    sources: Mutex<Vec<Source>>,
+    plan: Mutex<Option<Plan>>,
+    stop: Arc<AtomicBool>,
+}
+struct Plan {
+    source: Source,
+    keys: Vec<String>,
+    token: String,
+}
+#[derive(Serialize)]
+pub struct Devices {
+    labels: Vec<String>,
+    target: String,
+    hint: String,
+    last: Option<String>,
+}
+#[derive(Serialize)]
+pub struct Summary {
+    token: String,
+    total: usize,
+    fresh: usize,
+    skipped: usize,
+    bytes: u64,
+    latest: String,
+}
+#[derive(Serialize)]
+pub struct Report {
+    folder: Option<Folder>,
+    copied: usize,
+    duplicates: usize,
+    errors: Vec<String>,
+    stopped: bool,
+}
+
+fn devices() -> Result<Vec<Source>> {
+    let mut list = vec![];
+    #[cfg(feature = "fixtures")]
+    if let Some(dir) = std::env::var_os("PICO_TEST") {
+        let path = PathBuf::from(dir).join("Camera/DCIM");
+        if path.is_dir() {
+            list.push(Source::Card(path));
+        }
+        return Ok(list);
+    }
+    #[cfg(windows)]
+    {
+        for (id, name) in wpd::devices()? {
+            list.push(Source::Device(id, name));
+        }
+        for path in wpd::removable() {
+            if let Some(root) = find_dcim(&path) {
+                list.push(Source::Card(root));
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    linux::detect(&mut list)?;
+    Ok(list)
+}
+fn target(lib: &Library, app: &AppHandle) -> Result<PathBuf> {
+    #[cfg(feature = "fixtures")]
+    if let Some(dir) = std::env::var_os("PICO_TEST") {
+        return Ok(PathBuf::from(dir).join("Pictures/PicO"));
+    }
+    if let Some(saved) = lib.get("camera_target")? {
+        return Ok(saved.into());
+    }
+    let pictures = app
+        .path()
+        .picture_dir()
+        .or_else(|_| app.path().home_dir().map(|p| p.join("Pictures")))?;
+    Ok(pictures.join("PicO"))
+}
+fn last_batch(lib: &Library) -> Result<Option<String>> {
+    let db = lib.db.lock().unwrap();
+    let mut query = db.prepare("SELECT path FROM camera_files ORDER BY rowid DESC")?;
+    for path in query.query_map([], |r| r.get::<_, String>(0))? {
+        let path = PathBuf::from(path?);
+        if path.is_file() {
+            return Ok(path.parent().map(|p| p.to_string_lossy().to_string()));
+        }
+    }
+    Ok(None)
+}
+fn local_target(path: &Path) -> Result<()> {
+    ensure!(path.is_absolute(), "Bitte einen lokalen Zielordner wählen.");
+    #[cfg(windows)]
+    ensure!(
+        wpd::fixed(path),
+        "Bitte einen Ordner auf einem lokalen Festplattenlaufwerk wählen."
+    );
+    #[cfg(target_os = "linux")]
+    ensure!(
+        !["/run/media", "/media", "/run/user"]
+            .iter()
+            .any(|base| path.starts_with(base)),
+        "Bitte einen lokalen Bilderordner wählen."
+    );
+    Ok(())
+}
+#[tauri::command]
+pub async fn camera_devices(
+    app: AppHandle,
+    data: Data<'_>,
+    state: State<'_, Camera>,
+    action: String,
+) -> Cmd<Devices> {
+    let lib = data.inner().clone();
+    let mut hint = String::new();
+    if action == "detect" {
+        let result = tauri::async_runtime::spawn_blocking(devices)
+            .await
+            .map_err(|e| e.to_string())?;
+        *state.sources.lock().unwrap() = match result {
+            Ok(items) => items,
+            Err(e) => {
+                hint = e.to_string();
+                vec![]
+            }
+        };
+    } else if action == "card" {
+        if let Some(root) = worker(|| {
+            let Some(path) = crate::pick("DCIM oder Speicherkarte wählen", true) else {
+                return Ok(None);
+            };
+            Ok(Some(find_dcim(&path).context(
+                "Kein DCIM-Ordner gefunden. Bitte die Speicherkarte oder DCIM auswählen.",
+            )?))
+        })
+        .await?
+        {
+            *state.sources.lock().unwrap() = vec![Source::Card(root)];
+        }
+    } else if action == "target" {
+        let saved = lib.clone();
+        worker(move || {
+            if let Some(path) = crate::pick("Basisordner für Kameraimporte", false) {
+                local_target(&path)?;
+                saved.save("camera_target", path.to_str().context("Ziel ungültig")?)?;
+            }
+            Ok(())
+        })
+        .await?;
+    }
+    *state.plan.lock().unwrap() = None;
+    let labels = state
+        .sources
+        .lock()
+        .unwrap()
+        .iter()
+        .map(Source::label)
+        .collect();
+    let last = last_batch(&lib).map_err(crate::explain)?;
+    Ok(Devices {
+        labels,
+        target: target(&lib, &app)
+            .map_err(crate::explain)?
+            .to_string_lossy()
+            .to_string(),
+        hint,
+        last,
+    })
+}
+
+fn prepare(lib: &Library, source: Source) -> Result<(Summary, Plan)> {
+    let reader = source.open()?;
+    let mut items = reader.list()?;
+    let count = items.len();
+    items.retain(Entry::supported);
+    let total = items.len();
+    let seen: HashMap<String, String> = {
+        let db = lib.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT source,digest FROM camera_history")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let mut fresh = Vec::new();
+    for entry in items {
+        if let Some(digest) = seen.get(&entry.key()) {
+            // Some camera drivers omit dates. Do not rely on a filename alone.
+            if (entry.size > 0 && entry.mtime > 0) || hash(reader.read(&entry)?) == *digest {
+                continue;
+            }
+        }
+        fresh.push(entry);
+    }
+    let mut items = fresh;
+    items.sort_by(|a, b| b.mtime.cmp(&a.mtime).then_with(|| b.path.cmp(&a.path)));
+    let keys = items.iter().map(Entry::key).collect();
+    let token = hash(format!("{:?}", SystemTime::now()));
+    let summary = Summary {
+        token: token.clone(),
+        total,
+        fresh: items.len(),
+        skipped: count - total,
+        bytes: items.iter().map(|e| e.size).sum(),
+        latest: items.first().map(|e| e.path.clone()).unwrap_or_default(),
+    };
+    Ok((
+        summary,
+        Plan {
+            source,
+            keys,
+            token,
+        },
+    ))
+}
+#[tauri::command]
+pub async fn camera_scan(data: Data<'_>, state: State<'_, Camera>, index: usize) -> Cmd<Summary> {
+    let lib = data.inner().clone();
+    let source = state
+        .sources
+        .lock()
+        .unwrap()
+        .get(index)
+        .cloned()
+        .ok_or("Bitte Kamera erneut suchen.")?;
+    let (summary, plan) = worker(move || prepare(&lib, source)).await?;
+    *state.plan.lock().unwrap() = Some(plan);
+    Ok(summary)
+}
+fn new_batch(base: &Path, source: &Source) -> Result<PathBuf> {
+    local_target(base)?;
+    if let Source::Card(card) = source {
+        let card = card.canonicalize()?;
+        let existing = base
+            .ancestors()
+            .find(|p| p.exists())
+            .context("Ziel nicht erreichbar")?
+            .canonicalize()?;
+        ensure!(
+            !existing.starts_with(card.parent().unwrap_or(&card)),
+            "Auf der Speicherkarte wird nichts gespeichert."
+        );
+    }
+    fs::create_dir_all(base)?;
+    let prefix = Local::now()
+        .format("Kamera %Y-%m-%d · %H.%M.%S")
+        .to_string();
+    for i in 0..1000 {
+        let path = base.join(if i == 0 {
+            prefix.clone()
+        } else {
+            format!("{prefix} ({i})")
+        });
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    bail!("Kein freier Ordnername")
+}
+
+fn import_one(lib: &Library, reader: &Reader, entry: &Entry, root: &Path) -> Result<bool> {
+    let bytes = reader.read(entry)?;
+    let digest = hash(&bytes);
+    let known: bool = lib.db.lock().unwrap().query_row(
+        "SELECT EXISTS(SELECT 1 FROM camera_history WHERE digest=?1)",
+        [&digest],
+        |r| r.get(0),
+    )?;
+    if known {
+        lib.db.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO camera_history(source,digest) VALUES(?1,?2)",
+            params![entry.key(), digest],
+        )?;
+        return Ok(false);
+    }
+    let file = entry.name();
+    ensure!(
+        !file.starts_with('.')
+            && file.len() < 200
+            && !file
+                .chars()
+                .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c)),
+        "Ungültiger Kameradateiname"
+    );
+    let (stem, ext) = file.rsplit_once('.').context("Dateiendung fehlt")?;
+    let format = image::ImageFormat::from_extension(ext).context("Bildformat unbekannt")?;
+    ensure!(
+        image::guess_format(&bytes)? == format,
+        "Unerwartetes Bildformat"
+    );
+    let (w, h) =
+        image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions()?;
+    ensure!(
+        w > 0 && h > 0 && w as u64 * h as u64 <= 100_000_000,
+        "Ungültige Bildgröße"
+    );
+    if format == image::ImageFormat::Jpeg {
+        ensure!(
+            bytes.windows(2).rev().any(|s| s == [255, 217]),
+            "JPEG unvollständig"
+        );
+    }
+    let mut tmp = NamedTempFile::new_in(root)?;
+    tmp.write_all(&bytes)?;
+    if entry.mtime > 0 {
+        if let Some(time) =
+            UNIX_EPOCH.checked_add(std::time::Duration::from_secs(entry.mtime as u64))
+        {
+            tmp.as_file().set_modified(time)?;
+        }
+    }
+    tmp.as_file().sync_all()?;
+    ensure!(
+        hash(fs::read(tmp.path())?) == digest,
+        "Kopie stimmt nicht überein"
+    );
+    for i in 0..10000 {
+        let path = root.join(if i == 0 {
+            file.into()
+        } else {
+            format!("{stem} ({i}).{ext}")
+        });
+        let mut db = lib.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO camera_history(source,digest) VALUES(?1,?2)",
+            params![entry.key(), digest],
+        )?;
+        let output = match tmp.persist_noclobber(&path) {
+            Ok(f) => f,
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                tmp = e.file;
+                continue;
+            }
+            Err(e) => return Err(e.error.into()),
+        };
+        tx.execute(
+            "INSERT OR REPLACE INTO camera_files(path,stamp,digest) VALUES(?1,?2,?3)",
+            params![
+                path.to_str().context("Dateiname ungültig")?,
+                stamp(&output.metadata()?)?,
+                digest
+            ],
+        )?;
+        tx.commit()?;
+        return Ok(true);
+    }
+    bail!("Zu viele gleichnamige Fotos")
+}
+fn sync_batch(
+    lib: &Library,
+    plan: Plan,
+    limit: usize,
+    base: &Path,
+    stop: &AtomicBool,
+    mut progress: impl FnMut(usize, usize, &str),
+) -> Result<Report> {
+    let _guard = lib
+        .import_guard
+        .try_lock()
+        .map_err(|_| anyhow::anyhow!("Ein Import läuft bereits."))?;
+    ensure!(
+        limit > 0 && limit <= plan.keys.len(),
+        "Bitte die Kamera erneut einlesen."
+    );
+    let mut report = Report {
+        folder: None,
+        copied: 0,
+        duplicates: 0,
+        errors: vec![],
+        stopped: false,
+    };
+    {
+        let reader = plan.source.open()?;
+        let mut files: HashMap<_, _> = reader
+            .list()?
+            .into_iter()
+            .filter(Entry::supported)
+            .map(|f| (f.key(), f))
+            .collect();
+        let root = new_batch(base, &plan.source)?;
+        for (i, key) in plan.keys.into_iter().take(limit).enumerate() {
+            if stop.load(Ordering::Relaxed) {
+                report.stopped = true;
+                break;
+            }
+            let Some(entry) = files.remove(&key) else {
+                report
+                    .errors
+                    .push("Die Kamera oder Karte hat sich geändert. Bitte neu einlesen.".into());
+                break;
+            };
+            progress(i, limit, entry.name());
+            match import_one(lib, &reader, &entry, &root) {
+                Ok(true) => report.copied += 1,
+                Ok(false) => report.duplicates += 1,
+                Err(e) => {
+                    report.errors.push(format!("{} · {e:#}", entry.name()));
+                    if report.errors.len() >= 3 {
+                        break;
+                    }
+                }
+            }
+        }
+        if report.copied > 0 {
+            report.folder = Some(lib.scan(&root).with_context(|| {
+                format!(
+                    "Kopien unter {}. Bitte diesen Ordner öffnen.",
+                    root.display()
+                )
+            })?);
+        } else {
+            let _ = fs::remove_dir(&root);
+        }
+    }
+    Ok(report)
+}
+#[tauri::command]
+pub async fn camera_sync(
+    app: AppHandle,
+    data: Data<'_>,
+    state: State<'_, Camera>,
+    token: String,
+    limit: usize,
+) -> Cmd<Report> {
+    let lib = data.inner().clone();
+    let base = target(&lib, &app).map_err(crate::explain)?;
+    let plan = state
+        .plan
+        .lock()
+        .unwrap()
+        .take()
+        .filter(|p| p.token == token)
+        .ok_or("Bitte die Kamera erneut einlesen.")?;
+    let stop = state.stop.clone();
+    stop.store(false, Ordering::Relaxed);
+    worker(move || {
+        sync_batch(&lib, plan, limit, &base, &stop, |current, total, name| {
+            let _ = app.emit("camera-progress", (current, total, name));
+        })
+    })
+    .await
+}
+#[tauri::command]
+pub fn camera_stop(state: State<'_, Camera>) {
+    state.stop.store(true, Ordering::Relaxed)
+}
+#[tauri::command]
+pub async fn camera_last(data: Data<'_>) -> Cmd<Folder> {
+    let lib = data.inner().clone();
+    worker(move || {
+        let path = last_batch(&lib)?.context("Keine letzte Serie")?;
+        lib.scan(Path::new(&path))
+    })
+    .await
+}
+
+fn recycle(path: &Path) -> Result<()> {
+    #[cfg(feature = "fixtures")]
+    if let Some(dir) = std::env::var_os("PICO_TEST") {
+        let bin = PathBuf::from(dir).join("Bin");
+        fs::create_dir_all(&bin)?;
+        ensure!(
+            path.starts_with(bin.parent().unwrap().join("Pictures")),
+            "Kein Testfoto"
+        );
+        fs::rename(path, bin.join(path.file_name().unwrap()))?;
+        return Ok(());
+    }
+    #[cfg(windows)]
+    {
+        wpd::recycle(path)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::recycle(path)
+    }
+}
+fn trash_one(
+    lib: &Library,
+    id: &str,
+    move_to_bin: impl FnOnce(&Path) -> Result<()>,
+) -> Result<Vec<String>> {
+    // Never accept a path from the webview. Only files recorded during a successful import qualify.
+    let mut db = lib.db.lock().unwrap();
+    let tx = db.transaction()?;
+    let (name,expected,digest):(String,String,String)=tx.query_row(
+        "SELECT f.path,f.stamp,c.digest FROM files f JOIN camera_files c ON f.path=c.path AND f.stamp=c.stamp WHERE f.id=?1",
+        [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?.context("Nur unveränderte lokale Kameraimporte können entfernt werden.")?;
+    let path = Path::new(&name);
+    local_target(path)?;
+    let meta = fs::symlink_metadata(path)?;
+    ensure!(
+        meta.is_file()
+            && !meta.is_symlink()
+            && meta.len() <= MAX_BYTES as u64
+            && stamp(&meta)? == expected
+            && hash(fs::read(path)?) == digest,
+        "Datei wurde verändert. Sie bleibt erhalten."
+    );
+    let ids = {
+        let mut stmt = tx.prepare("SELECT id FROM files WHERE path=?1 AND stamp=?2")?;
+        let rows = stmt.query_map(params![name, expected], |r| r.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    tx.execute("DELETE FROM camera_files WHERE path=?1", [&name])?;
+    tx.execute(
+        "DELETE FROM files WHERE path=?1 AND stamp=?2",
+        params![name, expected],
+    )?;
+    if let Some(raw) = tx
+        .query_row("SELECT v FROM prefs WHERE k='session'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()?
+    {
+        let mut state: serde_json::Value = serde_json::from_str(&raw)?;
+        if let Some(projects) = state["projects"].as_array_mut() {
+            for project in projects.iter_mut() {
+                if let Some(photos) = project["photos"].as_array_mut() {
+                    photos.retain(|p| !ids.iter().any(|id| p["id"] == *id));
+                    let len = photos.len();
+                    if project["index"].as_u64().unwrap_or_default() as usize >= len {
+                        project["index"] = len.saturating_sub(1).into();
+                    }
+                }
+            }
+            projects.retain(|p| {
+                p["photos"]
+                    .as_array()
+                    .is_some_and(|photos| !photos.is_empty())
+            });
+            let fallback = projects
+                .first()
+                .map(|p| p["id"].clone())
+                .unwrap_or_default();
+            if !state["projects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["id"] == state["active"])
+            {
+                state["active"] = fallback;
+            }
+        }
+        tx.execute(
+            "UPDATE prefs SET v=?1 WHERE k='session'",
+            [state.to_string()],
+        )?;
+    }
+    move_to_bin(path)?;
+    tx.commit()?;
+    drop(db);
+    lib.clear_previews(&ids);
+    Ok(ids)
+}
+#[tauri::command]
+pub async fn camera_trash(data: Data<'_>, ids: Vec<String>) -> Cmd<serde_json::Value> {
+    let lib = data.inner().clone();
+    worker(move || {
+        let mut removed = vec![];
+        let mut error = None;
+        for id in ids {
+            match trash_one(&lib, &id, recycle) {
+                Ok(list) => removed.extend(list),
+                Err(e) => {
+                    error = Some(crate::explain(e));
+                    break;
+                }
+            }
+        }
+        Ok(serde_json::json!({"removed":removed,"error":error}))
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const JPG: &[u8] = include_bytes!("../../entwurf/fotos/3.jpg");
+    struct Test {
+        _dir: tempfile::TempDir,
+        card: PathBuf,
+        dest: PathBuf,
+        lib: Library,
+    }
+    impl Test {
+        fn new() -> Self {
+            let temp = tempfile::tempdir().unwrap();
+            let card = temp.path().join("External Memory/DCIM");
+            fs::create_dir_all(card.join("100_FUJI")).unwrap();
+            let dest = temp.path().join("Pictures/PicO");
+            let lib = Library::new(&temp.path().join("db")).unwrap();
+            Self {
+                _dir: temp,
+                card,
+                dest,
+                lib,
+            }
+        }
+        fn scan(&self) -> (Summary, Plan) {
+            prepare(&self.lib, Source::Card(self.card.clone())).unwrap()
+        }
+        fn sync(&self) -> Report {
+            let (summary, plan) = self.scan();
+            sync_batch(
+                &self.lib,
+                plan,
+                summary.fresh,
+                &self.dest,
+                &AtomicBool::new(false),
+                |_, _, _| {},
+            )
+            .unwrap()
+        }
+    }
+    #[test]
+    fn history_survives_rename_trash_restart_and_forget() {
+        let t = Test::new();
+        let file = t.card.join("100_FUJI/DSCF0002.JPG");
+        fs::write(&file, JPG).unwrap();
+        fs::write(t.card.join("100_FUJI/film.MOV"), b"movie").unwrap();
+        assert_eq!(find_dcim(t._dir.path()).unwrap(), t.card);
+        let (s, _) = t.scan();
+        assert_eq!((s.total, s.fresh, s.skipped), (1, 1, 1));
+        assert!(!t.dest.exists());
+        let folder = t.sync().folder.unwrap();
+        assert!(folder.photos[0].imported);
+        let id = &folder.photos[0].id;
+        assert_eq!(t.scan().0.fresh, 0);
+        let original = t.lib.scan(&t.card).unwrap();
+        assert!(!original.photos[0].imported);
+        assert!(trash_one(&t.lib, &original.photos[0].id, |_| panic!()).is_err());
+        t.lib.rename_photo(id, "DSCF0002.JPG", "Auswahl").unwrap();
+        let trash = t._dir.path().join("trashed.jpg");
+        assert!(trash_one(&t.lib, id, |_| bail!("Kein Papierkorb")).is_err());
+        let removed = trash_one(&t.lib, id, |path| {
+            assert_eq!(path.file_name().unwrap(), "Auswahl.JPG");
+            fs::rename(path, &trash)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(removed, vec![id.clone()]);
+        assert_eq!(fs::read(&trash).unwrap(), JPG);
+        assert_eq!(fs::read(&file).unwrap(), JPG);
+        t.lib.forget(&folder.id).unwrap();
+        let reopened = Library::new(&t._dir.path().join("db")).unwrap();
+        assert_eq!(
+            prepare(&reopened, Source::Card(t.card.clone()))
+                .unwrap()
+                .0
+                .fresh,
+            0
+        );
+        fs::write(&file, include_bytes!("../../entwurf/fotos/2.jpg")).unwrap();
+        assert_eq!(t.scan().0.fresh, 1);
+    }
+    #[test]
+    fn collision_duplicates_and_modified_copy() {
+        let t = Test::new();
+        fs::create_dir_all(t.card.join("101_FUJI")).unwrap();
+        fs::write(t.card.join("100_FUJI/img.jpg"), JPG).unwrap();
+        fs::write(
+            t.card.join("101_FUJI/img.jpg"),
+            include_bytes!("../../entwurf/fotos/4.jpg"),
+        )
+        .unwrap();
+        fs::write(t.card.join("100_FUJI/copy.jpg"), JPG).unwrap();
+        let report = t.sync();
+        assert_eq!((report.copied, report.duplicates), (2, 1));
+        let folder = report.folder.unwrap();
+        let dir = PathBuf::from(last_batch(&t.lib).unwrap().unwrap());
+        assert_eq!(folder.photos.len(), 2);
+        for f in folder.photos {
+            let local: String = t
+                .lib
+                .db
+                .lock()
+                .unwrap()
+                .query_row("SELECT path FROM files WHERE id=?1", [&f.id], |r| r.get(0))
+                .unwrap();
+            assert!(Path::new(&local).starts_with(&dir));
+            fs::write(&local, b"replaced").unwrap();
+            assert!(trash_one(&t.lib, &f.id, |_| panic!()).is_err());
+        }
+        assert_eq!(t.scan().0.fresh, 0);
+    }
+    #[test]
+    fn cancellation_and_corruption_are_retryable() {
+        let t = Test::new();
+        fs::write(t.card.join("100_FUJI/DSCF0002.JPG"), JPG).unwrap();
+        fs::write(t.card.join("100_FUJI/DSCF0001.JPG"), b"truncated").unwrap();
+        let (s, plan) = t.scan();
+        let report = sync_batch(
+            &t.lib,
+            plan,
+            s.fresh,
+            &t.dest,
+            &AtomicBool::new(true),
+            |_, _, _| panic!(),
+        )
+        .unwrap();
+        assert!(report.stopped && report.folder.is_none());
+        assert_eq!(t.scan().0.fresh, 2);
+        let r = t.sync();
+        assert_eq!((r.copied, r.errors.len()), (1, 1));
+        assert_eq!(t.scan().0.fresh, 1);
+        assert!(new_batch(&t.card.join("100_FUJI"), &Source::Card(t.card.clone())).is_err());
+    }
+}

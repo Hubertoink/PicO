@@ -1,6 +1,6 @@
 [package]
 name = "pico"
-version = "0.9.0"
+version = "0.10.0"
 description = "PicO – der lokale Fotoarbeitstisch"
 edition = "2021"
 build = "build.rs"
@@ -32,6 +32,7 @@ tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+windows = { version = "0.62.2", features = ["Win32_Devices_PortableDevices", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_Storage_FileSystem"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }

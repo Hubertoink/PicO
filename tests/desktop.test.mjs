@@ -62,7 +62,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
   await run(1,async p=>{
     const click=selector=>p.click(selector,{timeout:6200});
     await shots(p,'Willkommen');
-    await click('#welcome button');
+    await click('#welcome [data-act=open]');
     await p.waitForFunction(()=>document.querySelectorAll('#grid img[src]').length===9,null,{polling:100});
     await shots(p,'Arbeitstisch');
     await click('#similar');
@@ -362,6 +362,55 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.click('#libraryButton');await p.click('#folder');await p.click('[data-remove="0"]');
     await p.click('dialog [data-act=folders]');await p.click('[data-remove="0"]');await p.click('[data-confirm="0"]');
     await p.waitForSelector('#welcome:visible');
+  });
+});
+
+test('Camera sync / only new photos, batch trash, restart and individual trash',async()=>{
+  const dcim=path.join(files,'Camera','DCIM','100_FUJI');
+  fs.mkdirSync(dcim,{recursive:true});
+  const photo=(i)=>fs.copyFileSync(path.join(photos,i+'.jpg'),path.join(dcim,'DSCF000'+i+'.JPG'));
+  photo(1);photo(2);photo(3);
+  fs.writeFileSync(path.join(dcim,'video.MOV'),'not a photo');
+  await run('sync1',async p=>{
+    await p.click('#startCamera');
+    await p.waitForSelector('#cameraSync');
+    assert.match(await p.innerText('#cameraSync'),/3 Fotos kopieren/);
+    await shots(p,'Kamera');
+    await p.click('#cameraSync');
+    await p.waitForSelector('#grid .tile');
+    assert.equal(await p.locator('#grid .tile').count(),3);
+    assert(await p.evaluate(()=>project.photos.every(f=>f.imported)));
+    await p.click('#grid [data-flag="2"][data-idx="0"]');
+    await p.click('#grid [data-flag="2"][data-idx="1"]');
+    await p.click('#filters [data-filter="2"]');
+    await p.click('#trashBatch');
+    await shots(p,'Papierkorb');
+    await p.click('#fly [data-act=dismiss]');
+    assert(!fs.existsSync(path.join(files,'Bin')));
+    await p.click('#trashBatch');
+    await p.click('#confirmTrash');
+    await p.waitForFunction(()=>!busy&&project.photos.length===1);
+    assert.equal(fs.readdirSync(path.join(files,'Bin')).length,2);
+    assert.equal(fs.readdirSync(dcim).length,4);
+    await p.click('#sideCamera');
+    await p.waitForSelector('.cameraDone');
+    assert.match(await p.innerText('.cameraDone'),/Alles abgeglichen/);
+    await p.click('#fly [data-act=dismiss]');
+  });
+  photo(4);
+  await run('sync2',async p=>{
+    await p.click('#sideCamera');
+    await p.waitForSelector('#cameraSync');
+    assert.match(await p.innerText('#cameraSync'),/1 Foto kopieren/);
+    await p.click('#cameraSync');
+    await p.waitForFunction(()=>!busy&&project.photos[0].name==='DSCF0004.JPG');
+    await p.click('#grid .tile');
+    await p.waitForSelector('#picture:visible');
+    await p.keyboard.press('Delete');
+    await p.click('#confirmTrash');
+    await p.waitForFunction(()=>!busy&&session.projects.length===1&&project.photos.length===1);
+    assert(fs.existsSync(path.join(files,'Bin','DSCF0004.JPG')));
+    assert.equal(fs.readdirSync(dcim).length,5);
   });
 });
 

@@ -129,6 +129,7 @@ function moreActions(){
   const reject=p.flag===2?'Zurücklegen':'Aussortieren';
   menu('[data-act=more]','more',
     '<button class="menuRow" data-act="reject">'+ic('reject')+reject+'<kbd>X</kbd></button>'+
+    (p.imported&&!p.missing?'<button class="menuRow" data-act="trashPhoto">'+ic('trash')+'In den Papierkorb<kbd>Entf</kbd></button>':'')+
     '<button class="menuRow" data-act="similar">'+ic('stack')+'Ähnliche Fotos</button>'+
     '<button class="menuRow" data-act="background">'+ic('image')+'Hintergrund'+ic('right',14)+'</button>'+
     '<button class="menuRow" data-act="reset">'+ic('reset')+'Alles zurücksetzen</button>'+
