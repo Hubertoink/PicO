@@ -25,3 +25,8 @@
 #faceHint::before,#faceHint::after{content:"";position:absolute;top:50%;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0006;transform:translate(-50%,-50%)}
 #faceHint::before{left:0}
 #faceHint::after{left:100%}
+#faceHint svg{display:none}
+#faceHint.traced{border:0;box-shadow:none;background:none;transform:none;border-radius:0}
+#faceHint.traced svg{display:block;width:100%;height:100%;fill:#ffaf761c;stroke:#fff;stroke-width:1.5px;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #0006)}
+#faceHint.traced::before{left:var(--lx);top:var(--ly)}
+#faceHint.traced::after{left:var(--rx);top:var(--ry)}

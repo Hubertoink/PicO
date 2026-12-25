@@ -162,7 +162,7 @@ dialog form input{flex:1}
 .previews img{width:80px;height:64px;object-fit:cover;border-radius:4px}
 progress{accent-color:var(--orange);width:100%;margin-bottom:14px}
 #progress{overflow-wrap:anywhere}
-#toast{position:fixed;bottom:40px;background:#353539;border:1px solid var(--thin);box-shadow:0 4px 24px #1117;padding:12px 20px;z-index:5;pointer-events:none;left:50%;transform:translateX(-50%);font-size:13px;border-radius:9px}
+#toast{background:#353539;border:1px solid var(--thin);box-shadow:0 4px 24px #1117;padding:12px 20px;pointer-events:none;font-size:13px;border-radius:9px}
 @media (prefers-reduced-motion:no-preference){
  .controls,#looks,#grid,dialog[open]{animation:appear .24s var(--ease)}
  @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}

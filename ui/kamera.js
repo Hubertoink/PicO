@@ -140,22 +140,26 @@ function confirmTrash(batch){
   if(busy)return;
   const files=batch?discardedPhotos():[p].filter(canTrashPhoto);
   if(!files.length)return;
-  const anchor=batch?'#trashBatch':'#rail [data-act=more]';
+  const anchor=batch?$('#trashBatch'):$('#strip .tile.active');
+  if(!anchor)return;
   const folder=project.id,originals=files.filter(f=>!f.imported&&!f.variant).length;
   const missing=batch?project.photos.filter(f=>f.flag===2&&f.missing).length:0;
-  menu(anchor,'discard',menuTitle('In den Papierkorb?')+
-    '<div class="previews"></div><b>'+esc(batch?fileCount(files.length)+' aus „'+project.name+'“':files[0].name)+'</b>'+
-    (batch?'<p>Alle aussortierten Fotos dieses Ordners sind betroffen, auch außerhalb der Suche.</p>':'')+
-    (originals?'<p class="cameraWarning">Darunter '+originals+(originals===1?' Originaldatei':' Originaldateien')+' aus dem Quellordner.</p>':'')+
-    (!batch&&files[0].variant?
-      '<p>Nur diese KI-Kopie landet als JPEG im Papierkorb. Ihre Bearbeitungen werden aus PicO entfernt. Das Original und andere Kopien bleiben erhalten.</p>':
-      '<p>Die Dateien landen im Papierkorb. Ihre Bearbeitungen werden aus PicO entfernt. Kamera und Immich bleiben unverändert.</p>')+
-    (files.some(f=>f.imported)?'<p>Beim nächsten Abgleich überspringt PicO diese Kameraimporte.</p>':'')+
-    (missing?'<p>'+missing+' fehlend · werden übersprungen</p>':'')+
-    '<div class="actions"><button data-act="dismiss">Abbrechen</button><button id="confirmTrash">'+ic('trash',16)+'Verschieben</button></div>','side');
-  thumbList(files.slice(0,8));
+  if(!batch){
+    anchor.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    menu(anchor,'trashPhoto','<div class="actions"><button id="confirmTrash" aria-label="'+esc(files[0].name)+' in den Papierkorb">'+ic('trash',16)+'In den Papierkorb</button></div>','thumbnail');
+  }else{
+    menu(anchor,'discard',menuTitle('In den Papierkorb?')+
+      '<div class="previews"></div><b>'+esc(fileCount(files.length)+' aus „'+project.name+'“')+'</b>'+
+      '<p>Alle aussortierten Fotos dieses Ordners sind betroffen, auch außerhalb der Suche.</p>'+
+      (originals?'<p class="cameraWarning">Darunter '+originals+(originals===1?' Originaldatei':' Originaldateien')+' aus dem Quellordner.</p>':'')+
+      '<p>Die Dateien landen im Papierkorb. Ihre Bearbeitungen werden aus PicO entfernt. Kamera und Immich bleiben unverändert.</p>'+
+      (files.some(f=>f.imported)?'<p>Beim nächsten Abgleich überspringt PicO diese Kameraimporte.</p>':'')+
+      (missing?'<p>'+missing+' fehlend · werden übersprungen</p>':'')+
+      '<div class="actions"><button data-act="dismiss">Abbrechen</button><button id="confirmTrash">'+ic('trash',16)+'Verschieben</button></div>','side');
+    thumbList(files.slice(0,8));
+  }
   $('#confirmTrash').onclick=async()=>{
-    if(busy||project.id!==folder)return;
+    if(busy||project.id!==folder||(!batch&&p!==files[0]))return;
     cameraBusy(true);
     fly.querySelector('.actions').innerHTML='<span role="status">Wird in den Papierkorb verschoben …</span>';
     fly.inert=true;

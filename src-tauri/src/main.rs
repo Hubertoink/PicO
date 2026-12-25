@@ -101,7 +101,7 @@ async fn forget_folder(data: Data<'_>, folder: String) -> Cmd<()> {
     worker(move || lib.forget(&folder)).await
 }
 #[tauri::command]
-async fn find_faces(data: Data<'_>, id: String, crop: Edit) -> Cmd<Vec<[f32; 3]>> {
+async fn find_faces(data: Data<'_>, id: String, crop: Edit) -> Cmd<Vec<faces::Face>> {
     let lib = data.inner().clone();
     worker(move || {
         let bytes = lib.preview(&id, 1800)?;

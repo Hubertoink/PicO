@@ -2,12 +2,12 @@
 let retouchJob=null;
 const retouchPrompts=[
   ['Hautretusche','Entferne kleine Hautunreinheiten und schärfe die Hautdetails dezent. Erhalte Poren, Sommersprossen, Gesichtszüge und die natürliche Hautstruktur.'],
-  ['T-Shirt umfärben','Ändere ausschließlich die Farbe des blauen T-Shirts in Gelb. Erhalte Stoffstruktur, Falten, Aufdruck und Schatten.'],
+  ['T-Shirt umfärben','Ändere nur die Farbe des T-Shirts. Erhalte Stoffstruktur, Falten, Aufdruck und Schatten.'],
   ['Hintergrund','Zeichne nur den Hintergrund sanft und natürlich weich. Lasse das Hauptmotiv und die feinen Konturen der Haare unverändert.']
 ];
 async function retouchPanel(){
   if(!gradeJob||!p||busy||dlg.open||mode()!=='ai')return;
-  const job=retouchJob={source:p,draft:gradeJob.retouch??={prompt:'',quality:'high'}};
+  const job=retouchJob={source:p,draft:gradeJob.retouch??={prompt:'',quality:'high',shirt:false,color:''}};
   compare=false;paint();
   lockGrade(true);
   $('#right').innerHTML='<div class="gradeForm aiWaiting"><strong role="status">'+ic('magic')+'Foto wird lokal vorbereitet …</strong><small>PicO entfernt die Kameradaten für die Anfrage.</small></div>';
@@ -37,6 +37,7 @@ function retouchForm(job){
   $('#right').innerHTML=aiTabs(true)+'<div class="gradeForm retouchForm">'+
     '<label for="instructions">Was möchtest du ändern?</label>'+
     '<div class="gradeIdeas">'+retouchPrompts.map(([title],i)=>'<button data-example="'+i+'">'+title+'</button>').join('')+'</div>'+
+    '<label id="shirtTarget" hidden>Zielfarbe<input id="shirtColor" maxlength="80" autocomplete="off" placeholder="Farbname oder Hexcode"></label>'+
     '<textarea id="instructions" maxlength="2400" rows="5" placeholder="Wähle eine Vorlage oder beschreibe deine Änderung …"></textarea>'+
     '<label class="gradeModel">Qualität<select id="quality"><option value="high">Hoch</option><option value="max">Maximal</option></select></label>'+
     '<div class="gradeModel">Ausgabe<span>'+preview.size+' px</span></div>'+
@@ -47,15 +48,25 @@ function retouchForm(job){
   $('#right').scrollTop=0;
   const input=$('#instructions'),quality=$('#quality');
   quality.value=draft.quality;quality.onchange=()=>draft.quality=quality.value;
-  input.value=draft.prompt;
-  input.oninput=()=>{
+  const color=$('#shirtColor');
+  color.value=draft.color;input.value=draft.prompt;
+  color.oninput=input.oninput=()=>{
+    draft.color=color.value;
     draft.prompt=input.value;
-    for(const b of $$('[data-example]'))b.setAttribute('aria-pressed',draft.prompt===retouchPrompts[b.dataset.example][1]);
-    $('[data-act=generate]').disabled=!job.available||!draft.prompt.trim();
+    $('#shirtTarget').hidden=!draft.shirt;
+    input.maxLength=draft.shirt?2290:2400;
+    for(const b of $$('[data-example]')){
+      const active=b.dataset.example==='1'?draft.shirt:!draft.shirt&&draft.prompt===retouchPrompts[b.dataset.example][1];
+      b.setAttribute('aria-pressed',active);
+    }
+    $('[data-act=generate]').disabled=!job.available||!retouchInstruction(draft);
   };
   for(const button of $$('[data-example]'))button.onclick=()=>{
-    input.value=button.getAttribute('aria-pressed')==='true'?'':retouchPrompts[button.dataset.example][1];
-    input.oninput();input.focus();
+    const active=button.getAttribute('aria-pressed')==='true';
+    draft.shirt=!active&&button.dataset.example==='1';
+    input.value=active?'':retouchPrompts[button.dataset.example][1];
+    input.oninput();
+    if(draft.shirt)color.select();else input.focus();
   };
   input.oninput();
   $('#imageKey').onclick=()=>settings('openai');
@@ -74,10 +85,17 @@ async function retouchStatus(job){
     if(key.isConnected)$('#genError').textContent=String(err);
   }
 }
+function retouchInstruction(draft){
+  const text=draft.prompt.trim();
+  if(!draft.shirt)return text;
+  const color=draft.color.trim();
+  return color&&text?text+'\nFärbe das T-Shirt in '+color+'.':'';
+}
 async function generateRetouch(){
   const job=retouchJob;
-  if(!job||busy||!job.available||!job.draft.prompt.trim())return;
-  const {prompt,quality}=job.draft;
+  if(!job||busy||!job.available)return;
+  const prompt=retouchInstruction(job.draft),{quality}=job.draft;
+  if(!prompt)return;
   lockGrade(true);
   aiWaiting('Sunburst retuschiert …','stopImage').onclick=async()=>{
     $('#stopImage').disabled=true;

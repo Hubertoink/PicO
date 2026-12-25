@@ -29,6 +29,11 @@ function placeMenu(){
   if(flyEdge==='left')left=a.left;
   if(flyEdge==='panel')left=$('#right').getBoundingClientRect().right-width-12;
   if(flyEdge==='above')top=a.top-height-8;
+  if(flyEdge==='thumbnail'){
+    const strip=$('#strip').getBoundingClientRect();
+    if(!busy&&(a.right<=strip.left||a.left>=strip.right)){hideMenu();return}
+    left=a.left+(a.width-width)/2;top=a.top-height-12;
+  }
   fly.style.left=Math.round(limit(left,margin,innerWidth-width-margin))+'px';
   fly.style.top=Math.round(limit(top,margin,innerHeight-height-margin))+'px';
 }

@@ -18,6 +18,7 @@ pub struct Edit {
     pub layer: crate::overlay::Layer,
     pub look: usize,
     face_regions: Vec<[f32; 3]>,
+    face_contours: Vec<Vec<[f32; 2]>>,
     face_light: u8,
     amount: f32,
     ev: f32,
@@ -44,6 +45,7 @@ impl Default for Edit {
             layer: Default::default(),
             look: 0,
             face_regions: Vec::new(),
+            face_contours: Vec::new(),
             face_light: 0,
             amount: 80.,
             ev: 0.,
@@ -348,7 +350,7 @@ pub fn render_quality(
             }
         });
     d.details(&mut rgb)?;
-    crate::faces::brighten(&mut rgb, &e.face_regions, e.face_light)?;
+    crate::faces::brighten(&mut rgb, &e.face_regions, &e.face_contours, e.face_light)?;
     e.layer.apply(&mut rgb, overlay)?;
     e.creative.render(&mut rgb)?;
     jpeg(&rgb, quality, meta.encode(width, height), icc)

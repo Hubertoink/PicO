@@ -49,8 +49,14 @@ function coordinates(f,e){
 }
 function engineEdit(f,e){
   const {project}=coordinates(f,e);
-  const face_regions=e.faces.filter(face=>!face.off).map(project).map(face=>[...face.points[0],face.radius*e.face_size/100]);
-  return {...e,face_regions,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project)};
+  const faces=e.faces.filter(face=>!face.off).map(project);
+  const face_regions=faces.map(face=>[...face.points[0],face.radius*e.face_size/100]);
+  const face_contours=faces.map(face=>scaledOutline(face.points,e.face_size/100));
+  return {...e,face_regions,face_contours,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project)};
+}
+function scaledOutline(points,scale,x=points[0][0],y=points[0][1]){
+  const [cx,cy]=points[0];
+  return points.slice(1).map(([a,b])=>[x+(a-cx)*scale,y+(b-cy)*scale]);
 }
 function measure(canvas){
   const tiny=surface(224,150),ctx=tiny.getContext('2d');

@@ -54,4 +54,9 @@
 #cameraLast{margin-top:7px}
 #confirmTrash{background:#ffb1b9;color:#2b151a;font-weight:600;padding:9px 12px}
 #confirmTrash:hover{background:#ffc0c7;color:#241217}
+#fly[data-menu=trashPhoto]{width:max-content;padding:4px;border-radius:12px}
+#fly[data-menu=trashPhoto] .actions{margin:0}
+#fly[data-menu=trashPhoto] #confirmTrash{background:transparent;color:#ffb5bb;gap:7px;font-size:12px;border-radius:8px}
+#fly[data-menu=trashPhoto] #confirmTrash:hover{background:#ff83851c}
+#fly[data-menu=trashPhoto] #confirmTrash:focus-visible{outline:1px solid #ffb5bb55}
 @media(max-width:1100px){#sideCamera{padding:9px 5px;font-size:12px;gap:7px}#welcome .startSources button{padding:11px;font-size:13px}}

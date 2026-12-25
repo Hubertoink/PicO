@@ -59,6 +59,10 @@
 .aiTabs [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);opacity:1;cursor:default}
 .retouchForm>label:first-child{font-weight:600;font-size:13px;margin:2px 0}
 .retouchForm textarea{min-height:110px;max-height:24vh;user-select:text}
+#shirtTarget{display:flex;align-items:center;gap:8px;font-size:12px}
+#shirtColor{flex:1;min-width:0;background:#141417a6;color:inherit;font:inherit;border:1px solid var(--thin);padding:8px;border-radius:8px}
+#shirtColor:focus{outline:1px solid var(--accent)}
+.retouchForm:has(#shirtTarget:not([hidden])) textarea{min-height:76px;height:86px}
 .retouchForm .gradeModel span{color:#c6c4ca;font-size:11.5px}
 .retouchForm small{padding-top:12px;border-top:1px solid var(--thin)}
 .aiWaiting{padding:20px 2px 12px;gap:15px}

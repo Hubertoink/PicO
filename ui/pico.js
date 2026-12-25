@@ -623,7 +623,7 @@ async function openWorkspace(found){
     const next={id:found.id,name:found.name,path:found.path,photos:[...photos,...missing],filter:0,index:Math.max(0,photos.findIndex(f=>f.id===activeId))};
     session.projects=[next,...session.projects.filter(x=>x.id!==found.id)];
     session.mode='grid';dlg.close();await activate(next.id);
-    const info=[photos.length+' Fotos',found.raw?found.raw+' RAW ausgelassen':'',found.skipped?found.skipped+' nicht lesbar':'',missing.length?missing.length+' ältere Quellen nicht erreichbar':''].filter(Boolean);
+    const info=[fileCount(photos.length),found.raw?found.raw+' RAW ausgelassen':'',found.skipped?found.skipped+' nicht lesbar':'',missing.length?missing.length+' ältere Quellen nicht erreichbar':''].filter(Boolean);
     toast(info.join(' · '));
 }
 function drawFolders(){

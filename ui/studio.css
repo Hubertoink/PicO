@@ -230,10 +230,11 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #fly .newPreset:hover{background:#ff985919}
 #presetForm{margin:6px}
 #presetForm .primary{padding:8px 9px;font-size:12px}
-#toast{bottom:calc(var(--film) + 10px);background:#27272af0;max-width:min(410px,50vw)}
+#toast{background:#27272af0;max-width:min(410px,50vw);overflow-wrap:anywhere}
 
 /* A finished transfer leaves the workspace interactive. Only successes expire. */
-#deliveryNotice{position:fixed;z-index:12;top:var(--deskTop);right:var(--edge);display:grid;gap:10px}
+#deliveryNotice{position:fixed;z-index:12;bottom:var(--edge);right:var(--edge);display:grid;justify-items:end;gap:10px;pointer-events:none}
+#deliveryNotice .noticeCard{pointer-events:auto}
 .noticeCard{--signal:#96e1bb;position:relative;width:314px;max-width:calc(100vw - 2 * var(--edge));background:#252529f5;backdrop-filter:blur(24px);border:var(--rim);border-radius:15px;box-shadow:0 10px 32px #0004,0 1px 3px #0003;overflow:hidden;padding:13px 15px 12px;color:#f5f5f6;font-size:13px}
 #updateToast,#deliveryToast.attention{--signal:var(--accent)}
 .deliveryHeadline{display:flex;align-items:center;gap:10px;padding-right:30px}
@@ -260,7 +261,7 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
   .noticeCard.success::after{visibility:hidden}
 }
 @media(prefers-reduced-motion:no-preference){
-  .noticeCard{animation:deliveryIn .34s cubic-bezier(.2,.8,.25,1)}
+  .noticeCard,#toast{animation:deliveryIn .34s cubic-bezier(.2,.8,.25,1)}
   .noticeCard.leaving{animation:deliveryOut .19s ease-in forwards}
   .noticeCard .deliveryHeadline svg{animation:deliveryMark .34s .08s both}
   #deliveryToast details[open] .results{animation:appear .18s var(--ease)}
