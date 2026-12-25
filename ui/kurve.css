@@ -1,0 +1,18 @@
+.curveTabs,.curveValues{display:flex;align-items:center;gap:4px}
+.curveTabs{margin:4px 0 10px}
+.curveTabs button,.curveValues button{height:27px;border-radius:7px;padding:0 6px;font-size:11px}
+.curveTabs [data-curve-channel]{flex:1;position:relative;background:#ffffff08;color:var(--ink);transition:background .16s,box-shadow .16s}
+.curveTabs [data-curve-channel]:hover{background:#ffffff14}
+.curveTabs [data-curve-channel][aria-pressed=true]{background:color-mix(in srgb,var(--ink) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 50%,transparent)}
+.curveTabs .tuned::after{content:"";position:absolute;bottom:-4px;width:4px;height:4px;border-radius:50%;background:var(--changed)}
+.curveGrid{position:relative;border-radius:9px;overflow:hidden;background:#101014aa;box-shadow:inset 0 0 0 1px #ffffff0f}
+.curveGrid #hist{position:absolute;display:block;left:3.636%;top:4.566%;width:92.728%;height:90.868%;margin:0;padding:0;background:none;border-radius:0;opacity:.34;pointer-events:none}
+#curveGraph{position:relative;display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;outline-offset:-2px;border-radius:9px}
+#curveGraph:active{cursor:grabbing!important}
+.curveValues{justify-content:space-between;font-size:11px;color:var(--muted);margin:7px 0 2px}
+.curveValues output{display:inline-block;min-width:23px;margin-left:4px;font-variant-numeric:tabular-nums;color:var(--fg)}
+#curveReset:enabled{color:var(--changed)}
+#curveHelp{font-size:11px;line-height:1.45;margin:3px 0 7px}
+.curveProposal{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;min-height:44px;font-size:12px;cursor:pointer}
+.curveProposal canvas{width:64px;height:38px;border-radius:5px;background:#1212149c}
+.curveProposal:not(:has(:checked)){opacity:.55}

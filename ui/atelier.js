@@ -11,6 +11,7 @@ function tagColor(name){
   return tagPalette[colors[key]];
 }
 function categoryKeys(name){
+  if(name==='curve')return ['curve'];
   if(name==='faces')return ['faces','face_light','face_size'];
   if(name==='overlays')return overlayKeys;
   if(name==='look')return ['look','amount',...lutKeys];

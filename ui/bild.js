@@ -6,6 +6,7 @@ const lutKeys=['lut_sat','lut_contrast','protect_dark','protect_light'];
 const neutral=()=>({
   ...overlayDefaults,
   ...creativeDefaults,
+  curve:null,
   faces:[],face_light:0,face_size:100,
   look:0,amount:80,ev:0,contrast:0,lights:0,darks:0,whites:0,blacks:0,
   heat:0,tint:0,sat:0,vibrance:0,fade:0,glow:0,vignette:0,grain:0,ratio:0,turn:0,angle:0,zoom:100,x:.5,y:.5,
@@ -52,7 +53,8 @@ function engineEdit(f,e){
   const faces=e.faces.filter(face=>!face.off).map(project);
   const face_regions=faces.map(face=>[...face.points[0],face.radius*e.face_size/100]);
   const face_contours=faces.map(face=>scaledOutline(face.points,e.face_size/100));
-  return {...e,face_regions,face_contours,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project)};
+  const {curve,...values}=e;
+  return {...values,curve_lut:curveTable(curve),face_regions,face_contours,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project)};
 }
 function scaledOutline(points,scale,x=points[0][0],y=points[0][1]){
   const [cx,cy]=points[0];

@@ -29,6 +29,8 @@ function gradeControls(){
 function gradeValues(base,deltas,strength){
   const result={};
   if(!strength)return result;
+  const curve=suggestedCurve(base.curve,deltas,strength);
+  if(curve!==base.curve)result.curve=curve;
   for(const [key,{lo,hi}] of Object.entries(gradeControls())){
     if(!Number.isInteger(deltas[key]))continue;
     const owner=creativeOwner(key);
@@ -45,6 +47,7 @@ function gradeValues(base,deltas,strength){
   return result;
 }
 function gradeRow(k,base,controls){
+  if(k==='curve')return '<label class="curveProposal"><input type="checkbox" checked data-apply-key="curve"><span>Gradationskurve</span><canvas aria-label="Vorgeschlagene Kurve" id="gradeCurve" width="128" height="76"></canvas></label>';
   const creative=Object.hasOwn(creativeTools,k);
   const title=creative?creativeTools[k][0]:controls[k].title;
   return '<label class="proposedValue"><input type="checkbox" checked data-apply-key="'+k+'"><span>'+title+'</span><span class="oldValue">'+display(k,base[k])+'</span>'+ic('right',13)+'<output id="change-'+k+'"></output>'+
@@ -94,7 +97,7 @@ function gradeForm(job){
   const sets=gradeCollections();
   $('#right').innerHTML=aiTabs()+'<div class="gradeForm">'+
     '<button class="outline" id="lightOnly" disabled>'+ic('light',18)+'Licht optimieren</button>'+
-    '<small>Nur Belichtung und Tonwerte.</small>'+
+    '<small>Belichtung, Tonwerte und RGB-Kurve.</small>'+
     '<label for="styleWish">Eigener Wunsch</label>'+
     '<textarea id="styleWish" rows="3" maxlength="700" placeholder="Leer lassen für natürliches Licht und ausgewogene Farben …"></textarea>'+
     '<div class="gradeIdeas">'+gradeIdeas.map(([label],i)=>'<button data-idea="'+i+'">'+label+'</button>').join('')+'</div>'+
@@ -160,6 +163,7 @@ async function analyzeLook(job,model,light,filters){
   job.model=model;
   const serial=job.serial=++gradeSerial;
   const current=Object.fromEntries(Object.keys(gradeControls()).filter(k=>job.base[k]!==0).map(k=>[k,job.base[k]]));
+  Object.assign(current,curveOffsets(job.base.curve));
   lockGrade(true);
   aiWaiting(visionModels[model]+' analysiert dein Foto …','cancelGrade').onclick=()=>{
     invoke('cancel_adjustment',{serial}).catch(()=>{});
@@ -215,9 +219,10 @@ function reviewLook(job){
     const mix=+$('#gradeMix').value;
     $('#mixValue').textContent=mix+' %';
     const selected=new Set($$('[data-apply-key]:checked').map(box=>box.dataset.applyKey));
-    const active=Object.fromEntries(Object.entries(advice.deltas).filter(([k])=>selected.has(creativeOwner(k))));
+    const active=Object.fromEntries(Object.entries(advice.deltas).filter(([k])=>selected.has(curveControls.has(k)?'curve':creativeOwner(k))));
     const patch=gradeValues(base,active,mix);
     for(const k of keys){
+      if(k==='curve'){drawGradeCurve(patch.curve===undefined?base.curve:patch.curve);continue}
       $('#change-'+k).textContent=display(k,patch[k]??base[k]);
       if(Object.hasOwn(creativeTools,k))$('#effect-'+k).textContent=gradeSummary(k,{...base,...patch});
     }
@@ -268,7 +273,7 @@ function applyGrade(job){
     if(!name){$('#gradeTitle').focus();return}
     const deltas={},edit={};
     for(const [k,val] of Object.entries(job.patch)){
-      if(categoryKeys('look').includes(k))edit[k]=val;
+      if(k==='curve'||categoryKeys('look').includes(k))edit[k]=val;
       else if(creativeKeys.includes(k)){
         for(const key of categoryKeys(creativeOwner(k)))edit[key]=job.patch[key]??job.base[key];
       }else deltas[k]=val-job.base[k];
@@ -276,7 +281,7 @@ function applyGrade(job){
     session.presets.push({name,deltas,edit});
   }
   gradeJob=null;session.mode='edit';updateNav();
-  group=[...Object.keys(creativeTools),'light','color','mixer','detail','fx'].find(g=>categoryKeys(g).some(k=>k in job.patch))||group;
+  group=[...Object.keys(creativeTools),'curve','light','color','mixer','detail','fx'].find(g=>categoryKeys(g).some(k=>k in job.patch))||group;
   if(Object.hasOwn(creativeTools,group))session.toolTab='creative';
   adjust(job.patch);
   $('#right .section[aria-expanded=true]')?.parentElement.scrollIntoView({block:'nearest'});

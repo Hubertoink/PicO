@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 const root = 'node_modules/@phosphor-icons/core';
 const names = {
   faces:'scan-smiley',
+  curve:'bezier-curve',
   camera:'camera',card:'sim-card',sync:'arrows-clockwise',pin:'map-pin',
   overlays:'stack-simple',flip:'flip-horizontal',
   creative:'shooting-star',aging:'film-strip',aura:'rainbow',gradient:'gradient',

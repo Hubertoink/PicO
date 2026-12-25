@@ -17,6 +17,8 @@ pub struct Edit {
     #[serde(flatten)]
     pub layer: crate::overlay::Layer,
     pub look: usize,
+    // The editor samples its editable spline once per render for all output sizes.
+    curve_lut: Vec<[u8; 3]>,
     face_regions: Vec<[f32; 3]>,
     face_contours: Vec<Vec<[f32; 2]>>,
     face_light: u8,
@@ -44,6 +46,7 @@ impl Default for Edit {
             creative: Default::default(),
             layer: Default::default(),
             look: 0,
+            curve_lut: Vec::new(),
             face_regions: Vec::new(),
             face_contours: Vec::new(),
             face_light: 0,
@@ -69,6 +72,7 @@ impl Default for Edit {
 impl Edit {
     pub fn changed(&self) -> bool {
         self.look != 0 && self.amount != 0.
+            || !self.curve_lut.is_empty()
             || self.develop.changed()
             || self.creative.changed()
             || self.layer.active()
@@ -246,6 +250,10 @@ pub fn render_quality(
         cube.context("LUT nicht gefunden")?.check()?
     }
     ensure!(
+        e.curve_lut.is_empty() || e.curve_lut.len() == 256,
+        "Ungültige Gradationskurve"
+    );
+    ensure!(
         (100.0..=300.0).contains(&e.zoom) && e.turn <= 3 && e.ratio <= 5 && e.angle.abs() <= 150.,
         "Ungültiger Ausschnitt"
     );
@@ -345,7 +353,12 @@ pub fn render_quality(
                     let value = (src[k] + (adjusted - src[k]) * blend)
                         .round()
                         .clamp(0., 255.);
-                    p[k] = (value + noise).round() as u8
+                    let mapped = if e.curve_lut.is_empty() {
+                        value
+                    } else {
+                        e.curve_lut[value as usize][k] as f32
+                    };
+                    p[k] = (mapped + noise).round() as u8
                 }
             }
         });
@@ -384,6 +397,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn curve_maps_channels_and_rejects_incomplete_tables() {
+        let bytes = include_bytes!("../../entwurf/fotos/0.jpg");
+        let mut edit = Edit {
+            curve_lut: vec![[130, 80, 40]; 256],
+            ..Edit::default()
+        };
+        let jpeg = render(bytes.to_vec(), &edit, None).unwrap();
+        let image = decode(&jpeg).unwrap().0.to_rgb8();
+        for (got, wanted) in image[(100, 100)].0.into_iter().zip([130, 80, 40]) {
+            assert!(got.abs_diff(wanted) <= 3);
+        }
+        edit.curve_lut.pop();
+        assert!(render(bytes.to_vec(), &edit, None).is_err());
+    }
     #[test]
     fn original_and_portrait() {
         let bytes = include_bytes!("../../entwurf/fotos/0.jpg").to_vec();

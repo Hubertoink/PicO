@@ -142,7 +142,11 @@ PicO enthält das unveränderte Modell `face_detection_yunet_2023mar.onnx` als `
 
 Markiere unter **Looks** beim Überfahren einer Filtervorschau das Herz. Das Herz neben der Überschrift zeigt deine Favoriten aus allen Sammlungen. Ein weiterer Klick öffnet wieder die Sammlung. Die Auswahl bleibt lokal nach dem Neustart erhalten. Auch unter **KI anpassen → Looks mitverwenden** kannst du die Favoriten als Sammlung wählen.
 
-Farbmischer · Details · LUTs · Lokale Maske
+Gradationskurve · Farbmischer · Details · LUTs · Lokale Maske
+
+Unter **Bearbeiten → Grundlagen → Gradationskurve** verändert RGB alle drei Farbkanäle gemeinsam. Rot, Grün und Blau lassen sich auch einzeln formen. Links liegen die Schatten, rechts die Lichter. Klicke ins Diagramm, um Punkte hinzuzufügen. Verschiebe sie mit der Maus oder den Pfeiltasten. Umschalt vergrößert die Schrittweite. Doppelklick oder Entf entfernt einen inneren Punkt. Der Pfeil am Kanal setzt nur diesen Kanal zurück, der Pfeil am Abschnitt alle vier. Eigene Looks speichern die Kurven mit.
+
+Die KI kann die Kurve bereits ohne Stilwunsch anpassen. **Licht optimieren** nutzt nur die gemeinsame RGB-Kurve und die Lichtregler. Bei der normalen Analyse stehen auch die einzelnen Farbkanäle zur Verfügung. In der Vorschau kannst du den Kurvenvorschlag abwählen oder die Gesamtstärke anpassen.
 
 Die acht Farbbereiche des HSL-Mischers lassen sich unabhängig in Farbton, Sättigung und Helligkeit regeln. Unter **Looks → Feinabstimmung** können Sättigung und Kontrast der LUT verändert sowie Schatten und Lichter geschützt werden. Ein gespeicherter Look übernimmt diese Einstellungen, die globalen Farbregler, den Farbmischer und die Effekte. Licht, Details, Ausschnitt und lokale Maske bleiben pro Foto erhalten.
 

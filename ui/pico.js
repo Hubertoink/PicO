@@ -4,6 +4,7 @@ $$('[data-i]').forEach(b=>{b.insertAdjacentHTML('afterbegin',ic(b.dataset.i));if
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const num=n=>String(n).padStart(2,'0');
 const ui={
+  curve:['Gradationskurve'],
   faces:['Gesichter'],
   overlays:['Overlays'],
   ...creativeTools,
@@ -233,6 +234,7 @@ function slider([k,s,min=-100,max=100]){
   return '<div class="slider"><label for="control-'+k+'">'+s+'</label><div class="value"><button data-reset-key="'+k+'" title="'+s+' zurücksetzen" aria-label="'+s+' zurücksetzen">'+ic('reset',13)+'</button><output for="control-'+k+'" id="v'+k+'">'+display(k,p.e[k])+'</output></div><input id="control-'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+(k==='local'?Math.abs(p.e[k]):p.e[k])+'" data-k="'+k+'" title="Doppelklick zum Zurücksetzen"></div>';
 }
 function contents(key){
+  if(key==='curve')return curveForm();
   if(key==='faces')return faceForm();
   if(key==='overlays')return overlayForm();
   if(Object.hasOwn(creativeTools,key))return creativeForm(key);
@@ -255,7 +257,7 @@ function panel(){
   }
   gradeJob=null;
   const html=mode()==='looks'?'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+lookPanel():toolsPanel();
-  right.innerHTML=html;initFaceTools();metrics();drawFlags();indicateChanges();
+  right.innerHTML=html;initCurve();initFaceTools();metrics();drawFlags();indicateChanges();
   positionLayerBox();
   for(const k of ['overlay_scale','overlay_x','overlay_y','overlay_angle']){
     const control=$('#control-'+k);
@@ -676,7 +678,7 @@ async function transfer(){
     showDeliveryToast(local,dest,rows,files.length-rows.length);
   }finally{busy=false;freezeWorkspace(false);fly.inert=false}
 }
-const lookKeys=['look','amount','heat','tint','vibrance','sat','fade','glow','vignette','grain',...mixKeys,...lutKeys,...creativeKeys,...overlayKeys];
+const lookKeys=['look','amount','curve','heat','tint','vibrance','sat','fade','glow','vignette','grain',...mixKeys,...lutKeys,...creativeKeys,...overlayKeys];
 function batch(){
   for(const f of selected()){
     if(f===p)continue;
