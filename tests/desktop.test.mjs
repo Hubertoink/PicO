@@ -111,7 +111,9 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.mouse.click(310,102);
     await p.waitForSelector('#toast',{state:'hidden'});
     await shots(p,'Bearbeiten');
-    await click('[data-tab=basic]');await click('[data-group=faces]');
+    await click('[data-tab=basic]');
+    await testSliderCursor(p);
+    await click('[data-group=faces]');
     await click('#manualFace');await click('#photo');
     assert.equal(await p.locator('[data-face]').count(),1);
     await p.hover('#photo');
@@ -807,6 +809,40 @@ async function testExportHover(p){
   assert.equal(await p.locator('#share').evaluate(el=>el.getAnimations({subtree:true}).filter(a=>a.animationName==='exportBounce').length),0);
   assert.equal(await background(),orange);
   await p.mouse.move(350,150);await p.emulateMedia({reducedMotion:null});
+}
+async function testSliderCursor(p){
+  const input=p.locator('#control-contrast'),cursor=p.locator('#sliderCursor');
+  await input.evaluate(el=>Promise.all(el.closest('.controls').getAnimations().map(a=>a.finished)).then(()=>{}));
+  const rect=await input.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+  const state=()=>cursor.getAttribute('data-state');
+  assert.equal(await input.inputValue(),'0');
+  await p.mouse.move(x-60,y);
+  assert(await cursor.isVisible());
+  assert.equal(await state(),'track');
+  await p.mouse.move(x,y);
+  assert.equal(await state(),'grip');
+  assert.equal(await input.inputValue(),'0');
+  await p.mouse.down();
+  await p.mouse.move(x+55,y+25,{steps:5});
+  assert.equal(await state(),'drag');
+  const box=await cursor.boundingBox();
+  assert(Math.abs(box.x+box.width/2-x-55)<2);
+  assert(Math.abs(box.y+box.height/2-y)<2);
+  await p.mouse.up();
+  assert(await cursor.isHidden());
+  assert(Number(await input.inputValue())>0);
+  await p.keyboard.press('Control+z');
+  assert.equal(await input.inputValue(),'0');
+  await p.mouse.click(x-60,y);
+  const jumped=Number(await input.inputValue());
+  assert(jumped<0);
+  await p.keyboard.press('ArrowRight');
+  assert(await cursor.isHidden());
+  assert.equal(Number(await input.inputValue()),jumped+1);
+  await p.mouse.dblclick(x-60,y);
+  assert.equal(await input.inputValue(),'0');
+  await p.mouse.move(rect.x-25,y);
+  assert(await cursor.isHidden());
 }
 async function testToolPreview(p){
   const done=async()=>{
