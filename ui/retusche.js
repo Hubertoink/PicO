@@ -1,73 +1,99 @@
 // The preview and API request share one in-memory JPEG, prepared in Rust.
 let retouchJob=null;
 const retouchPrompts=[
-  ['Hautretusche','Entferne nur die kleinen Hautunreinheiten. Erhalte Poren, Sommersprossen, Gesichtszüge und die natürliche Hautstruktur.'],
+  ['Hautretusche','Entferne kleine Hautunreinheiten und schärfe die Hautdetails dezent. Erhalte Poren, Sommersprossen, Gesichtszüge und die natürliche Hautstruktur.'],
   ['T-Shirt umfärben','Ändere ausschließlich die Farbe des blauen T-Shirts in Gelb. Erhalte Stoffstruktur, Falten, Aufdruck und Schatten.'],
   ['Hintergrund','Zeichne nur den Hintergrund sanft und natürlich weich. Lasse das Hauptmotiv und die feinen Konturen der Haare unverändert.']
 ];
-async function retouchDialog(){
-  if(!project||!p||busy||dlg.open)return;
-  const source=p;
-  busy=true;
-  dialog('Foto vorbereiten','<p>PicO berechnet den aktuellen Bildstand und entfernt die Kameradaten für die Anfrage.</p><progress></progress>',false);
+async function retouchPanel(){
+  if(!gradeJob||!p||busy||dlg.open||mode()!=='ai')return;
+  const job=retouchJob={source:p,draft:gradeJob.retouch??={prompt:'',quality:'high'}};
+  compare=false;paint();
+  lockGrade(true);
+  $('#right').innerHTML='<div class="gradeForm aiWaiting"><strong role="status">'+ic('magic')+'Foto wird lokal vorbereitet …</strong><small>PicO entfernt die Kameradaten für die Anfrage.</small></div>';
   try{
-    const preview=await invoke('retouch_prepare',{id:source.id,edit:engineEdit(source,source.e)});
-    const job=retouchJob={preview,source};
-    dialog('KI-Retusche',
-      '<div class="retouchGrid"><div class="sourceFrame"><img id="sendPhoto" alt="Foto für die Anfrage"><div class="sourceInfo"><span>'+esc(source.name)+'</span><span>'+preview.w+' × '+preview.h+' px</span></div></div>'+
-      '<div class="retouchForm"><div class="modelName">'+ic('magic')+'GPT-Image-2.6 Sunburst</div>'+
-      '<label for="instructions">Was möchtest du ändern?</label>'+
-      '<textarea id="instructions" maxlength="2400" rows="4" placeholder="Beschreibe dein Motiv und was sich ändern soll …" autofocus></textarea>'+
-      '<div class="examples">'+retouchPrompts.map(([title],i)=>'<button data-example="'+i+'">'+title+'</button>').join('')+'</div>'+
-      '<div class="outputSettings"><label for="quality">Qualität</label><select id="quality"><option value="high">Hoch</option><option value="max">Maximal</option></select></div>'+
-      '<div class="outputSettings">Ausgabe<span>'+preview.size+' px</span></div>'+
-      '<div id="keySlot"></div><p class="notice">Mit „An OpenAI senden“ überträgst du das gezeigte JPEG ohne EXIF und deinen Text an OpenAI. Die Anfrage kostet API-Guthaben. Die KI kann auch andere Bilddetails verändern.</p>'+
-      '<div id="genError" role="alert"></div><div class="actions"><button data-act="close">Abbrechen</button><button class="primary" data-act="generate" disabled>'+ic('magic')+'An OpenAI senden</button></div></div></div>');
-    $('#sendPhoto').src=preview.url;
-    $('#instructions').oninput=validatePrompt;
-    for(const button of $$('.examples button'))button.onclick=()=>{
-      $('#instructions').value=retouchPrompts[+button.dataset.example][1];validatePrompt();$('#instructions').focus();
-    };
-    await editKeyForm();
-    if(retouchJob===job)$('#instructions').focus();
-  }finally{busy=false}
+    const preview=await invoke('retouch_prepare',{id:p.id,edit:engineEdit(p,p.e)});
+    if(job!==retouchJob){
+      invoke('retouch_discard',{serial:preview.serial}).catch(()=>{});return;
+    }
+    job.preview=preview;
+    const img=$('#sendPhoto');
+    img.src=preview.url;
+    await img.decode();
+    if(job!==retouchJob)return;
+    const info=$('.sourceInfo');
+    info.firstElementChild.textContent=job.source.name;
+    info.lastElementChild.textContent=preview.w+' × '+preview.h+' px';
+    $('#aiSource').hidden=info.hidden=false;
+    retouchForm(job);
+  }catch(err){
+    if(job!==retouchJob)return;
+    discardRetouch();gradeForm(gradeJob);
+    $('#gradeError').textContent=String(err);
+  }finally{lockGrade(false)}
 }
-function validatePrompt(){
-  if($('#instructions'))$('[data-act=generate]').disabled=!retouchJob?.available||!$('#instructions').value.trim();
-}
-async function editKeyForm(){
-  const job=retouchJob,status=await invoke('ai_status');
-  if(!job||job!==retouchJob||!$('#keySlot'))return;
-  job.available=status.available;
-  $('#keySlot').innerHTML=status.available?
-    '<div class="keyOK">'+ic('check',14)+(status.saved?'API-Schlüssel gespeichert':'API-Schlüssel verfügbar')+(status.saved?'<button data-act="removeKey">Entfernen</button>':'')+'</div>':
-    '<form id="imageKey"><input type="password" id="imageToken" aria-label="OpenAI-API-Schlüssel" autocomplete="new-password" placeholder="OpenAI-API-Schlüssel" required><button>Speichern</button></form><small>'+keyStorageNote()+'</small>';
-  validatePrompt();
-  if($('#imageKey'))$('#imageKey').onsubmit=async ev=>{
-    ev.preventDefault();const key=$('#imageToken').value.trim();$('#imageToken').value='';
-    if(!key)return;
-    try{await invoke('ai_key',{key});await editKeyForm()}catch(e){if($('#genError'))$('#genError').textContent=String(e)}
+function retouchForm(job){
+  const {draft,preview}=job;
+  $('#right').innerHTML=aiTabs(true)+'<div class="gradeForm retouchForm">'+
+    '<label for="instructions">Was möchtest du ändern?</label>'+
+    '<div class="gradeIdeas">'+retouchPrompts.map(([title],i)=>'<button data-example="'+i+'">'+title+'</button>').join('')+'</div>'+
+    '<textarea id="instructions" maxlength="2400" rows="5" placeholder="Wähle eine Vorlage oder beschreibe deine Änderung …"></textarea>'+
+    '<label class="gradeModel">Qualität<select id="quality"><option value="high">Hoch</option><option value="max">Maximal</option></select></label>'+
+    '<div class="gradeModel">Ausgabe<span>'+preview.size+' px</span></div>'+
+    '<div class="gradeModel">Modell<span>GPT-Image-2.6 Sunburst</span></div>'+
+    '<small>OpenAI erhält das gezeigte JPEG ohne EXIF und deinen Text. Es fallen API-Kosten an. Prüfe vor dem Speichern der Kopie auch andere Bilddetails.</small>'+
+    '<div id="genError" role="alert"></div><button id="imageKey" class="outline" hidden>OpenAI einrichten</button>'+
+    '<button class="primary" data-act="generate" disabled>'+ic('magic')+'An OpenAI senden</button></div>';
+  $('#right').scrollTop=0;
+  const input=$('#instructions'),quality=$('#quality');
+  quality.value=draft.quality;quality.onchange=()=>draft.quality=quality.value;
+  input.value=draft.prompt;
+  input.oninput=()=>{
+    draft.prompt=input.value;
+    for(const b of $$('[data-example]'))b.setAttribute('aria-pressed',draft.prompt===retouchPrompts[b.dataset.example][1]);
+    $('[data-act=generate]').disabled=!job.available||!draft.prompt.trim();
   };
+  for(const button of $$('[data-example]'))button.onclick=()=>{
+    input.value=button.getAttribute('aria-pressed')==='true'?'':retouchPrompts[button.dataset.example][1];
+    input.oninput();input.focus();
+  };
+  input.oninput();
+  $('#imageKey').onclick=()=>settings('openai');
+  retouchStatus(job);
+}
+async function retouchStatus(job){
+  const key=$('#imageKey');
+  try{
+    const status=await invoke('ai_status');
+    if(job!==retouchJob||!key.isConnected)return;
+    job.available=status.available;
+    key.hidden=status.available;
+    $('[data-act=generate]').hidden=!status.available;
+    $('#instructions').oninput();
+  }catch(err){
+    if(key.isConnected)$('#genError').textContent=String(err);
+  }
 }
 async function generateRetouch(){
   const job=retouchJob;
-  if(!job||busy||!job.available)return;
-  const prompt=$('#instructions').value.trim(),quality=$('#quality').value;
-  if(!prompt)return;
-  const form=$('.retouchForm');
-  busy=true;form.hidden=true;
-  $('.dialogtitle button').hidden=true;
-  form.insertAdjacentHTML('afterend','<div class="waitRetouch"><b>Sunburst bearbeitet dein Foto</b><progress></progress><p>Das kann einige Minuten dauern. Dein Foto bleibt unverändert. Beim Abbrechen können bereits API-Kosten angefallen sein.</p><button class="outline" id="stopImage">Anfrage abbrechen</button></div>');
-  $('#stopImage').onclick=()=>{busy=false;discardRetouch();dlg.close()};
+  if(!job||busy||!job.available||!job.draft.prompt.trim())return;
+  const {prompt,quality}=job.draft;
+  lockGrade(true);
+  aiWaiting('Sunburst retuschiert …','stopImage').onclick=async()=>{
+    $('#stopImage').disabled=true;
+    await discardRetouch();
+    lockGrade(false);
+    retouchPanel();
+  };
   try{
-    const result=await invoke('retouch_generate',{serial:job.preview.serial,prompt,quality});
+    const result=await invoke('retouch_generate',{serial:job.preview.serial,prompt:prompt.trim(),quality});
     if(job!==retouchJob)return;
     job.result=result;retouchComparison(job);
   }catch(err){
     if(job!==retouchJob)return;
-    form.hidden=false;$('.waitRetouch')?.remove();$('.dialogtitle button').hidden=false;
+    retouchForm(job);
     $('#genError').textContent=String(err);
-  }finally{if(job===retouchJob)busy=false}
+  }finally{if(job===retouchJob)lockGrade(false)}
 }
 function retouchComparison(job){
   const {preview,result}=job;
@@ -102,14 +128,17 @@ function initComparison(preview,result){
     zoom(limit(scale*Math.exp(-limit(delta,-240,240)*.002),1,12),ev.clientX-box.x,ev.clientY-box.y);
   },{passive:false});
   $('#reviewZoom').onclick=()=>zoom(scale===1?2:1,wipe.clientWidth/2,wipe.clientHeight/2);
-  new ResizeObserver(()=>{if(wipe.isConnected&&scale>1)zoom(1,0,0)}).observe(wipe);
+  const observer=new ResizeObserver(()=>{if(wipe.isConnected&&scale>1)zoom(1,0,0)});
+  observer.observe(wipe);
+  dlg.addEventListener('close',()=>observer.disconnect(),{once:true});
   const split=$('#split'),update=()=>{
     wipe.style.setProperty('--pos',split.value+'%');
     $('.divider').hidden=+split.value===0||+split.value===100;
-    for(const b of $$('[data-split]'))b.setAttribute('aria-pressed',String(b.dataset.split===split.value));
+    const active=+split.value>0&&+split.value<100?'50':split.value;
+    for(const b of $$('.chooseView [data-split]'))b.setAttribute('aria-pressed',String(b.dataset.split===active));
   };
   split.oninput=update;
-  for(const b of $$('[data-split]'))b.onclick=()=>{split.value=b.dataset.split;update()};
+  for(const b of $$('.chooseView [data-split]'))b.onclick=()=>{split.value=b.dataset.split;update()};
   update();
 }
 async function acceptRetouch(){
@@ -121,7 +150,7 @@ async function acceptRetouch(){
     const copy=await invoke('retouch_accept',{serial:job.preview.serial});
     const photo={...copy,e:neutral(),tags:[...job.source.tags],flag:0};
     project.photos.splice(project.photos.indexOf(job.source)+1,0,photo);
-    project.filter=0;retouchJob=null;dlg.close();choose(photo);
+    project.filter=0;dlg.close();choose(photo);
     toast('KI-Kopie im Arbeitstisch gespeichert');
   }catch(e){
     $('#genError').textContent=String(e);
@@ -130,12 +159,19 @@ async function acceptRetouch(){
 }
 function discardRetouch(){
   const job=retouchJob;retouchJob=null;
-  if(job)invoke('retouch_discard',{serial:job.preview.serial}).catch(()=>{});
+  if(!job)return;
+  $('#aiSource').hidden=$('.sourceInfo').hidden=true;
+  $('#sendPhoto').removeAttribute('src');
+  if(job.preview)return invoke('retouch_discard',{serial:job.preview.serial}).catch(()=>{});
 }
 document.querySelector('dialog').addEventListener('close',()=>{
-  if(!document.querySelector('dialog').open){
-    discardRetouch();
-    if(document.querySelector('.retouchGrid,.comparePane'))document.querySelector('.modal').replaceChildren();
-  }
+  if(document.querySelector('dialog').open)return;
+  if($('.comparePane')){
+    $('.modal').replaceChildren();
+    if(retouchJob?.result){
+      retouchJob.result=null;
+      retouchForm(retouchJob);
+    }
+  }else if(retouchJob&&$('#imageKey'))retouchStatus(retouchJob);
 });
 

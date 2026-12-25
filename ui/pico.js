@@ -104,6 +104,7 @@ function bindThumb(im,f){
   if(thumbs.has(f.id))im.src=thumbs.get(f.id);else observer.observe(im);
 }
 function show(){
+  discardRetouch();
   gradeJob=null;
   hideFloating();
   mutedTool='';eyePress=null;fullPreview=null;lastTemplate=null;browsePhoto=null;
@@ -239,10 +240,10 @@ function contents(key){
   if(key==='local')return localTools();
   if(key==='crop')return '<div class="ratios">'+ratios.map((r,i)=>'<button data-ratio="'+i+'" aria-pressed="'+(i===p.e.ratio)+'">'+r+'</button>').join('')+'</div><button data-act="rotate" class="outline">'+ic('rotate')+'90° drehen</button>'+slider(['angle','Begradigen',-150,150])+slider(['zoom','Vergrößerung',100,300])+'<p>Ziehe das Foto, um den Ausschnitt zu verschieben.</p>';
   if(key==='analysis')return '<div id="metrics"></div><p>Gemessen an der Vorschau. Die Randwerte zeigen fast schwarze und fast weiße Bildbereiche.</p>';
-  const sliders=ui[key].slice(1).map(slider).join('');
-  return key==='fx'?sliders+'<button class="outline" data-act="retouch" title="Bildinhalte mit Sunburst verändern">'+ic('magic')+'KI-Retusche …</button>':sliders;
+  return ui[key].slice(1).map(slider).join('');
 }
 function panel(){
+  discardRetouch();
   const right=$('#right');
   const layerScroll=$('#textures')?.scrollTop||0,placement=$('#placement')?.open;
   const previousPack=$('#looks')?.dataset.collection,scroll=$('#looks')?.scrollTop||0;
@@ -740,8 +741,8 @@ $('#cube').onchange=async ev=>{
 const actions={
   toOverlays:()=>{dlg.close();goToOverlays()},
   toTemplates:()=>{dlg.close();favoritesOnly=false;switchMode('looks');collection='@template:0';panel();drawLooks();$('#packs')?.focus()},
-  retouch:retouchDialog,generate:generateRetouch,acceptCopy:acceptRetouch,
-  removeKey:async()=>{await invoke('ai_key',{key:''});await editKeyForm()},
+  retouch:retouchPanel,generate:generateRetouch,acceptCopy:acceptRetouch,
+  gradeForm:()=>{if(!busy&&gradeJob){discardRetouch();gradeForm(gradeJob);paint()}},
   bandreset:()=>adjust({['h'+band]:0,['s'+band]:0,['l'+band]:0}),
   noLook:()=>resetCategory('look'),
   fine:toggleFine,

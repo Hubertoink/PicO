@@ -78,6 +78,11 @@ function gradeCollections(){
   }
   return sets;
 }
+function aiTabs(retouch=false){
+  return '<div class="aiTabs" role="group" aria-label="KI-Werkzeuge">'+
+    '<button data-act="gradeForm" aria-pressed="'+!retouch+'" '+(!retouch?'disabled':'')+'>'+ic('sliders',16)+'Anpassen</button>'+
+    '<button data-act="retouch" aria-pressed="'+retouch+'" '+(retouch?'disabled':'')+'>'+ic('magic',16)+'Retusche</button></div>';
+}
 function gradePanel(){
   const job=gradeJob={source:p,base:{...p.e},wish:'',revision:0,pack:0,looks:false};
   gradeForm(job);
@@ -85,7 +90,7 @@ function gradePanel(){
 function gradeForm(job){
   job.revision++;job.preview=null;job.after=null;compare=false;
   const sets=gradeCollections();
-  $('#right').innerHTML='<div class="ptitle">KI anpassen</div><div class="gradeForm">'+
+  $('#right').innerHTML=aiTabs()+'<div class="gradeForm">'+
     '<button class="outline" id="lightOnly" disabled>'+ic('light',18)+'Licht optimieren</button>'+
     '<small>Nur Belichtung und Tonwerte.</small>'+
     '<label for="styleWish">Eigener Wunsch</label>'+
@@ -137,7 +142,16 @@ document.querySelector('dialog').addEventListener('close',()=>{
 });
 function lockGrade(locked){
   busy=locked;
+  $('#aiGlow').hidden=!locked;
+  $('#picture').setAttribute('aria-busy',String(locked));
   for(const el of $$('header,#layout > :not(#right)'))el.inert=locked;
+}
+function aiWaiting(message,buttonId){
+  $('#right').innerHTML='<div class="gradeForm aiWaiting"><strong role="status">'+ic('stars',18)+message+'</strong>'+
+    '<small>Dein Original bleibt erhalten. Beim Abbrechen können bereits API-Kosten angefallen sein.</small>'+
+    '<button id="'+buttonId+'" class="outline">Anfrage abbrechen</button></div>';
+  $('#right').scrollTop=0;
+  return $('#'+buttonId);
 }
 async function analyzeLook(job,model,light,filters){
   if(job!==gradeJob||busy)return;
@@ -145,8 +159,7 @@ async function analyzeLook(job,model,light,filters){
   const serial=job.serial=++gradeSerial;
   const current=Object.fromEntries(Object.keys(gradeControls()).filter(k=>job.base[k]!==0).map(k=>[k,job.base[k]]));
   lockGrade(true);
-  $('#right').innerHTML='<div class="ptitle">KI anpassen</div><div class="gradeForm"><strong>'+visionModels[model]+' analysiert dein Foto …</strong><progress></progress><button id="cancelGrade" class="outline">Anfrage abbrechen</button></div>';
-  $('#cancelGrade').onclick=()=>{
+  aiWaiting(visionModels[model]+' analysiert dein Foto …','cancelGrade').onclick=()=>{
     invoke('cancel_adjustment',{serial}).catch(()=>{});
     job.serial=null;lockGrade(false);gradeForm(job);
   };

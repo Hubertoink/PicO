@@ -148,7 +148,12 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.waitForSelector('#analyzeLook:enabled');
     assert.equal(await p.inputValue('#visionModel'),'gpt-6.2-sol');
     assert.equal(await p.inputValue('#styleWish'),'');
-    await click('#analyzeLook');await p.waitForSelector('#applyGrade:enabled');
+    assert(await p.evaluate(()=>{
+      $('#analyzeLook').click();
+      return !$('#aiGlow').hidden&&!$('#right progress')&&!!$('#cancelGrade');
+    }));
+    await p.waitForSelector('#applyGrade:enabled');
+    assert(await p.isHidden('#aiGlow'));
     assert.equal(await p.evaluate(()=>gradeJob.patch.darks),15);
     assert.equal(await p.evaluate(()=>p.e.darks),0);
     assert.equal(await p.locator('dialog[open]').count(),0);
@@ -380,25 +385,42 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.click('[data-tab=mask]');
     await p.click('[data-act=clearMask]');
     await p.click('[data-tab=basic]');await p.click('[data-group=fx]');
-    await p.click('[data-act=retouch]');
+    assert.equal(await p.locator('[data-act=retouch]').count(),0);
+    await p.click('#grade');await p.click('[data-act=retouch]');
     await p.waitForSelector('#instructions');
+    assert(!await p.isVisible('dialog'));
+    assert.deepEqual(await p.locator('#sendPhoto').boundingBox(),await p.locator('#picture').boundingBox());
+    assert((await p.innerText('.sourceInfo')).includes('3.jpg'));
     assert(await p.isDisabled('[data-act=generate]'));
     await p.click('[data-example="1"]');assert((await p.inputValue('#instructions')).includes('T-Shirts'));
     await p.fill('#instructions','Ändere nur die Fassade des größten gelben Hauses in ein sanftes Salbeigrün. Behalte das Abendlicht bei.');
     await p.selectOption('#quality','max');
     await shots(p,'KI-Bearbeitung');
-    await p.click('[data-act=generate]');await p.waitForSelector('#split');
+    assert(await p.evaluate(()=>{
+      $('[data-act=generate]').click();
+      return !$('#aiGlow').hidden&&!$('#right progress')&&!!$('#stopImage');
+    }));
+    await p.waitForSelector('#split');
+    assert(await p.isHidden('#aiGlow'));
     const pane=await p.locator('.wipe').boundingBox();
     await p.mouse.move(pane.x+pane.width*.35,pane.y+pane.height*.55);
     await p.keyboard.down('Control');await p.mouse.wheel(0,-200);await p.keyboard.up('Control');
     await p.waitForFunction(()=>document.querySelector('#reviewZoom').textContent.includes('Einpassen'),null,{polling:100});
     assert(await p.evaluate(()=>document.querySelector('#beforePhoto').style.transform===document.querySelector('#afterPhoto').style.transform));
     await p.click('#reviewZoom');await shots(p,'Vergleich-Test');
+    const bounds=()=>p.locator('.wipe').boundingBox();
+    const fixed=await bounds();
+    for(const value of [0,1,37,50,78,99,100]){
+      await p.locator('#split').fill(String(value));
+      assert.deepEqual(await bounds(),fixed);
+      assert.equal(await p.getAttribute('.chooseView [aria-pressed=true]','data-split'),String(value===0||value===100?value:50));
+    }
     await p.click('[data-split="100"]');assert.equal(await p.inputValue('#split'),'100');
     await p.click('[data-split="0"]');assert.equal(await p.inputValue('#split'),'0');
     await p.click('[data-act=close]');
     assert.equal(await p.evaluate(()=>project.photos.length),9);
-    await p.click('[data-act=retouch]');await p.click('[data-example="0"]');
+    await p.click('[data-act=gradeForm]');await p.click('[data-act=retouch]');
+    await p.click('[data-example="0"]');
     await p.click('[data-act=generate]');await p.waitForSelector('#split');
     await p.locator('#split').fill('42');
     await p.click('[data-act=acceptCopy]');await p.waitForSelector('.active .variantLabel');

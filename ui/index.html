@@ -36,7 +36,7 @@
     <button data-mode="grid" data-i="image" title="Arbeitstisch"></button>
     <button data-mode="edit" data-i="sliders" title="Bearbeiten"></button>
     <button data-mode="looks" data-i="magic" title="Looks"></button>
-    <button id="grade" data-i="stars" data-mode="ai" title="KI anpassen" aria-label="KI anpassen"></button>
+    <button id="grade" data-i="stars" data-mode="ai" title="KI · Anpassen und Retusche" aria-label="KI · Anpassen und Retusche"></button>
   </nav>
   <div class="topActions" data-tauri-drag-region>
     <div id="editActions">
@@ -104,6 +104,9 @@
         <div id="picture">
           <canvas id="photo"></canvas><canvas id="mask" hidden></canvas><div id="tip" hidden></div><div id="guides" hidden></div>
           <div id="faceHint" hidden aria-hidden="true"></div>
+          <div id="aiSource" hidden><img id="sendPhoto" alt="Foto für die Retusche"></div>
+          <div id="aiGlow" hidden aria-hidden="true"></div>
+          <div class="sourceInfo" hidden><span></span><span></span></div>
           <div id="layerBox" hidden aria-hidden="true">
             <b data-spin="nw"></b><b data-spin="ne"></b><b data-spin="sw"></b><b data-spin="se"></b>
             <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="se"></i><i data-corner="sw"></i>

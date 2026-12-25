@@ -84,5 +84,5 @@ header .topActions{margin-right:calc(3 * var(--caption) + 2px);min-width:max-con
 [data-tinted] :is(.filterRow.proposedValue,.blend output,.proposedValue output,.preset small,.variantLabel){color:var(--accent)}
 [data-tinted] #lightOnly:hover:enabled{background:color-mix(in srgb,var(--accent) 20%,transparent)}
 [data-tinted] #faceHint,[data-tinted] #sideCamera:hover,[data-tinted] :is(#sideCamera,#startCamera)[aria-expanded=true]{background:var(--tint)}
-[data-tinted] :is(#tagForm #tag,.retouchForm textarea,.retouchForm select,#imageToken):focus{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+[data-tinted] :is(#tagForm #tag,.retouchForm textarea,.retouchForm select):focus{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
 [data-tinted] #tagForm .primary:focus-visible,[data-tinted] #tags button:focus-visible{outline-color:var(--accent)}

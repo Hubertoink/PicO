@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" preserveAspectRatio="none">
+  <defs>
+    <path id="curve" d="M-100 240 C130 -10 305 378 538 217 S900 100 1100 260" fill="none" stroke="white"/>
+    <filter id="halo" x="-20%" y="-100%" width="140%" height="300%"><feGaussianBlur stdDeviation="48"/></filter>
+    <filter id="glint" x="-20%" y="-100%" width="140%" height="300%"><feGaussianBlur stdDeviation="12"/></filter>
+  </defs>
+  <use href="#curve" stroke-width="112" opacity=".8" filter="url(#halo)"/>
+  <use href="#curve" stroke-width="30" opacity=".85" filter="url(#glint)"/>
+</svg>

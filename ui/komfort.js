@@ -212,6 +212,7 @@ function namesPage(panel){
 }
 
 function showName(){
+  if(retouchJob?.source===p)$('.sourceInfo span').textContent=p.name;
   $('#name').textContent=p.name;
   $('#nameButton').title=p.location+' · Dateiname ändern';
   $('#nameButton').setAttribute('aria-label',p.name+' umbenennen');
