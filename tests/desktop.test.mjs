@@ -50,7 +50,10 @@ async function run(pass,perform){
     if(page)console.log(await page.locator('body').innerText({timeout:1500}).catch(()=>''),errors);
     throw e;
   }finally{
-    if(page)await page.evaluate(()=>{window.__TAURI__.window.getCurrentWindow().close()}).catch(()=>{});
+    if(page)await page.evaluate(async()=>{
+      if(ready)await save();
+      await window.__TAURI__.window.getCurrentWindow().destroy();
+    }).catch(()=>{});
     for(let i=0;i<40&&app.exitCode==null;i++)await delay(100);
     if(app.exitCode==null)app.kill();
     await browser?.close().catch(()=>{});

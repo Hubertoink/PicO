@@ -8,7 +8,6 @@ function updateNav(){
   nav.style.setProperty('--pos',active.offsetLeft+'px');
   nav.style.setProperty('--width',active.offsetWidth+'px');
 }
-new ResizeObserver(updateNav).observe(document.querySelector('header nav'));
 
 function switchMode(next){
   const previous=mode();

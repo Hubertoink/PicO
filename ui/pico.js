@@ -495,6 +495,8 @@ async function paint(){
   }
 }
 const requestPaint=()=>{cancelAnimationFrame(paintRequest);paintRequest=requestAnimationFrame(paint)};
+// Register after both the DOM helpers and the session state are initialized.
+new ResizeObserver(updateNav).observe($('header nav'));
 new ResizeObserver(fit).observe($('#stage'));
 function commit(prev){
   if(!prev||JSON.stringify(prev)===JSON.stringify(p.e))return;
