@@ -46,7 +46,7 @@ Rechts zeigen die sechs Tabs die Grundlagen, den Farbmischer, die lokale Maske, 
 
 Der Export zeigt die Anzahl der ausgewählten Fotos und die Ziele. Die Auswahl, die Bestätigung und das Ergebnis erscheinen am selben Button. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
 
-Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt. Der Pfeil am rosa markierten Wert setzt diesen Wert zurück, der Pfeil am Werkzeug den ganzen Bereich. Ein Punkt kennzeichnet Änderungen in geschlossenen Werkzeugen. Bei Tags speichert PicO für jeden Namen einmalig eine zufällig gewählte Pastellfarbe. Die Markierung gilt auch im Raster und in anderen Projekten dieses Windows-Kontos. Immich erhält wie bisher den Tagtext.
+Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt. Der Pfeil am rosa markierten Wert setzt diesen Wert zurück, der Pfeil am Werkzeug den ganzen Bereich. Ein Punkt kennzeichnet Änderungen in geschlossenen Werkzeugen. Bei Tags speichert PicO für jeden Namen einmalig eine zufällig gewählte Pastellfarbe. Die Markierung gilt auch im Raster und in anderen Projekten desselben Benutzerkontos. Immich erhält den Tagtext.
 
 Geänderter Zuschnitt · Bereiche und Regler · KI anpassen · Vorschau
 
@@ -116,6 +116,8 @@ Die HTTP-Freigabe gilt für die gespeicherte Adresse einschließlich Port und AP
 Der Client fragt `/api/server/version` und `/api/api-keys/me` ab. Upload über `POST /api/assets`, optionale Tags über `PUT /api/tags` und `PUT /api/tags/assets`. Die Implementierung berücksichtigt die Pflichtfelder älterer 2.x-Server. Erforderlich sind `asset.upload`, für Tags zusätzlich `tag.create` und `tag.asset`. Siehe [Immich-API](https://docs.immich.app/api/) und [Upload-Anleitung](https://docs.immich.app/guides/python-file-upload/).
 
 ## Entwicklung
+
+Die [Release-Anleitung](tools/RELEASE.md) beschreibt, wie du Windows-Setup und AppImage signierst und den Update-Kanal prüfst.
 
 - Die [Phosphor-Icons](https://github.com/phosphor-icons/core) verwenden die Stile Duotone und Regular und liegen lokal bei ([MIT-Lizenz](ui/Phosphor-LICENSE.txt)). Bei Änderungen an der Auswahl in `scripts/icons.mjs` erzeugt `npm.cmd run icons` die eingebettete Datei `ui/icons.js` neu.
 

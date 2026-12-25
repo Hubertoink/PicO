@@ -260,7 +260,8 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.fill('#address',saved);
     assert(!(await p.isChecked('#http')));
     await p.click('[data-act=close]');
-    assert.deepEqual(await p.evaluate(()=>prefs()),{quality:88,suffix:true,tags:true,date:'compact',sep:'-',background:'blur',tone:'slate'});
+    assert.deepEqual(await p.evaluate(()=>prefs()),{autoUpdate:true,quality:88,suffix:true,tags:true,date:'compact',sep:'-',background:'blur',tone:'slate'});
+    await p.waitForSelector('body.hasUpdate');
     assert(await p.isVisible('#surround[data-mode-bg=blur] #ambience.loaded'));
     const state=await p.evaluate(()=>[session.projects.length,p.name,p.tags,p.e.angle,p.e.ratio,p.e.look,selected().length,project.photos[5].flag]);
     assert.deepEqual(state,[1,'3.jpg',['Küste','Sommer'],32,2,8,2,2]);console.log('Reopened',state);
@@ -533,6 +534,7 @@ async function testPreferences(p){
   await p.click('header [data-act=settings]');
   await p.click('[data-page=updates]');
   assert(!(await p.isChecked('#autoUpdate')));
+  await shots(p,'Updates');
   await p.check('#autoUpdate');
   await p.click('#updateCheck');
   await p.waitForSelector('#updateInstall:visible');
@@ -540,7 +542,7 @@ async function testPreferences(p){
   await p.click('#updateInstall');
   await p.waitForFunction(()=>document.querySelector('#updateState').textContent==='Testinstallation gestoppt');
   assert(await p.isEnabled('#updateCheck'));
-  await p.uncheck('#autoUpdate');
+  assert(await p.isChecked('#autoUpdate'));
   await p.click('[data-page=openai]');
   await p.waitForSelector('#openAISecret');
   assert.equal(await p.getAttribute('#openAISecret','type'),'password');

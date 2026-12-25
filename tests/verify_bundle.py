@@ -1,5 +1,6 @@
 """Verify the solid LZMA NSIS package against the release executable, without installing."""
 import hashlib
+import json
 import lzma
 from pathlib import Path
 import struct
@@ -8,7 +9,8 @@ import zlib
 release = Path('src-tauri/target/release')
 binary = (release / 'pico.exe').read_bytes()
 assert b'PICO_TEST' not in binary, "Test binary"
-package = next((release / 'bundle/nsis').glob('PicO_0.9.0_x64-setup.exe'))
+version = json.loads(Path('src-tauri/tauri.conf.json').read_text(encoding='utf-8'))['version']
+package = release / 'bundle/nsis' / f'PicO_{version}_x64-setup.exe'
 data = package.read_bytes()
 assert data.startswith(b'MZ')
 start = data.index(b'\xef\xbe\xad\xdeNullsoftInst') - 4
