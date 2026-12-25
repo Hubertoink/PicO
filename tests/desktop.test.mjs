@@ -206,6 +206,23 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert.deepEqual(await p.evaluate(()=>gradeCollections().find(set=>set.label.includes('Favoriten')).filters),[1000000]);
     await click('[data-look="1000000"]');await click('#favoriteLooks');
     await click('[data-act=fine]');
+    const viewport=await p.evaluate(()=>({width:innerWidth,height:innerHeight}));
+    await p.setViewportSize({width:948,height:620});
+    const fixed=()=>p.evaluate(()=>['#right','#packs','#looks','#control-amount','[data-act=fine]','[data-act=batch]'].map(q=>{
+      const el=$(q);return [el.getBoundingClientRect().top,el.scrollTop];
+    }));
+    await p.waitForFunction(()=>$('#fineControls').scrollHeight>$('#fineControls').clientHeight);
+    const top=await fixed();
+    await p.hover('#fineControls');await p.mouse.wheel(0,480);
+    await p.waitForFunction(()=>$('#fineControls').scrollTop>0);
+    assert.deepEqual(await fixed(),top);
+    const fineOffset=await p.evaluate(()=>$('#fineControls').scrollTop);
+    await p.hover('#looks');await p.mouse.wheel(0,240);
+    await p.waitForFunction(()=>$('#looks').scrollTop>0);
+    assert.equal(await p.evaluate(()=>$('#fineControls').scrollTop),fineOffset);
+    assert(await p.evaluate(()=>$('#right').scrollHeight<=$('#right').clientHeight+1));
+    await p.setViewportSize(viewport);
+    await p.evaluate(()=>{$('#looks').scrollTop=0;$('#fineControls').scrollTop=0});
     await p.locator('[data-k=protect_light]').fill('61');
     await p.locator('[data-k=lut_contrast]').fill('11');
     await p.waitForSelector('#looks img');

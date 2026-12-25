@@ -136,7 +136,13 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #right output{font-size:11px}
 #right>.outline{margin:9px 0 6px;border-radius:9px}
 #right .ptitle{height:47px;font-size:14px}
-#right.looksPanel{padding-bottom:10px}
+#layout:not(.wide) #right.looksPanel{display:flex;flex-direction:column;overflow:clip;padding-bottom:10px}
+#right.looksPanel>*{flex:none}
+#right.looksPanel #looks,#right.looksPanel #fineControls{flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain}
+#right.looksPanel #looks{align-content:start;min-height:62px}
+#right.looksPanel #fineControls{min-height:clamp(86px,25vh - 80px,166px)}
+#fineControls{scrollbar-width:thin;scrollbar-color:#ffffff40 transparent;padding:2px 6px 2px 0;margin-right:-6px}
+#fineControls:focus-visible{outline:1px solid #ffffff40;outline-offset:1px;border-radius:6px}
 #personal button{font-size:12px;min-width:0;gap:8px;background:#ffffff08}
 #personal button:hover,#personal button[aria-expanded=true]{background:#ffffff15}
 #personal button:first-child{flex:1;justify-content:space-between;padding:9px 10px}
@@ -268,6 +274,8 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
   .toolTabs{margin-bottom:8px}
   #hist{height:48px;margin-bottom:5px}
   #looks{max-height:148px}
+  #right.looksPanel #fineControls{min-height:74px}
+  #right.looksPanel .templateNote{margin:1px 0 2px}
   #right .ptitle{height:40px}
   #right .amount{margin-top:4px}
   #right .activeLook{margin-bottom:3px}

@@ -242,6 +242,7 @@ function panel(){
   const right=$('#right');
   const layerScroll=$('#textures')?.scrollTop||0,placement=$('#placement')?.open;
   const previousPack=$('#looks')?.dataset.collection,scroll=$('#looks')?.scrollTop||0;
+  const fineScroll=$('#fineControls')?.scrollTop||0;
   right.classList.toggle('looksPanel',mode()==='looks');
   right.classList.toggle('gradePanel',mode()==='ai');
   if(mode()==='ai'){
@@ -256,6 +257,7 @@ function panel(){
     if(control){control.step='0.1';control.value=p.e[k]}
   }
   if($('#textures'))$('#textures').scrollTop=layerScroll;
+  if($('#fineControls'))$('#fineControls').scrollTop=fineScroll;
   if($('#placement')&&placement)$('#placement').open=true;
   const gallery=$('#looks');
   if(gallery){
@@ -313,7 +315,8 @@ function lookPanel(){
     (pack!=null?'<p class="templateNote">Vorlagen ändern Regler und teils den Farbfilter. Strg+Z macht den Schritt rückgängig.</p>':'')+
     '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
     (pack!=null&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
-    slider(['amount',pack!=null?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div>'+detail+'</div>')+
+    slider(['amount',pack!=null?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
+    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' hidden')+'>'+detail+'</div>')+
     '<button data-act="batch" class="outline">'+ic('stack')+'Look auf Auswahl</button>';
 }
 let lookJob=0;
