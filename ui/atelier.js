@@ -1,0 +1,138 @@
+// The same tag has the same color in every folder, including after a restart.
+const tagPalette=['#ffbbbe','#ffceaa','#f9e2a2','#c6e8aa','#a4e7ca','#a9e3ea','#b8d7ff','#cdbfff','#e5bff3','#f7bedd'];
+function tagColor(name){
+  const key='@'+name.normalize('NFC').toLocaleLowerCase('de');
+  const colors=session.tagColors??={};
+  if(!Number.isInteger(colors[key])||!tagPalette[colors[key]]){
+    const used=new Set(Object.values(colors));
+    const remaining=tagPalette.map((_,i)=>i).filter(i=>!used.has(i));
+    colors[key]=remaining.length?remaining[Math.floor(Math.random()*remaining.length)]:Math.floor(Math.random()*tagPalette.length);
+  }
+  return tagPalette[colors[key]];
+}
+function categoryKeys(name){
+  if(name==='overlays')return overlayKeys;
+  if(name==='look')return ['look','amount',...lutKeys];
+  if(Object.hasOwn(creativeTools,name))return creativeKeys.filter(k=>creativeOwner(k)===name);
+  if(name==='crop')return ['turn','zoom','angle','ratio','x','y'];
+  if(name==='mixer')return mixKeys;
+  if(name==='local')return ['mask','invert','local','feather'];
+  if(name==='fine')return lutKeys;
+  return ui[name].slice(1).map(row=>row[0]);
+}
+function nonDefault(k){
+  return k==='mask'?p.e.mask.length>0:p.e[k]!==defaults[k];
+}
+function categoryDefaults(name){
+  const values=neutral();
+  return Object.fromEntries(categoryKeys(name).map(k=>[k,values[k]]));
+}
+function resetCategory(name){
+  adjust(categoryDefaults(name));
+}
+
+// Only the large preview reads this state. Edits, history and exports stay intact.
+let mutedTool='',eyePress=null;
+function toolName(name){
+  if(name==='fine')return 'Feinabstimmung';
+  if(name==='look')return 'Look';
+  return ui[name][0];
+}
+function toolEye(name){
+  const label=toolName(name)+' ausblenden';
+  return '<button class="toolEye" data-preview="'+name+'" aria-pressed="false" aria-label="'+label+'" title="'+label+' · Klicken oder gedrückt halten">'+ic('eye',17)+ic('eyeOff',17)+'</button>';
+}
+function previewWithout(name){
+  if(mutedTool===name)return;
+  mutedTool=name;
+  if(name)compare=false;
+  for(const eye of $$('[data-preview]')){
+    const active=eye.dataset.preview===name;
+    eye.setAttribute('aria-pressed',active);
+    eye.title=toolName(eye.dataset.preview)+(active?' wieder einblenden':' ausblenden · Klicken oder gedrückt halten');
+  }
+  paint();
+}
+function endToolPreview(){
+  eyePress=null;
+  previewWithout('');
+}
+document.addEventListener('pointerdown',ev=>{
+  const eye=ev.target.closest('[data-preview]');
+  if(!eye){
+    if(mutedTool){
+      // The first click on an unmasked or uncropped preview must not draw or drag.
+      if(ev.target.closest('#stage'))ev.stopPropagation();
+      endToolPreview();
+    }
+    return;
+  }
+  if(ev.button!==0||!ev.isPrimary||busy||stroke||drag)return;
+  eye.setPointerCapture(ev.pointerId);
+  eyePress={id:ev.pointerId,start:ev.timeStamp,eye};
+  previewWithout(mutedTool===eye.dataset.preview?'':eye.dataset.preview);
+},true);
+document.addEventListener('pointerup',ev=>{
+  if(eyePress?.id!==ev.pointerId)return;
+  const {start,eye}=eyePress;
+  eyePress=null;
+  if(ev.timeStamp-start>=250||!eye.contains(document.elementFromPoint(ev.clientX,ev.clientY)))endToolPreview();
+},true);
+for(const event of ['pointercancel','lostpointercapture']){
+  document.addEventListener(event,ev=>{if(eyePress?.id===ev.pointerId)endToolPreview()},true);
+}
+window.addEventListener('blur',endToolPreview);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)endToolPreview()});
+document.addEventListener('focusin',ev=>{
+  if(mutedTool&&!ev.target.closest('[data-preview]'))endToolPreview();
+});
+document.addEventListener('keydown',ev=>{
+  if(!mutedTool||ev.target.closest('[data-preview]')&&['Enter',' '].includes(ev.key))return;
+  if(ev.key==='Escape')ev.preventDefault();
+  endToolPreview();
+},true);
+function indicateChanges(){
+  if(!p||$('#canvasArea').hidden)return;
+  syncCreative();
+  for(const tab of $$('#right [data-tab]')){
+    const name=tab.dataset.tab;
+    const modified=name!=='all'&&toolTabs[name].groups.some(key=>categoryKeys(key).some(nonDefault));
+    tab.classList.toggle('hasChanges',modified);
+  }
+  for(const header of $$('#right [data-group]')){
+    const name=header.dataset.group;
+    const modified=categoryKeys(name).some(nonDefault);
+    header.closest('section').classList.toggle('edited',modified);
+    header.setAttribute('aria-label',ui[name][0]+(modified?', geändert':''));
+  }
+  for(const input of $$('#right input[data-k]')){
+    const modified=nonDefault(input.dataset.k);
+    input.closest('.slider').classList.toggle('edited',modified);
+  }
+  for(const swatch of $$('#right [data-band]')){
+    swatch.classList.toggle('tuned',['h','s','l'].some(k=>nonDefault(k+swatch.dataset.band)));
+  }
+  $('#right [data-act="rotate"]')?.classList.toggle('rotated',nonDefault('turn'));
+  $('#right .fine')?.classList.toggle('tuned',lutKeys.some(nonDefault));
+  $('#right [data-reset-group=fine]')?.toggleAttribute('hidden',!lutKeys.some(nonDefault));
+  const lookChanged=!!p.e.look||nonDefault('amount')||lutKeys.some(nonDefault);
+  $('#right .activeLook')?.classList.toggle('changed',lookChanged);
+  $('[data-mode=looks]').classList.toggle('hasEdit',lookChanged);
+}
+function zoomPhoto(ev){
+  if(!ev.ctrlKey||!currentImage||dlg.open||$('#canvasArea').hidden)return;
+  ev.preventDefault();
+  if(drag||stroke)return;
+  const delta=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?500:1);
+  const next=limit(magnify*Math.exp(-limit(delta,-240,240)*.002),1,12);
+  if(next===magnify)return;
+  const box=$('#stage').getBoundingClientRect();
+  const x=ev.clientX-box.x-box.width/2,y=ev.clientY-box.y-box.height/2;
+  const factor=next/magnify;
+  const left=parseFloat($('#picture').style.left)||0;
+  offset={x:x-(x-left)*factor,y:y-(y-offset.y)*factor};
+  magnify=next;fit();
+  if(openMask()&&paintMode!=='pan')cursor(ev);
+}
+document.getElementById('stage').addEventListener('wheel',zoomPhoto,{passive:false});
+

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicO · Arbeitstisch</title>
+<link rel="stylesheet" href="stil.css">
+<link rel="stylesheet" href="desktop.css">
+<link rel="stylesheet" href="entwickeln.css">
+<link rel="stylesheet" href="atelier.css">
+<link rel="stylesheet" href="anpassen.css">
+<link rel="stylesheet" href="komfort.css">
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="kreativ.css">
+<link rel="stylesheet" href="pakete.css">
+</head>
+<body class="start">
+<div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
+      <circle cx="18" cy="18" r="15" fill="#ff814d"/>
+      <path d="M12.45 18 15.23 13.2H20.77L23.55 18 20.77 22.8H15.23Z" fill="#1e1e20"/>
+      <defs><path id="blade" d="M3 13.2H20.8"/></defs>
+      <g stroke="#1e1e20" stroke-width="1.55"><use href="#blade"/><use href="#blade" transform="rotate(60 18 18)"/><use href="#blade" transform="rotate(120 18 18)"/><use href="#blade" transform="rotate(180 18 18)"/><use href="#blade" transform="rotate(240 18 18)"/><use href="#blade" transform="rotate(300 18 18)"/></g>
+    </svg>
+    <b>PicO</b>
+    <button id="nameButton" data-act="rename" title="Dateiname ändern" aria-haspopup="dialog"><span id="name"></span><span class="pen" data-i="pencil"></span></button>
+  </div>
+  <nav aria-label="Ansicht">
+    <button data-mode="grid" data-i="image" title="Arbeitstisch"></button>
+    <button data-mode="edit" data-i="sliders" title="Bearbeiten"></button>
+    <button data-mode="looks" data-i="magic" title="Looks"></button>
+  </nav>
+  <div class="topActions">
+    <div id="editActions">
+      <button data-act="undo" data-i="undo" title="Rückgängig (Strg+Z)"></button>
+      <button data-act="redo" data-i="redo" title="Wiederholen (Strg+Y)"></button>
+      <button data-act="compare" data-i="compare" title="Vorher / Nachher (Leertaste halten)"></button>
+      <span class="line"></span>
+      <button data-act="zoom" id="zoom" title="Zoom (Strg + Mausrad)" aria-haspopup="true"><span id="zoomText"></span><span data-i="down"></span></button>
+      <button data-act="fit" data-i="fit" title="Ganzes Bild einpassen"></button>
+    </div>
+    <button data-act="settings" data-i="gear" title="Einstellungen" disabled></button>
+    <button id="share" data-act="share" data-i="share" title="Exportieren" aria-haspopup="true"></button>
+  </div>
+</header>
+<div id="welcome">
+    <article>
+      <h1>Arbeitstisch</h1>
+      <p>Öffne einen Fotoordner auf deinem Rechner. Deine Auswahl und alle Bearbeitungen werden hier automatisch gesichert.</p>
+      <button class="primary" data-i="folderPlus" data-act="open">Ordner öffnen</button>
+      <small>JPG · PNG · WEBP</small>
+    </article>
+    <figure><img src="manarola.jpg" alt="Manarola am Abend"><figcaption>Manarola, Italien <span>Sander Crombach · Unsplash</span></figcaption></figure>
+  </div>
+<div id="layout">
+  <div id="rail" role="toolbar" aria-label="Fotoaktionen" aria-orientation="vertical">
+    <button id="libraryButton" data-act="library" data-i="photos" title="Ordner und Auswahl" aria-controls="left" aria-expanded="false"></button>
+    <button data-act="pick" title="Zur Auswahl hinzufügen (A)"></button>
+    <button data-act="tag" data-i="tag" title="Tags hinzufügen und verwalten" aria-controls="left" aria-expanded="false"></button>
+    <button data-act="more" data-i="more" title="Weitere Fotoaktionen" aria-haspopup="true"></button>
+    <button id="grade" data-i="stars" data-act="grade" title="KI anpassen"></button>
+  </div>
+  <aside id="left" aria-label="Bibliothek">
+    <div class="sidebody">
+      <div class="title">Ordner <button data-act="open" title="Ordner öffnen" data-i="plus"></button></div>
+      <button id="folder" data-act="folders" title="Ordner wechseln"></button>
+      <div id="filters"></div>
+      <button data-act="similar" data-i="stack" id="similar">Ähnliche Fotos</button>
+      <hr>
+      <div class="title" id="tagtitle">Tags am Foto <button data-act="inlineTag" title="Tag hinzufügen" data-i="plus"></button></div>
+      <div id="tags"></div>
+      <div id="tagEntry" hidden>
+        <form id="tagForm"><input id="tag" aria-label="Tag hinzufügen" maxlength="48" autocomplete="off" placeholder="Tag hinzufügen" required><button data-i="plus" title="Hinzufügen" class="primary"></button></form>
+        <div id="tagSuggestions"></div>
+      </div>
+      <div class="grow"></div>
+      <div id="details"></div>
+    </div>
+    <div class="foot">
+      <button data-i="folderPlus" data-act="open" class="outline">Ordner öffnen</button>
+      <div class="status"><span id="save" role="status">Lokaler Entwurf</span><button data-act="help" title="Tastenkürzel und Hilfe" data-i="keyboard"></button></div>
+    </div>
+  </aside>
+  <main>
+    <div id="canvasArea">
+      <div id="stage">
+        <div id="picture">
+          <canvas id="photo"></canvas><canvas id="mask" hidden></canvas><div id="tip" hidden></div><div id="guides" hidden></div>
+          <div id="layerBox" hidden aria-hidden="true">
+            <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="se"></i><i data-corner="sw"></i>
+          </div>
+        </div>
+        <span id="before" role="status" hidden>Original</span>
+      </div>
+      <div id="film">
+        <button data-act="prev" title="Vorheriges Foto (←)" data-i="left"></button>
+        <div id="strip"></div>
+        <button data-act="next" title="Nächstes Foto (→)" data-i="right"></button>
+        <span id="count" aria-live="polite"></span>
+      </div>
+    </div>
+    <div id="overview" hidden>
+      <div class="bar"><h1></h1><input type="search" placeholder="Dateiname oder Tag" aria-label="Fotos suchen" id="search"></div>
+      <div id="grid"></div>
+    </div>
+    <div id="empty" hidden></div>
+  </main>
+  <aside id="right"></aside>
+</div>
+
+<input type="file" id="cube" accept=".cube,.ltc,.zip,.salpk,.sal,.lmp,.xmp,.jpg,.jpeg,.png,.webp" multiple hidden>
+<div id="fly" hidden></div>
+<dialog aria-labelledby="modalTitle"><div class="modal"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="deliveryNotice" aria-live="polite"></div>
+<script src="icons.js"></script>
+<script src="kreativ.js"></script>
+<script src="pakete.js"></script>
+<script src="bild.js"></script>
+<script src="atelier.js"></script>
+<script src="retusche.js"></script>
+<script src="anpassen.js"></script>
+<script src="updates.js"></script>
+<script src="komfort.js"></script>
+<script src="studio.js"></script>
+<script src="pico.js"></script>
+</body>
+</html>
+

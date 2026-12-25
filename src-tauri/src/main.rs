@@ -1,0 +1,263 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod assistant;
+mod creative;
+mod develop;
+mod grade;
+mod immich;
+mod library;
+mod luts;
+mod meta;
+mod overlay;
+mod photo;
+mod rename;
+mod retouch;
+mod templates;
+mod updates;
+
+use anyhow::{ensure, Result};
+use library::{Folder, Library};
+use photo::Edit;
+use std::sync::Arc;
+use tauri::{Manager, State};
+
+type Cmd<T> = std::result::Result<T, String>;
+type Data<'a> = State<'a, Arc<Library>>;
+
+#[cfg(not(feature = "fixtures"))]
+fn pick(title: &str, _input: bool) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_title(title).pick_folder()
+}
+#[cfg(feature = "fixtures")]
+fn pick(_title: &str, input: bool) -> Option<std::path::PathBuf> {
+    let root = std::env::var_os("PICO_TEST").map(std::path::PathBuf::from)?;
+    Some(root.join(if input { "Fotos" } else { "Export" }))
+}
+fn explain(e: anyhow::Error) -> String {
+    format!("{e:#}")
+}
+async fn worker<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Cmd<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|_| "Verarbeitung fehlgeschlagen".to_owned())?
+        .map_err(explain)
+}
+#[tauri::command]
+async fn read_session(data: Data<'_>) -> Cmd<Option<String>> {
+    data.get("session").map_err(explain)
+}
+#[tauri::command]
+async fn save_session(data: Data<'_>, value: String) -> Cmd<()> {
+    let lib = data.inner().clone();
+    worker(move || {
+        let _: serde_json::Value = serde_json::from_str(&value)?;
+        lib.save("session", &value)
+    })
+    .await
+}
+#[tauri::command]
+async fn list_luts(data: Data<'_>) -> Cmd<Vec<luts::Label>> {
+    let lib = data.inner().clone();
+    worker(move || lib.all_luts()).await
+}
+#[tauri::command]
+async fn list_extras(data: Data<'_>) -> Cmd<(Vec<overlay::Label>, Vec<templates::Template>)> {
+    let lib = data.inner().clone();
+    worker(move || Ok((lib.overlays()?, lib.templates()?))).await
+}
+#[tauri::command]
+async fn overlay_sample(data: Data<'_>, id: i64) -> Cmd<(u32, u32, String)> {
+    let lib = data.inner().clone();
+    worker(move || lib.overlay_sample(id)).await
+}
+#[tauri::command]
+async fn import_luts(data: Data<'_>, name: String, value: String) -> Cmd<luts::Report> {
+    let lib = data.inner().clone();
+    worker(move || {
+        use base64::Engine;
+        ensure!(value.len() <= 90 * 1024 * 1024, "Paket zu groß");
+        let bytes = base64::engine::general_purpose::STANDARD.decode(value)?;
+        lib.add_luts(&bytes, &name)
+    })
+    .await
+}
+#[tauri::command]
+async fn open_folder(data: Data<'_>) -> Cmd<Option<Folder>> {
+    let lib = data.inner().clone();
+    worker(move || {
+        let Some(path) = pick("Fotoordner öffnen", true) else {
+            return Ok(None);
+        };
+        Ok(Some(lib.scan(&path)?))
+    })
+    .await
+}
+#[tauri::command]
+async fn forget_folder(data: Data<'_>, folder: String) -> Cmd<()> {
+    let lib = data.inner().clone();
+    worker(move || lib.forget(&folder)).await
+}
+#[tauri::command]
+async fn preview(
+    data: Data<'_>,
+    id: String,
+    size: u32,
+    edit: Option<Edit>,
+) -> Cmd<tauri::ipc::Response> {
+    let lib = data.inner().clone();
+    let permit = lib
+        .slots
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| e.to_string())?;
+    worker(move || {
+        let _p = permit;
+        let original = lib.preview(&id, size)?;
+        let result = if let Some(edit) = edit.filter(Edit::changed) {
+            lib.render_photo(original, &edit, 96)?
+        } else {
+            original
+        };
+        Ok(tauri::ipc::Response::new(result))
+    })
+    .await
+}
+#[tauri::command]
+async fn export_folder(data: Data<'_>) -> Cmd<Option<String>> {
+    let lib = data.inner().clone();
+    worker(move || {
+        let dest = pick("Zielordner für die Auswahl", false);
+        let reply = dest.as_ref().map(|p| p.to_string_lossy().to_string());
+        *lib.target.lock().unwrap() = dest;
+        Ok(reply)
+    })
+    .await
+}
+#[tauri::command]
+async fn deliver(
+    data: Data<'_>,
+    id: String,
+    edit: Edit,
+    tags: Vec<String>,
+    account: Option<String>,
+    quality: Option<u8>,
+    suffix: Option<bool>,
+) -> Cmd<String> {
+    let lib = data.inner().clone();
+    let permit = lib
+        .slots
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| e.to_string())?;
+    let out = worker(move || {
+        let _p = permit;
+        lib.delivery(&id, &edit, quality.unwrap_or(96), suffix.unwrap_or(true))
+    })
+    .await?;
+    if let Some(key) = account {
+        ensure_tags(&tags).map_err(explain)?;
+        immich::send(&data, out, tags, &key).await.map_err(explain)
+    } else {
+        let dest = data
+            .target
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or("Bitte Zielordner wählen")?;
+        worker(move || library::write_copy(&dest, &out)).await
+    }
+}
+fn ensure_tags(tags: &[String]) -> Result<()> {
+    ensure!(
+        tags.iter().all(|t| !t.trim().is_empty() && t.len() <= 250),
+        "Ungültiger Tag"
+    );
+    Ok(())
+}
+#[tauri::command]
+async fn server_info(data: Data<'_>) -> Cmd<Option<immich::Server>> {
+    immich::server(&data).map_err(explain)
+}
+#[tauri::command]
+async fn connect(
+    data: Data<'_>,
+    address: String,
+    key: String,
+    accept_http: bool,
+) -> Cmd<immich::Server> {
+    immich::connect(&data, &address, &key, accept_http)
+        .await
+        .map_err(explain)
+}
+#[tauri::command]
+async fn disconnect(data: Data<'_>) -> Cmd<()> {
+    immich::disconnect(&data).map_err(explain)
+}
+
+#[tauri::command]
+async fn ai_status() -> serde_json::Value {
+    assistant::state()
+}
+#[tauri::command]
+async fn ai_key(key: String) -> Cmd<serde_json::Value> {
+    assistant::set(key).map_err(explain)
+}
+#[tauri::command]
+async fn ai_selection(image: String, subject: String) -> Cmd<Vec<[f32; 2]>> {
+    assistant::suggest(image, subject).await.map_err(explain)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(grade::Analysis::default())
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .setup(|app| {
+            #[cfg(not(feature = "fixtures"))]
+            let home = app.path().app_local_data_dir()?;
+            #[cfg(feature = "fixtures")]
+            let home = std::path::PathBuf::from(std::env::var_os("PICO_TEST").expect("PICO_TEST"))
+                .join("data");
+            app.manage(Arc::new(Library::new(&home)?));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            updates::app_info,
+            updates::check_update,
+            updates::install_update,
+            open_folder,
+            forget_folder,
+            preview,
+            read_session,
+            save_session,
+            list_luts,
+            list_extras,
+            overlay_sample,
+            import_luts,
+            export_folder,
+            deliver,
+            rename::rename_photo,
+            connect,
+            disconnect,
+            server_info,
+            ai_status,
+            ai_key,
+            ai_selection,
+            grade::ai_adjust,
+            grade::cancel_adjustment,
+            retouch::retouch_prepare,
+            retouch::retouch_generate,
+            retouch::retouch_accept,
+            retouch::retouch_discard
+        ])
+        .run(tauri::generate_context!())
+        .expect("PicO konnte nicht gestartet werden");
+}

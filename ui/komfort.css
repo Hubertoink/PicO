@@ -1,0 +1,104 @@
+/* Navigation and file title */
+svg [opacity="0.2"]{opacity:.34}
+header nav{position:relative;isolation:isolate}
+header nav::before{content:"";position:absolute;inset:3px auto 3px 0;transform:translateX(var(--pos,3px));width:var(--width,0px);background:#39393d;box-shadow:0 1px 5px #0003,inset 0 1px #ffffff12;z-index:-1;border-radius:6px;pointer-events:none}
+header nav button[aria-pressed=true]:enabled,header nav button[aria-pressed=true]:enabled:hover{background:transparent;color:#fff;box-shadow:none}
+header nav button svg,.topActions button svg{width:20px;height:20px}
+.topActions button:not(.primary):hover:enabled{color:var(--orange)}
+#nameButton{min-width:0;justify-self:center;max-width:100%;padding:7px 30px;position:relative;outline-offset:0}
+#nameButton .pen{position:absolute;display:flex;right:7px;color:var(--orange);opacity:0;transform:translateX(-4px)}
+#nameButton:is(:hover,:focus-visible) .pen{opacity:1;transform:none}
+#nameButton:is(:hover,:focus-visible) #name{color:white}
+#name{min-width:0}
+#topbar .tools{flex-shrink:0}
+@media(max-width:1130px){#nameButton{padding-inline:24px}#nameButton .pen{right:4px}}
+
+/* Keep the close control flush with the top right of the surface. */
+.dialogtitle{padding-right:26px}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]){position:absolute;inset:0 0 auto auto;z-index:3;display:grid;place-items:center;width:46px;height:34px;padding:0;margin:0;border-radius:0;color:#ededf0;transition:background .1s;outline-offset:-3px}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]) svg{width:17px;height:17px}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]):hover:enabled{background:#e81123;color:white}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]):active:enabled{background:#c61020}
+dialog:has(.preferences){margin:0 0 0 auto;inset:0 0 0 auto;border-radius:0;max-height:100dvh;height:100dvh;width:min(648px,96vw);padding:0;background:#222225;border-width:0 0 0 1px;box-shadow:-12px 0 64px #0006;overflow:hidden}
+dialog:has(.preferences) .modal{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+dialog:has(.preferences) .dialogtitle{margin:0;padding:24px 56px 23px 26px;border-bottom:1px solid var(--line)}
+.preferences{display:grid;grid-template-columns:176px 1fr;min-height:0;font-size:13px}
+.prefRail{padding:0 12px 18px;background:#1c1c1e;border-right:1px solid var(--line)}
+.prefRail .title{margin:31px 10px 12px;letter-spacing:1.1px;font-size:10px;height:auto;color:#a6a6af}
+.prefRail button{width:100%;justify-content:start;padding:11px 12px;gap:11px;margin:2px 0;font-weight:500;color:#cacacf;border-radius:8px;outline-offset:0}
+.prefRail button[aria-pressed=true]:enabled{background:#393033;color:#ff9e74}
+.prefRail button[aria-pressed=true]:hover:enabled{background:#413234}
+#prefPanel{min-width:0;overflow:auto;padding:28px 30px 34px}
+#prefPanel h3{font-size:18px;font-weight:600;letter-spacing:-.25px}
+#prefPanel p{margin:10px 0 23px}
+#prefPanel label:not(.opt){font-weight:550;font-size:13px}
+#prefPanel .verified{justify-content:flex-start;font-weight:500;color:#a8ddbd;padding:0}
+#prefPanel>.verified{padding-bottom:18px}
+#prefPanel #credentials{gap:17px}
+#prefPanel #credentials input:not([type=checkbox]){background:#171719;font-weight:400;padding:12px}
+#prefPanel .opt input{flex:none}
+#prefPanel #credentials .actions{justify-content:flex-end;gap:14px}
+#prefPanel .actions button:not(.primary){padding:9px 13px;color:#dddde3}
+#prefPanel small,.prefNote,#renameForm small{font-size:12px;font-weight:400;line-height:1.6;color:#aeafb9;display:block}
+.prefBlock,.prefNote{border-top:1px solid var(--thin);padding-top:22px;margin-top:24px}
+.prefNote{display:flex;align-items:flex-start;gap:10px}
+.prefNote svg{margin-top:1px}
+.prefRail{overflow-y:auto}
+.updateCard{display:flex;align-items:center;gap:14px;margin:22px 0 16px}
+.updateCard b{font-size:15px}
+#prefPanel #updateState{color:#e5e3e7;margin-bottom:15px}
+#updateState~.actions{flex-wrap:wrap;justify-content:start;gap:9px}
+#updateState~.actions button{margin:0;width:auto;font-size:12px;padding:10px 12px}
+.hasUpdate :is(header [data-act=settings],[data-page=updates]){position:relative}
+.hasUpdate :is(header [data-act=settings],[data-page=updates])::after{content:"";position:absolute;right:4px;top:5px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.prefBlock select{display:block;width:100%;font:inherit;background:#19191c;color:var(--fg);border:1px solid var(--thin);border-radius:7px;padding:10px 12px;margin:9px 0 18px;cursor:pointer}
+.prefBlock select:focus-visible{outline:2px solid var(--orange)}
+.prefBlock small{margin-top:10px}
+.prefBlock samp,#renameForm samp{display:block;font:12px/1.6 'Cascadia Mono',Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;padding:10px 13px;background:#171719;color:#efeff2;border-radius:6px;margin-top:12px;user-select:text}
+.qualityLabel,.scale{display:flex;align-items:center;gap:8px}
+.qualityLabel output{margin-left:auto;font:14px Consolas,monospace;color:#ffa278}
+.qualityLabel button{padding:4px}
+#jpegQuality{display:block;width:100%;margin:12px 0 8px;cursor:pointer;accent-color:var(--orange)}
+#jpegQuality::-webkit-slider-thumb{background:#ff996d}
+.scale{justify-content:space-between;color:#a9a9b0;font-size:11px;margin-bottom:18px}
+
+/* Inline rename dialog, anchored to the filename. */
+dialog:has(#renameForm){position:fixed;inset:var(--under) auto auto clamp(12px,calc(var(--anchor) - 194px),calc(100vw - 400px));width:388px;padding:21px 22px 19px;margin:0;max-height:calc(100dvh - var(--under) - 12px);background:#242427;box-shadow:0 16px 46px #0007}
+dialog:has(#renameForm)::backdrop{background:#07070a40;backdrop-filter:none}
+dialog:has(#renameForm) h2{font-size:16px}
+#renameForm{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:13px}
+.nameField{display:flex;align-items:center;border:1px solid var(--thin);background:#171719;border-radius:7px;overflow:hidden}
+.nameField:focus-within{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.nameField #newName{width:0;min-width:0;flex:1;background:none;outline:none;border:none;color:#fff;padding:11px 12px;border-radius:0;font-size:14px}
+.nameField span{padding:4px 12px;color:#b5b5bc;border-left:1px solid var(--thin)}
+.nameTools{display:flex;gap:6px;justify-content:space-between}
+.nameTools button{gap:5px;font-size:12px;background:#ffffff0b;flex:1;padding:8px 7px}
+.nameTools button:hover:enabled{background:#ffffff18}
+.nameTools button[aria-pressed=true]{color:#ff9b70;background:#ff814d1f}
+.nameTools button:last-child{flex:none;padding-inline:9px}
+#renameForm samp{margin-top:4px;color:#ffd2bd}
+#renameForm .actions{justify-content:end;margin-top:6px}
+#renameForm #previousName{margin-right:auto;gap:5px}
+@media(prefers-reduced-motion:no-preference){
+  header nav::before{transition:transform .28s var(--ease),width .28s var(--ease)}
+  header nav button[aria-pressed=true] svg{animation:iconLift .32s var(--ease)}
+  #nameButton .pen{transition:transform .2s var(--ease),opacity .16s}
+  dialog[open]:has(.preferences){animation:drawerIn .29s var(--ease)}
+  dialog[open]:has(#renameForm){animation:dropIn .19s var(--ease)}
+  @keyframes drawerIn{from{transform:translateX(100%)}to{transform:none}}
+  @keyframes dropIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  @keyframes iconLift{0%{transform:translateY(1px)}48%{transform:translateY(-1px) scale(1.11)}100%{transform:none}}
+}
+@media(max-height:700px){
+  #left .sidebody{padding-top:5px}
+  #left .sidebody hr{margin-block:10px 8px}
+  #left .grow{min-height:10px}
+  #details{margin-bottom:10px;line-height:1.6}
+  #details .title{min-height:24px}
+  dialog:has(.preferences) .dialogtitle{padding-block:17px}
+  #prefPanel{padding-block:20px}
+  .prefRail .title{margin-top:22px}
+  #prefPanel #credentials{gap:13px}
+  #prefPanel p{margin-bottom:16px}
+  .prefBlock,.prefNote{margin-top:16px;padding-top:16px}
+}

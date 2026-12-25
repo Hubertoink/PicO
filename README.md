@@ -1,0 +1,141 @@
+# PicO
+
+PicO ist ein lokaler Fotoeditor für Windows x64 und Linux x86_64. Öffne einen Ordner, sichte die Bilder und bearbeite sie mit Looks, LUTs, Masken und Overlays. PicO merkt sich den Arbeitsstand. Erst wenn du die Auswahl bestätigst, exportiert PicO die fertigen Fotos lokal oder überträgt sie an Immich.
+
+[Aktuelle Version und Prüfsummen](https://github.com/Hubertoink/PicO/releases/latest) · [Windows-Setup](https://github.com/Hubertoink/PicO/releases/latest/download/PicO-Setup-x64.exe) · [Linux-AppImage](https://github.com/Hubertoink/PicO/releases/latest/download/PicO-x86_64.AppImage)
+
+## Installation
+
+**Windows** · Schließe eine ältere Version und starte `PicO-Setup-x64.exe`. Das Setup installiert PicO für dein Windows-Konto. Die Update-Signatur ist unabhängig von Windows Authenticode. Das Setup hat kein Authenticode-Zertifikat.
+
+**Linux und Omarchy** · Lade das AppImage und optional [install-omarchy.sh](https://github.com/Hubertoink/PicO/releases/latest/download/install-omarchy.sh) in denselben Ordner. Das Skript legt das Programm unter `~/.local/opt/pico` ab und richtet das Symbol im App-Menü ein. Wechsle im Terminal in den Download-Ordner und führe den folgenden Befehl ohne sudo aus.
+
+```bash
+bash install-omarchy.sh
+```
+
+Alternativ kannst du die Datei mit `chmod +x PicO-x86_64.AppImage` ausführbar machen und direkt starten. Speichere sie an einem dauerhaft beschreibbaren Ort. Auf Arch und Omarchy brauchst du für das Einhängen des AppImage gegebenenfalls [fuse2](https://archlinux.org/packages/extra/x86_64/fuse2/). Die Ordnerauswahl verwendet ein XDG-Dateiportal. Zum Speichern von API-Schlüsseln muss in der Sitzung ein entsperrter Secret Service wie [GNOME Keyring](https://archlinux.org/packages/extra/x86_64/gnome-keyring/) verfügbar sein.
+
+## Updates
+
+Unter **Einstellungen → Updates** kannst du GitHub nach neuen Versionen fragen oder die Prüfung beim Start aktivieren. Sie ist standardmäßig aus. Der Download beginnt nach deiner Bestätigung. PicO speichert vor der Installation den Arbeitsstand und prüft das Paket samt Versionsnummer über den [Tauri-Updater](https://v2.tauri.app/plugin/updater/). Bei Fehlern bleibt der aktuelle Stand erhalten. Unter Linux unterstützt die direkte Installation die AppImage-Ausgabe.
+
+## Betrieb
+
+- Öffne einen bereits lokal gesicherten Ordner mit Fotos. Bildbearbeitungen lassen die Quelldaten unangetastet. Beim bestätigten Umbenennen ändert sich der Dateiname im Quellordner. PicO verwaltet die Auswahl, die zuletzt geöffnete Ansicht, Tags, importierte LUTs, Paketvorlagen, Overlays und Einstellungen in `%LOCALAPPDATA%\app.pico.fototisch\pico.sqlite3` bzw. unter Linux in `$XDG_DATA_HOME/app.pico.fototisch/pico.sqlite3` (standardmäßig `~/.local/share/app.pico.fototisch/pico.sqlite3`). Das Verzeichnis `Vorschauen` enthält lokal erzeugte JPEGs. Sichere die Originale separat und die Datenbank bei beendeter App.
+- Bilder werden anhand von Pfad, Dateigröße und Änderungszeit zugeordnet. Bei veränderten Quellen bitte den Ordner erneut öffnen. Verschobene Fotos werden nicht automatisch neu zugeordnet. Bei der Suche nach ähnlichen Bildern werden Farbmittelwerte und Helligkeitsverläufe verglichen. PicO löscht keine Fotos.
+- Das Vorschaubild hat maximal 1.800 Pixel Kantenlänge. Der Export benutzt das Original. Die Regler sind auf sRGB-JPEGs ausgelegt. Bei anderen Farbprofilen kann die Ansicht abweichen. Bearbeitete Bilder werden als JPEG mit einstellbarer Qualität (60–100 %, Standard 96 %) und ausgewählten EXIF-Daten exportiert. Die App hat keine RAW-Entwicklung, keine Personen- oder Albenverwaltung und keine automatische Übertragung im Hintergrund.
+
+## Einstellungen und Dateinamen
+
+Über das Zahnrad oben rechts öffnest du das seitliche Menü. Unter **Immich** und **OpenAI** hinterlegst oder entfernst du die jeweiligen Schlüssel. Der OpenAI-Schlüssel gilt für alle KI-Werkzeuge. Die Modellauswahl für „KI anpassen“ wird mit dem KI-Dialog synchronisiert.
+
+Unter **Export** stellst du die JPEG-Qualität und den Namenszusatz „-PicO“ für bearbeitete Bilder ein. Die Einstellungen gelten für beide Ausgabeziele. Tags lassen sich beim Immich-Import vorauswählen. Der orangefarbene Exportbutton oben rechts öffnet die Auswahl zwischen Immich und dem lokalen Download.
+
+Bei **Looks** und **Bearbeiten** öffnet ein Klick auf den Dateinamen neben dem PicO-Logo die Umbenennung. Wähle Datum, Uhrzeit und die dreistellige Position im Ordner oder tippe einen Namen ein. Die Formatierung für Datum und Trennzeichen steht unter **Dateinamen**. Erst Enter oder **Umbenennen** benennt die Datei auf dem Datenträger um. Die Endung bleibt bestehen. PicO überschreibt keine andere Datei. **Voriger Name** lädt den letzten Namen zurück in die Eingabe. Bei KI-Kopien wird nur der interne Name geändert.
+
+## Bedienung
+
+Unter **Einstellungen → Hintergrund** oder direkt im Editor unter **… → Hintergrund** wählst du eine einfarbige Fläche, eine weichgezeichnete Vorschau des Fotos oder das Schachbrett. Vier neutrale Grautöne stehen zur Wahl. PicO startet mit Anthrazit und merkt sich die letzte Auswahl für alle Ordner. Der Hintergrund bleibt beim Export außen vor. Die Fotovorschau zeigt alle vier Ecken des aktuellen Ausschnitts.
+
+Einfarbig · Foto weichzeichnen · Schachbrett · Hintergrund wechseln
+
+Die drei Symbole oben wechseln zwischen Arbeitstisch, Bearbeiten und Looks. Beim Bearbeiten steht das Foto zwischen zwei schwebenden Leisten. Links öffnet das Bildsymbol die Ordner und Filter. Das Herz nimmt das Foto in die Exportauswahl auf, das Etikett öffnet die Tags. Enter fügt einen Tag hinzu. Über die drei Punkte kannst du aussortieren, ähnliche Fotos suchen oder den Bildstand zurücksetzen.
+
+Rechts zeigen die sechs Tabs die Grundlagen, den Farbmischer, die lokale Maske, den Zuschnitt, Kreativ und die vollständige Werkzeugliste mit Bildanalyse. Unter **Looks** öffnet **Eigene Looks (Anzahl)** eine Liste zum Anwenden, Speichern und Entfernen. Über das Plus neben der LUT-Sammlung importierst du Pakete, Vorlagen und einzelne Bilder.
+
+Der Export zeigt die Anzahl der ausgewählten Fotos und die Ziele. Die Auswahl, die Bestätigung und das Ergebnis erscheinen am selben Button. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
+
+Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt. Der Pfeil am rosa markierten Wert setzt diesen Wert zurück, der Pfeil am Werkzeug den ganzen Bereich. Ein Punkt kennzeichnet Änderungen in geschlossenen Werkzeugen. Bei Tags speichert PicO für jeden Namen einmalig eine zufällig gewählte Pastellfarbe. Die Markierung gilt auch im Raster und in anderen Projekten dieses Windows-Kontos. Immich erhält wie bisher den Tagtext.
+
+Geänderter Zuschnitt · Bereiche und Regler · KI anpassen · Vorschau
+
+### Ein Werkzeug ausblenden
+
+Halte das Auge am Werkzeug gedrückt, um dessen Wirkung vorübergehend auszublenden. Ein kurzer Klick schaltet den Vergleich um. Ein weiterer Klick, Esc oder die nächste Bearbeitung beendet ihn. Im Vergleich ohne Farbmischer bleiben Licht und alle übrigen Einstellungen erhalten. Das funktioniert auch beim Zuschnitt, bei der lokalen Maske, bei Looks und bei der LUT-Feinabstimmung. PicO ändert dabei nur die große Vorschau. Die Bearbeitung, der Verlauf und die Exportdaten bleiben erhalten.
+
+## Kreativ
+
+Die Sternschnuppe unter **Bearbeiten → Kreativ** öffnet vier kombinierbare Werkzeuge. Sie arbeiten lokal am zugeschnittenen Bild. Auswählen einer Vorlage oder Verstellen eines Reglers aktiviert das Werkzeug. Mit 0 % Stärke bzw. Deckkraft blendest du es aus. Der Pfeil in der Überschrift setzt alle Werte des jeweiligen Werkzeugs zurück.
+
+- Overlays legt ein Bild über das aktuelle Foto. Bei geöffnetem Werkzeug kannst du das Overlay direkt im Foto verschieben und an den Ecken proportional skalieren. Bei hohem Zoom verschiebt **Umschalt + Ziehen** die Fotoansicht. **Esc** bricht die Bewegung ab, **Strg+Z** nimmt eine abgeschlossene Bewegung zurück. Die Griffe verschwinden beim Schließen des Werkzeugs und beim Vergleich. Stelle Deckkraft, Mischmodus, Drehung und Spiegelung ein. Unter **Position und Größe** kannst du das Overlay verschieben, skalieren und nach unten ausblenden. Bei Filmkorn empfiehlt sich **Weiches Licht**, bei Lichtreflexen auf Schwarz **Negativ multiplizieren**. Pro Foto ist ein Overlay möglich. Die Platzierung von Himmel und Planeten erfolgt manuell.
+- Bildalterung bringt die acht Vorlagen aus Image Aging in den Fotoeditor. Wähle zum Beispiel 70er-Film, VHS-Kassette oder Historisches Archiv. Der Würfel verteilt die Spuren neu. PicO speichert auch die gewählte Verteilung.
+- Aura überträgt die seitliche Lichtbrechung aus Aura Carousel auf ein einzelnes Foto. Die drei Vorlagen Sanft, Prisma und Glas lassen sich über Stärke, Randbreite, Wölbung und Leuchten abstimmen.
+- Verlauf legt eine Farbe über das Foto und blendet sie ins Transparente aus. Schwarz und der Pfeil nach unten dunkeln den oberen Bildrand ab. Wähle eine Farbe oder den Farbwähler, eine der vier Richtungen oder einen Winkel. Beginn legt den Bereich mit konstanter Deckkraft fest. Länge bestimmt, über welchen Anteil des restlichen Bildes die Farbe ausläuft. Pro Foto lässt sich ein Verlauf einstellen.
+
+PicO berechnet zuerst das Overlay, dann die Lichtbrechung, die Alterung und zuletzt den Verlauf. Die Effekte lassen sich mit eigenen Looks speichern und übertragen. Die Anpassungen aus den beiden Toolcraft-Projekten liegen in `src-tauri/src/creative.rs`, die Oberfläche in `ui/kreativ.js` und `ui/kreativ.css`. Die [MIT-Lizenz](ui/Toolcraft-LICENSE.txt) liegt bei.
+
+## Farbe, Details und Looks
+
+Farbmischer · Details · LUTs · Lokale Maske
+
+Die acht Farbbereiche des HSL-Mischers lassen sich unabhängig in Farbton, Sättigung und Helligkeit regeln. Unter **Looks → Feinabstimmung** können Sättigung und Kontrast der LUT verändert sowie Schatten und Lichter geschützt werden. Ein gespeicherter Look übernimmt diese Einstellungen, die globalen Farbregler, den Farbmischer und die Effekte. Licht, Details, Ausschnitt und lokale Maske bleiben pro Foto erhalten.
+
+Die Sammlung **Lightframes · CC0** umfasst acht 3D-LUTs mit je 33³ Einträgen aus dem [Lightframes-Paket](https://www.lightframes.si/free-presets-luts), freigegeben unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Die CUBE-Dateien liegen in `src-tauri/lightframes-cc0.zip`. PicO speichert private LUTs, Vorlagen und Overlay-Bilder in der lokalen Datenbank.
+
+## Pakete importieren
+
+Öffne **Looks → +** oder **Kreativ → Overlays → +**. Der Paket-Import akzeptiert mehrere Dateien bis jeweils 64 MiB, auch mit verschachtelten Archiven. Bei mehreren gewählten Dateien bleibt das aktuelle Bild unverändert. Für bereits importierte ZIPs ist eine erneute Auswahl nötig. PicO erkennt identische LUTs und Bilddateien und verknüpft passende Vorlagen mit vorhandenen LUTs.
+
+- **LUTs** unterstützen RGB-3D-CUBE-Tabellen mit 2 bis 65 Stützstellen je Achse.
+- **Looks → Paketvorlagen** übernimmt unterstützte Einstellungen aus Luminar-, Aurora- und Lightroom-Vorlagen. Einträge mit dem Zusatz „LUT“ verknüpfen die Regler mit einer Farbtabelle. Die Wirkung ist angenähert. Proprietäre Effekte, KI-Masken und spezielle Farbprofile bleiben außen vor.
+- **Kreativ → Overlays** enthält die importierten JPEG-, PNG- und WebP-Bilder. Die Bilder werden auch beim Export lokal eingerechnet.
+
+## KI anpassen
+
+Das Funkensymbol **KI anpassen** unten in der linken Leiste öffnet die Fotoanalyse. Ein leeres Wunschfeld führt zu einer natürlichen Korrektur. Ein Stil lässt sich frei beschreiben oder mit „Verträumt“, „Analogfilm“, „Goldene Stunde“, „Kino“, „VHS“ oder „Verlauf“ vorgeben. Bei leerem Wunsch sind Änderungen an Kreativwerkzeugen gesperrt. Die Vorschau mit simuliertem KI-Vorschlag zeigt, wie du die Effekte einzeln abwählst. Die erste Auswahl ist [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), daneben steht [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) zur Verfügung. Die letzte Modellwahl bleibt lokal gespeichert. Bei fehlender Freigabe wechselt PicO das Modell nicht automatisch.
+
+**Analysieren** sendet die gezeigte JPEG-Vorschau ohne EXIF (maximal 1.024 Pixel Kantenlänge), den Wunsch, Reglerwerte, den Aktivitätsstatus der LUT und Helligkeitsperzentile an die OpenAI Responses API. Die Analyse verwendet `store: false` und [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs). Dateinamen, Tags und LUT-Dateien bleiben lokal. Antworten dürfen nur die freigegebenen Regler beeinflussen. Unbekannte oder doppelte Regler werden abgelehnt, die Änderungen begrenzt. Mit der Option „Leuchten“ unter „Effekte“ können helle Bildteile sanft in ihre Umgebung ausstrahlen.
+
+PicO rendert den Vorschlag lokal und zeigt die Werte vor und nach der Anpassung. Stärke, einzelne Häkchen und der Vorher-nachher-Vergleich benötigen keine weiteren Anfragen. **Übernehmen** ändert das gewählte Foto in einem rückgängig zu machenden Schritt. Ausschnitt, Masken und die vorhandene LUT bleiben erhalten. Die Bildverarbeitung verwendet beim Export die volle Auflösung des Ausschnitts. Bei „Als eigenen Look speichern“ merkt sich PicO den Namen und die tatsächlich übernommenen Änderungen relativ zu den vorherigen Reglerwerten. Kreativeffekte speichert PicO mit festen Werten einschließlich Vorlage und Verlaufsfarbe. Über **Looks → Eigene Looks** können diese auch auf anderen Fotos angewendet werden. Die Analyse selbst sowie der Wunschtext werden nicht in die Sitzungsdatenbank geschrieben.
+
+## Optionale KI-Retusche
+
+**Bearbeiten → Effekte → KI-Retusche** öffnet die separate Retusche für Änderungen am Bildinhalt. PicO berechnet den aktuellen Bildstand lokal und erzeugt ein JPEG ohne EXIF. Der Dateiname bleibt lokal. Nach ausdrücklicher Freigabe übermittelt PicO das im Dialog gezeigte JPEG und die Anweisung mit einer Ergänzung zum Erhalt unveränderter Bildteile an [GPT-Image-2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst). Der [Image-Edit-Endpunkt](https://developers.openai.com/api/reference/resources/images/methods/edit) erhält `store: false`, Qualität `high` oder `max` und `complexity: high`. Bildseiten müssen Vielfache von 16 sein und das Ergebnis ist auf 8.294.400 Pixel und 3.840 Pixel pro Seite begrenzt. Die Vorschau zeigt beide Größen. Die Ausgabe kann auch außerhalb des gewünschten Bereichs abweichen.
+
+Der Vergleich zeigt den aktuellen Bildstand und die KI-Fassung. Die Trennlinie lässt sich verschieben, mit Strg und Mausrad zoomt man in beide Fassungen gleichzeitig. Erst beim Übernehmen entsteht eine lokale JPEG-Kopie in der SQLite-Tabelle `ai_copies`. Die Kopie steht neben dem Ausgangsfoto, erbt die Tags und kann selbst bearbeitet, ausgewählt, exportiert oder zu Immich gesendet werden. Beim Entfernen des Arbeitstisches werden auch seine lokalen KI-Kopien entfernt. Zuvor alle gewünschten Kopien exportieren. Die Vorschläge werden in der App nur im Arbeitsspeicher gehalten. Die Benutzeroberfläche sendet ohne ausdrückliche Freigabe keine OpenAI-Anfrage. Abbrechen beendet das lokale Warten. Bereits ausgelöste API-Kosten können bestehen bleiben.
+
+## Optionale Auswahl mit OpenAI
+
+Unter **Bearbeiten → Lokale Maske** steht eine manuelle Auswahl mit Pinsel und Radierer zur Verfügung. Pro Foto gibt es eine Maske mit Schärfung oder Weichzeichnung. Hintergrundunschärfe lässt sich über die invertierte Auswahl erzeugen. Das Schärfen hebt vorhandene Konturen hervor und kann verlorene Gesichtsinformationen nicht rekonstruieren.
+
+**Mit OpenAI auswählen** bietet einen Vorschlag für die Umrandung eines einzelnen Motivs. Erst nach Klick auf „Vorschau senden“ gehen die angezeigte JPEG-Vorschau ohne EXIF (maximal 1.024 Pixel Kantenlänge) und die Motivbeschreibung an die OpenAI Responses API. [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) liefert mit [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) die Punkte einer Kontur. Nach der Bestätigung übernimmt PicO diese als lokale Maske. Die [räumliche Genauigkeit der Bildanalyse](https://developers.openai.com/api/docs/guides/images-vision/) ist begrenzt. Kontrolliere die Auswahl und bessere bei Bedarf von Hand nach.
+
+Der API-Schlüssel liegt im Systemschlüsselbund oder in `OPENAI_API_KEY`. Die Anfrage setzt `store: false`. Sichtbare Bildinhalte werden übertragen. Es gelten die [Datenverarbeitungshinweise von OpenAI](https://developers.openai.com/api/docs/guides/your-data/). Es können API-Kosten anfallen. Der Testmodus arbeitet mit einer simulierten Antwort.
+
+## Rückmeldung zum Export
+
+Bei lokalem Export und Immich erscheint oben rechts eine kurze Meldung. Öffne **Details** für Ziel und Ergebnis je Foto. Die Meldung bleibt bei Fehlern und angehaltenen Übertragungen stehen. Bei Erfolg verschwindet sie nach fünf Sekunden. Die Zeit pausiert, solange du die Maus darüber hältst, mit der Tastatur in der Meldung navigierst oder die Details geöffnet hast. **Esc** oder das **X** schließt sie sofort. Die Animation berücksichtigt die Einstellung für reduzierte Bewegung.
+
+## Immich-Verbindung
+
+Im Seitenmenü des Zahnrads wählst du **Immich**. Die Zugangsdaten kommen aus dem Konto der Fotografin. Der Schlüssel liegt im Systemschlüsselbund. Die Serveradresse und ein lokales Übertragungsprotokoll liegen in der SQLite-Datenbank. PicO folgt beim Senden keinen HTTP-Weiterleitungen.
+
+Die HTTP-Freigabe gilt für die gespeicherte Adresse einschließlich Port und API-Pfad. Beim erneuten Öffnen ist das Häkchen auch für bestehende Verbindungen sichtbar. Mit **Verbindung prüfen** verwendest du den hinterlegten Schlüssel, ohne ihn neu einzugeben. **Trennen** entfernt die Verbindung und ihre Freigabe. Bei einem anderen HTTP-Ziel sind Schlüssel und Zustimmung erneut erforderlich. PicO prüft dabei nicht, mit welchem WLAN der Rechner verbunden ist.
+
+Der Client fragt `/api/server/version` und `/api/api-keys/me` ab. Upload über `POST /api/assets`, optionale Tags über `PUT /api/tags` und `PUT /api/tags/assets`. Die Implementierung berücksichtigt die Pflichtfelder älterer 2.x-Server. Erforderlich sind `asset.upload`, für Tags zusätzlich `tag.create` und `tag.asset`. Siehe [Immich-API](https://docs.immich.app/api/) und [Upload-Anleitung](https://docs.immich.app/guides/python-file-upload/).
+
+## Entwicklung
+
+- Die [Phosphor-Icons](https://github.com/phosphor-icons/core) verwenden die Stile Duotone und Regular und liegen lokal bei ([MIT-Lizenz](ui/Phosphor-LICENSE.txt)). Bei Änderungen an der Auswahl in `scripts/icons.mjs` erzeugt `npm.cmd run icons` die eingebettete Datei `ui/icons.js` neu.
+
+Für Linux sind Node.js, stabiles Rust und die [Tauri-Abhängigkeiten](https://v2.tauri.app/start/prerequisites/) erforderlich. Nach `npm ci` erstellt `npm run build` ein AppImage. Die [Linux-Pipeline](.github/workflows/linux.yml) führt auch die Rust-Tests und einen Starttest aus.
+
+Unter Windows benötigst du Node.js, Rust mit MSVC, Visual Studio C++ Build Tools, das Windows SDK und WebView2. In PowerShell im Projektordner ausführen.
+
+```powershell
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+npm.cmd ci
+npm.cmd run dev
+```
+
+- `npm.cmd test` startet die Rust-Tests und baut eine eigene Testversion mit separaten Daten und kontrollierten Eingabe- und Ausgabeordnern. Playwright steuert nur deren WebView2-Fenster. Der Immich-Test verwendet einen lokalen HTTP-Testserver und einen zufälligen Kontobezeichner mit Testschlüssel. Die Testversion ist nicht für die Auslieferung geeignet.
+- `npm.cmd run build` erstellt die reguläre Anwendung und den NSIS-Installer unter `src-tauri/target/release/bundle/nsis/`. Nach dem Testlauf erneut bauen.
+- `python tests/verify_bundle.py` prüft das NSIS-Paket dieser Version und vergleicht den eingebetteten Programmcode mit dem Release-Build.
+- Die Dateien in `ui/` sind die Oberfläche der App. Die schwebenden Leisten und Menüs liegen in `ui/studio.js` und `ui/studio.css`. Die Vorschaubilder und der hochauflösende Export verwenden dieselbe Rust-Bildverarbeitung in `src-tauri/src/photo.rs` und `src-tauri/src/develop.rs`. `ui/bild.js` verwaltet Standardwerte, die Koordinatentransformation der Maske und das Histogramm. Der Import und die Bildmischung liegen in `src-tauri/src/luts.rs`, `src-tauri/src/templates.rs` und `src-tauri/src/overlay.rs`. Die Oberfläche dafür liegt in `ui/pakete.js`, die Konturauswahl in `src-tauri/src/assistant.rs` und die Retusche in `src-tauri/src/retouch.rs`. Die Fotoanalyse liegt in `src-tauri/src/grade.rs` und `ui/anpassen.js`. Die Desktop-Tests prüfen die Dialoge mit simulierten Antworten ohne kostenpflichtige Anfragen.
+
+Das Startbild ist [Manarola von Sander Crombach](https://unsplash.com/photos/a-small-village-on-a-cliff-by-the-ocean-88-498U_yAM), verwendet unter der [Unsplash-Lizenz](https://unsplash.com/license). Die [Bildnachweise der Testserie](entwurf/fotos.md) liegen bei.
+
+
+Das [Immich-Symbol](https://github.com/immich-app/immich/blob/main/design/immich-logo.svg) stammt aus dem offiziellen Immich-Projekt. PicO ist ein eigenständiges Projekt.
+

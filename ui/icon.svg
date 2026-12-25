@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="1024" height="1024">
+<rect x="1" y="1" width="34" height="34" rx="8" fill="#222224"/>
+<circle cx="18" cy="18" r="13.35" fill="#ff814d"/>
+<path d="M12.45 18 15.23 13.2H20.77L23.55 18 20.77 22.8H15.23Z" fill="#222224"/>
+<defs><path id="blade" d="M4 13.2H20.8"/></defs>
+<g stroke="#222224" stroke-width="1.55"><use href="#blade"/><use href="#blade" transform="rotate(60 18 18)"/><use href="#blade" transform="rotate(120 18 18)"/><use href="#blade" transform="rotate(180 18 18)"/><use href="#blade" transform="rotate(240 18 18)"/><use href="#blade" transform="rotate(300 18 18)"/></g></svg>

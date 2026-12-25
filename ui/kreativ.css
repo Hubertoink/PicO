@@ -1,0 +1,20 @@
+.creativeTitle{margin:4px 1px 5px;font-size:14px;font-weight:600;letter-spacing:-.02em}
+.agePresets,.effectChoices,.gradientColors{display:flex;align-items:center;gap:5px;margin:3px 0 13px}
+.agePresets select{flex:1;min-width:0;height:32px;padding:0 6px;border-radius:8px;font:inherit;font-size:12px;color:#edebed;background:#333337;border:var(--rim)}
+.agePresets button,.effectChoices button{flex:1;min-width:0;height:32px;font-size:12px;background:#ffffff09;border:1px solid #ffffff08;border-radius:8px}
+.agePresets button{flex:0 0 34px}
+.agePresets button:hover,.effectChoices button:hover{background:#ffffff14}
+.effectChoices button[aria-pressed=true]{color:var(--accent);border-color:#ffa36555;background:#ffa36518}
+.effectChoices button span{display:flex}
+.gradientColors{gap:7px;justify-content:space-between;margin:5px 2px 14px}
+.gradientColors button,.gradientColors label{cursor:pointer;position:relative;width:22px;height:22px;border-radius:50%;border:var(--rim)}
+.gradientColors button[aria-pressed=true],.gradientColors label:focus-within{outline:1px solid white;outline-offset:2px}
+.gradientColors label{background:conic-gradient(#ff947b,#ffd980,#89e8aa,#86cdff,#ad96ff,#ffa6cd,#ff947b);display:grid;place-items:center}
+.gradientColors input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer;margin:0;padding:0}
+.gradientColors label svg{display:block;color:#222;stroke:currentColor;stroke-width:6;pointer-events:none}
+.gradientColors .customColor{outline:1px solid white;outline-offset:2px}
+.gradientColors .customColor svg{color:white;filter:drop-shadow(0 1px 2px #000)}
+#right [data-k=aura]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#d681af,#ceb6e8,#81c4ef,#ffad7d)}
+.proposedValue:has(small){row-gap:2px;padding-block:6px}
+.proposedValue small{grid-column:2/-1;color:var(--muted);font-size:11px;line-height:1.45}
+@media(max-height:740px){.agePresets,.effectChoices,.gradientColors{margin-bottom:9px}.creativeTitle{font-size:13px}}

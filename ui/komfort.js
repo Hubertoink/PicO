@@ -1,0 +1,325 @@
+'use strict';
+
+function updateNav(){
+  const nav=$('header nav');
+  for(const button of nav.children)button.setAttribute('aria-pressed',mode()===button.dataset.mode);
+  const active=nav.querySelector('[aria-pressed=true]');
+  if(!active?.offsetWidth)return;
+  nav.style.setProperty('--pos',active.offsetLeft+'px');
+  nav.style.setProperty('--width',active.offsetWidth+'px');
+}
+new ResizeObserver(updateNav).observe(document.querySelector('header nav'));
+
+function switchMode(next){
+  const previous=mode();
+  if(previous===next)return;
+  session.mode=next;
+  if(currentImage&&previous!=='grid'&&next!=='grid'&&!$('#canvasArea').hidden){
+    // Keep the zoom and the loaded image while changing the tools.
+    compare=false;stroke=null;lookJob++;
+    updateNav();panel();paint();drawLooks();
+    $('#right').scrollTop=0;
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      $('#right').animate([{opacity:.55,transform:'translateX(7px)'},{opacity:1,transform:'none'}],{duration:210,easing:'ease-out'});
+  }else show();
+  save();
+}
+
+const dateStyles={iso:'JJJJ-MM-TT',compact:'JJJJMMTT',de:'TT.MM.JJJJ'};
+const separators={'_':'Unterstrich  _','-':'Bindestrich  –',' ':'Leerzeichen'};
+const backdropModes={solid:'Einfarbig',blur:'Foto weichzeichnen',checker:'Schachbrett'};
+const backdropTones={black:['Schwarz','#101012'],coal:['Anthrazit','#202023'],slate:['Graphit','#323236'],grey:['Grau','#505054']};
+function prefs(){
+  const v=session.prefs||{};
+  return {
+    autoUpdate:v.autoUpdate===true,
+    quality:Number.isInteger(v.quality)&&v.quality>=60&&v.quality<=100?v.quality:96,
+    suffix:v.suffix!==false,tags:v.tags!==false,
+    background:Object.hasOwn(backdropModes,v.background)?v.background:'solid',
+    tone:Object.hasOwn(backdropTones,v.tone)?v.tone:'coal',
+    date:Object.hasOwn(dateStyles,v.date)?v.date:'iso',
+    sep:Object.hasOwn(separators,v.sep)?v.sep:'_'
+  };
+}
+function setPref(key,value){
+  session.prefs={...prefs(),[key]:value};
+  return save();
+}
+function options(values,selected){
+  return Object.entries(values).map(([v,name])=>'<option value="'+esc(v)+'"'+(selected===v?' selected':'')+'>'+esc(name)+'</option>').join('');
+}
+function dateParts(f){
+  // The catalog stores local capture time, with the file time as fallback.
+  const parts=f?.date?.match(/^(\d\d)\.(\d\d)\.(\d{4}) · (\d\d):(\d\d)$/);
+  if(!parts)return {};
+  const [,day,month,year,h,m]=parts;
+  const date={iso:year+'-'+month+'-'+day,compact:year+month+day,de:day+'.'+month+'.'+year}[prefs().date];
+  return {date,time:h+'-'+m};
+}
+
+const prefPages={
+  immich:['Immich','<img width="20" height="20" alt="" src="immich-logo.svg">',immichPage],
+  openai:['OpenAI',ic('ai',20),openAIPage],
+  export:['Export',ic('download',20),exportPage],
+  names:['Dateinamen',ic('pencil',20),namesPage],
+  background:['Hintergrund',ic('image',20),backgroundPage],
+  updates:['Updates',ic('rotate',20),updatesPage]
+};
+function settings(page='immich'){
+  const items=Object.entries(prefPages).map(([key,[label,icon]])=>
+    '<button data-page="'+key+'" aria-controls="prefPanel">'+icon+label+'</button>');
+  dialog('Einstellungen','<div class="preferences"><div class="prefRail" role="group" aria-label="Einstellungen">'+
+    '<div class="title">Verbindungen</div>'+items.slice(0,2).join('')+
+    '<div class="title">Vorgaben</div>'+items.slice(2,5).join('')+
+    '<div class="title">PicO</div>'+items[5]+
+    '</div><div id="prefPanel"></div></div>');
+  function select(key){
+    for(const btn of $$('.prefRail button'))btn.setAttribute('aria-pressed',String(btn.dataset.page===key));
+    const panel=$('#prefPanel');
+    panel.replaceChildren();
+    prefPages[key][2](panel);
+    panel.scrollTop=0;
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      panel.animate([{opacity:.5,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
+  }
+  for(const btn of $$('.prefRail button'))btn.onclick=()=>select(btn.dataset.page);
+  select(page);
+}
+async function credentialAction(task){
+  if(busy)return;
+  busy=true;
+  const controls=$$('dialog :is(button,input,select):enabled');
+  controls.forEach(b=>b.disabled=true);
+  try{await task()}
+  catch(error){$('#authError').textContent=String(error)}
+  finally{busy=false;controls.forEach(b=>b.disabled=false)}
+}
+function immichPage(panel){
+  panel.innerHTML='<h3>Immich</h3><p>Verbinde PicO mit deiner Immich-Bibliothek auf dem NAS.</p>'+
+    (server?'<div class="verified">'+ic('pick')+'Gespeichert · Immich '+Number(server.major)+' · '+(server.tags?'mit Tags':'ohne Tag-Rechte')+'</div>':'')+
+    '<form id="credentials" autocomplete="off"><label>Serveradresse<input id="address" type="url" placeholder="https://immich.example.org" value="'+esc(server?.base||'')+'" required></label>'+
+    '<label>API-Schlüssel<input type="password" id="secret" autocomplete="new-password" required></label>'+
+    '<small>Rechte für Fotos · asset.upload<br>Zusätzlich für Tags · tag.create und tag.asset</small>'+
+    '<label class="opt" id="warn" hidden><input type="checkbox" id="http"><span id="httpNote"></span></label>'+
+    '<div id="authError" role="alert"></div><div class="actions">'+(server?'<button type="button" data-act="disconnect">Trennen</button>':'')+'<button class="primary">Prüfen und speichern</button></div></form>'+
+    keyNote();
+  const address=$('#address'),secret=$('#secret'),http=$('#http');
+  const savedAddress=()=>!!server&&address.value.trim()===server.base;
+  const updateButton=()=>{
+    $('#credentials .primary').textContent=savedAddress()&&!secret.value?'Verbindung prüfen':'Prüfen und speichern';
+  };
+  function check(){
+    const saved=savedAddress(),plain=/^http:/i.test(address.value.trim());
+    // A stored HTTP endpoint has already passed the explicit confirmation in connect().
+    // Reuse it only for that address, including port and API path.
+    $('#warn').hidden=!plain;
+    http.checked=plain&&saved;
+    http.disabled=!plain||saved;
+    http.required=plain&&!saved;
+    $('#httpNote').textContent=(saved?'HTTP für diese Adresse bestätigt. ':'Ich vertraue dem lokalen Netz für diese Adresse. ')+
+      'Über HTTP werden Schlüssel und Fotos unverschlüsselt übertragen.'+(saved?' „Trennen“ hebt die Freigabe auf.':'');
+    secret.required=!saved;
+    secret.placeholder=saved?'Gespeichert · zum Ändern erneut eingeben':'Schlüssel einfügen';
+    updateButton();
+  }
+  address.oninput=check;secret.oninput=updateButton;check();
+  if(server)$('[data-act=disconnect]').onclick=()=>credentialAction(async()=>{
+    await invoke('disconnect');server=null;immichPage(panel);
+  });
+  $('#credentials').onsubmit=ev=>{
+    ev.preventDefault();
+    const args={address:address.value.trim(),key:secret.value,acceptHttp:http.checked};
+    secret.value='';updateButton();$('#authError').textContent='Verbindung wird geprüft …';
+    credentialAction(async()=>{
+      server=await invoke('connect',args);dlg.close();toast('Immich verbunden · '+(server.tags?'mit Tags':'ohne Tag-Rechte'));
+    });
+  };
+}
+function keyNote(){
+  return '<div class="prefNote">'+ic('key')+'<span>'+keyStorageNote()+'</span></div>';
+}
+function openAIPage(panel){
+  panel.innerHTML='<h3>OpenAI</h3><p>Ein Schlüssel für „KI anpassen“, Motivauswahl und Retusche. Bilder werden erst nach deiner Bestätigung gesendet. Dabei können API-Kosten entstehen.</p>'+
+    '<form id="credentials" autocomplete="off"><div class="verified" id="aiState" role="status">Status wird geladen …</div>'+
+    '<label>API-Schlüssel<input type="password" id="openAISecret" autocomplete="new-password" placeholder="Schlüssel einfügen" required></label>'+
+    '<div id="authError" role="alert"></div><div class="actions"><button type="button" id="clearAI" hidden>Entfernen</button><button class="primary">Schlüssel speichern</button></div></form>'+
+    keyNote()+'<div class="prefBlock"><label for="defaultVision">Modell für „KI anpassen“</label><select id="defaultVision">'+
+    options(visionModels,session.visionModel)+'</select><small>PicO merkt sich auch die letzte Auswahl im KI-Dialog.</small></div>';
+  const badge=$('#aiState'),input=$('#openAISecret'),clear=$('#clearAI');
+  let version=0;
+  function showState(state){
+    badge.innerHTML=state.saved?ic('pick')+'Schlüssel gespeichert':state.available?ic('pick')+'Über OPENAI_API_KEY verfügbar':'Kein Schlüssel gespeichert';
+    input.placeholder=state.saved?'Zum Ändern erneut eingeben':'Schlüssel einfügen';
+    clear.hidden=!state.saved;
+  }
+  invoke('ai_status').then(state=>{if(!version)showState(state)}).catch(()=>badge.textContent='Status nicht verfügbar');
+  function changeKey(key){
+    version++;input.value='';$('#authError').textContent='';
+    credentialAction(async()=>showState(await invoke('ai_key',{key})));
+  }
+  $('#credentials').onsubmit=ev=>{
+    ev.preventDefault();
+    if(!input.value.trim()){$('#authError').textContent='Bitte einen Schlüssel eingeben.';return}
+    changeKey(input.value.trim());
+  };
+  clear.onclick=()=>changeKey('');
+  $('#defaultVision').onchange=ev=>{session.visionModel=ev.target.value;save()};
+}
+function exportPage(panel){
+  const config=prefs();
+  panel.innerHTML='<h3>Export</h3><p>Diese Vorgaben gelten für den lokalen Export und den Import nach Immich.</p>'+
+    '<div class="prefBlock"><div class="qualityLabel"><label for="jpegQuality">JPEG-Qualität</label><output for="jpegQuality" id="jpegValue"></output>'+
+    '<button id="defaultQuality" title="Auf 96 % zurücksetzen" aria-label="Auf 96 % zurücksetzen">'+ic('reset')+'</button></div>'+
+    '<input type="range" min="60" max="100" step="1" id="jpegQuality" value="'+config.quality+'">'+
+    '<div class="scale"><span>Kleinere Datei</span><span>Höchste Qualität</span></div>'+
+    '<small>Nur bearbeitete Fotos werden als JPEG neu gespeichert. Unbearbeitete Originale bleiben in ihrem ursprünglichen Format und ihrer Qualität erhalten.</small></div>'+
+    '<div class="prefBlock"><label class="opt"><input type="checkbox" id="useSuffix" '+(config.suffix?'checked':'')+'>„-PicO“ an bearbeitete Dateinamen anhängen</label>'+
+    '<samp id="exportExample"></samp></div>'+
+    '<div class="prefBlock"><label class="opt"><input type="checkbox" id="defaultTags" '+(config.tags?'checked':'')+'>Tags beim Immich-Import vorauswählen</label>'+
+    '<small>Du kannst die Auswahl vor jedem Import ändern.</small></div>'+autoSaveNote();
+  const range=$('#jpegQuality'),suffix=$('#useSuffix');
+  function update(){
+    $('#jpegValue').value=range.value+' %';
+    $('#defaultQuality').disabled=+range.value===96;
+    $('#exportExample').textContent='DSCF0123'+(suffix.checked?'-PicO':'')+'.jpg';
+  }
+  range.oninput=update;range.onchange=()=>setPref('quality',+range.value);
+  $('#defaultQuality').onclick=()=>{range.value=96;update();range.onchange()};
+  suffix.onchange=()=>{setPref('suffix',suffix.checked);update()};
+  $('#defaultTags').onchange=ev=>setPref('tags',ev.target.checked);
+  update();
+}
+function autoSaveNote(){
+  return '<div class="prefNote">'+ic('check')+'Änderungen werden automatisch gespeichert.</div>';
+}
+function backgroundPage(panel){
+  panel.innerHTML='<h3>Hintergrund</h3><p>Wähle die Fläche hinter dem Foto für „Bearbeiten“ und „Looks“. Die Einstellung gilt für alle Ordner und hat keinen Einfluss auf den Export.</p>'+
+    backgroundOptions()+'<p>Du kannst den Hintergrund auch direkt über die drei Punkte links im Editor wechseln.</p>'+autoSaveNote();
+  bindBackground(panel);
+}
+function namesPage(panel){
+  panel.innerHTML='<h3>Dateinamen</h3><p>Klicke oben neben dem PicO-Logo auf den Dateinamen, um Datum, Uhrzeit oder eine Nummer einzufügen.</p>'+
+    '<div class="prefBlock"><label for="dateStyle">Datumsformat</label><select id="dateStyle">'+options(dateStyles,prefs().date)+'</select>'+
+    '<label for="nameSeparator">Trennzeichen</label><select id="nameSeparator">'+options(separators,prefs().sep)+'</select>'+
+    '<small>PicO verwendet das Aufnahmedatum, ersatzweise das Dateidatum.</small></div>'+
+    '<div class="prefBlock"><label>Beispiel mit Datum und Nummer</label><samp id="dateExample"></samp>'+
+    '<small>Bestehende Namen ändern sich erst, wenn du ein Foto umbenennst.</small></div>'+autoSaveNote();
+  const update=()=>$('#dateExample').textContent=[dateParts({date:'14.07.2026 · 12:00'}).date,'001','Sommer.jpg'].join(prefs().sep);
+  $('#dateStyle').onchange=ev=>{setPref('date',ev.target.value);update()};
+  $('#nameSeparator').onchange=ev=>{setPref('sep',ev.target.value);update()};
+  update();
+}
+
+function showName(){
+  $('#name').textContent=p.name;
+  $('#nameButton').title=p.location+' · Dateiname ändern';
+  $('#nameButton').setAttribute('aria-label',p.name+' umbenennen');
+}
+function placeRename(){
+  const anchor=$('#nameButton').getBoundingClientRect();
+  dlg.style.setProperty('--anchor',anchor.left+anchor.width/2+'px');
+  dlg.style.setProperty('--under',anchor.bottom+5+'px');
+}
+function renameDialog(){
+  if(!p||dlg.open||busy||$('#canvasArea').hidden)return;
+  const f=p,old=f.name,split=old.lastIndexOf('.'),stem=old.slice(0,split),ext=old.slice(split);
+  const {date,time}=dateParts(f),serial=String(f.idx+1).padStart(3,'0'),sep=prefs().sep;
+  const tools=[
+    ['date','Datum',date,'Datum voranstellen'],
+    ['time','Zeit',time,'Uhrzeit voranstellen'],
+    ['number','Nummer',serial,'Position im Ordner voranstellen']
+  ].filter(([, ,v])=>v);
+  const previous=f.previousName?.endsWith(ext)?f.previousName.slice(0,-ext.length):null;
+  placeRename();
+  dialog('Foto umbenennen','<form id="renameForm" autocomplete="off">'+
+    '<div class="nameField"><input id="newName" autofocus aria-label="Dateiname ohne Endung" spellcheck="false" required maxlength="'+(255-ext.length)+'"><span>'+esc(ext)+'</span></div>'+
+    '<div class="nameTools">'+tools.map(([key,label,v,title])=>'<button type="button" data-prefix="'+key+'" title="'+title+' · '+esc(v)+'">'+ic(key,16)+label+'</button>').join('')+
+    '<button type="button" id="tidyName" aria-label="Wortabstände vereinheitlichen" title="Leerzeichen durch das Trennzeichen ersetzen">'+ic('cleaner',17)+'</button></div>'+
+    '<samp id="fullName" aria-live="polite"></samp>'+
+    '<small>'+(f.variant?'Der Name ändert sich nur für die lokale KI-Kopie.':'Die Datei wird im Quellordner umbenannt.')+'</small>'+
+    '<div id="authError" role="alert"></div><div class="actions">'+
+    (previous?'<button type="button" id="previousName" title="'+esc(f.previousName)+'">'+ic('undo',16)+'Voriger Name</button>':'')+
+    '<button class="primary" id="renameSubmit">Umbenennen</button></div></form>');
+  const input=$('#newName'),submit=$('#renameSubmit'),error=$('#authError');
+  // Keep the order date, time, number independent of the order of the clicks.
+  function parts(){
+    const active=new Set();
+    let tail=input.value;
+    for(const [key,,value] of tools){
+      if(tail.startsWith(value+sep)){
+        active.add(key);
+        tail=tail.slice(value.length+sep.length);
+      }
+    }
+    return {active,tail};
+  }
+  function preview(){
+    const base=input.value;
+    $('#fullName').textContent=base+ext;
+    submit.disabled=!base.trim()||base===stem;
+    error.textContent='';
+    const {active}=parts();
+    for(const [key] of tools){
+      const btn=$('[data-prefix='+key+']');
+      btn.setAttribute('aria-pressed',String(active.has(key)));
+    }
+  }
+  function change(base){
+    input.value=base;preview();input.focus();
+  }
+  for(const [key] of tools){
+    $('[data-prefix='+key+']').onclick=()=>{
+      const {active,tail}=parts();
+      if(active.has(key))active.delete(key);else active.add(key);
+      const prefixes=tools.filter(([k])=>active.has(k)).map(([,,v])=>v);
+      change([...prefixes,tail].join(sep));
+    };
+  }
+  $('#tidyName').onclick=()=>change(input.value.trim().replace(/\s+/g,sep));
+  if(previous)$('#previousName').onclick=()=>change(previous);
+  input.oninput=preview;
+  change(stem);input.select();
+  $('#renameForm').onsubmit=async ev=>{
+    ev.preventDefault();
+    if(busy||submit.disabled)return;
+    const base=input.value;
+    busy=true;
+    const controls=$$('dialog :is(button,input):enabled');
+    controls.forEach(b=>b.disabled=true);
+    try{
+      await save();
+      if(saveError)throw new Error(saveError);
+      const result=await invoke('rename_photo',{id:f.id,expected:old,stem:base});
+      for(const pr of session.projects){
+        for(const item of pr.photos.filter(x=>x.id===f.id)){
+          if(!item.variant)item.location=item.location.slice(0,-old.length)+result;
+          item.previousName=old;item.name=result;
+        }
+      }
+      showName();sidebar(false);
+      const tile=$('#strip .active');
+      if(tile){tile.title=result;tile.querySelector('img').alt=result}
+      await save();dlg.close();
+    }catch(err){
+      error.textContent=String(err);
+    }finally{
+      busy=false;controls.forEach(b=>b.disabled=false);
+      if(dlg.open)input.focus();
+    }
+  };
+}
+window.addEventListener('resize',()=>{if(document.querySelector('dialog[open] #renameForm'))placeRename()});
+const modalElement=document.querySelector('dialog');
+let backdropDown=false;
+function onBackdrop(event){
+  const box=modalElement.getBoundingClientRect();
+  return event.target===modalElement&&(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom);
+}
+modalElement.addEventListener('pointerdown',e=>{backdropDown=onBackdrop(e)});
+modalElement.addEventListener('click',e=>{
+  if(backdropDown&&!busy&&onBackdrop(e)&&$('#renameForm,.preferences'))dlg.close();
+});
+modalElement.addEventListener('close',()=>{
+  if(!dlg.open&&$('#renameForm,.preferences'))$('.modal').replaceChildren();
+});
+

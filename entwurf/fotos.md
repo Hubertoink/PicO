@@ -1,0 +1,5 @@
+## Bildnachweise und Quellen der Studie
+
+Die Beispielfotos stammen von Unsplash und stehen unter der [Unsplash-Lizenz](https://unsplash.com/license). Dateinamen, Datumsangaben und die Auswahl im Beispielprojekt sind illustrativ.
+
+[Tom Podmore](https://unsplash.com/photos/a-small-village-on-the-shore-of-a-body-of-water-tnAtAIG_9Mo) · [Nicole Vallejos](https://unsplash.com/photos/coastal-cliffs-meet-the-beautiful-blue-sea-o3TIsOkZwSQ) · [Margo Evardson](https://unsplash.com/photos/people-sunbathing-on-a-rocky-beach-from-above-DEcyntCW6uQ) · [Sander Crombach](https://unsplash.com/photos/a-small-village-on-a-cliff-by-the-ocean-88-498U_yAM) · [Sylvain Perona](https://unsplash.com/photos/people-on-beach-shore-during-daytime-N32Di3LG-t0) · [Jordan Durzi](https://unsplash.com/photos/beach-with-umbrellas-and-buildings-along-the-coast-GKE6keADNJA) · [Jonathan Phelps](https://unsplash.com/photos/coastal-town-on-cliffs-in-positano-lVPAGA8PmDo) · [Filiz Elaerts](https://unsplash.com/photos/house-on-rocky-cliff-in-manarola-XbrcFjdaQh4).

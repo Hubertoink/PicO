@@ -1,0 +1,34 @@
+dialog:has(.gradeGrid,.gradeReview){width:min(1020px,95vw);max-height:93vh}
+.gradeGrid{grid-template-columns:minmax(0,1.52fr) minmax(345px,1fr)}
+.gradeGrid .sourceFrame img{max-height:52vh}
+.gradeGrid .gradeIdeas{gap:6px}
+.gradeGrid .gradeIdeas button{padding:7px 9px;border-radius:20px;white-space:nowrap}
+.gradeGrid button[data-idea][aria-pressed=true]{color:#ffb390;background:#ff895619;border-color:#ff89565c}
+.gradeReview{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:24px}
+.gradeCompare{display:flex;flex-direction:column;min-width:0}
+.gradeCompare .comparePane{flex:1}
+.gradeCompare .chooseView{margin:12px 0 0}
+.gradeCompare .chooseView button{white-space:nowrap}
+.proposed{display:flex;flex-direction:column;gap:12px;min-width:0;align-self:start;width:100%}
+.proposed h3{font-size:20px;letter-spacing:-.03em;line-height:1.2;overflow-wrap:anywhere}
+.proposed .modelName{margin:0;font-size:12px}
+.reason{margin:0;color:#c6c6ca;font-size:13px;line-height:1.5}
+.blend{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:13px;font-weight:550;margin-top:3px}
+.blend output,.proposedValue output{color:#ffac82}
+.blend input[type=range]::-webkit-slider-thumb{background:#ff996d}
+.adjustmentList{max-height:clamp(128px,25vh,260px);overflow:auto;border-block:1px solid var(--thin);padding:4px 6px 4px 0;scrollbar-color:#55555b transparent;scrollbar-width:thin}
+.proposedValue{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto 42px;align-items:center;gap:8px;min-height:31px;font-size:12px;cursor:pointer}
+.proposedValue:is(:hover,:focus-within){background:#ffffff07}
+.proposedValue:not(:has(:checked)){opacity:.55}
+.proposedValue svg,.oldValue{color:var(--muted)}
+.oldValue{font:11.5px "Cascadia Mono",monospace}
+.saveGrade{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer}
+.proposed input[type=checkbox]{margin:0 2px;accent-color:var(--orange)}
+#gradeTitle{width:100%}
+.gradeActions{margin-top:19px;border-top:1px solid var(--line);padding-top:16px}
+#revise{margin-right:auto;gap:6px;color:#d9d9dd}
+.preset small{color:#ffb08c;white-space:nowrap}
+@media(max-height:740px){.proposed{gap:8px}.gradeGrid .sourceFrame img{max-height:49vh}.gradeReview .adjustmentList{max-height:130px}.gradeActions{margin-top:12px;padding-top:12px}.gradeGrid .retouchForm{gap:10px}}
+@media(max-width:1180px){.rateActions [data-act=pick] span{display:none}}
+@media(max-width:1000px){#grade{font-size:12px;padding-inline:8px}.gradeCompare .chooseView{gap:4px}}
+

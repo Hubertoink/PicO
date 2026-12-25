@@ -1,0 +1,337 @@
+'use strict';
+
+// The workspace keeps one anchored menu open at a time.
+const fly=document.getElementById('fly');
+let flyAnchor,flyEdge;
+function hideMenu(restore=false){
+  if(fly.hidden)return;
+  const anchor=flyAnchor;
+  anchor?.setAttribute('aria-expanded','false');
+  fly.hidden=true;flyAnchor=null;fly.replaceChildren();
+  if(restore&&anchor?.isConnected)anchor.focus({preventScroll:true});
+}
+function hideLibrary(){
+  delete $('#left').dataset.view;
+  $('#tagEntry').hidden=true;
+  $('#tag').value='';
+  $('#libraryButton').setAttribute('aria-expanded','false');
+  $('#rail [data-act=tag]').setAttribute('aria-expanded','false');
+}
+function hideFloating(){
+  hideMenu();hideLibrary();
+}
+function placeMenu(){
+  if(!flyAnchor?.isConnected){hideMenu();return}
+  const a=flyAnchor.getBoundingClientRect();
+  const width=fly.offsetWidth,height=fly.offsetHeight,margin=12;
+  let left=a.right-width,top=a.bottom+9;
+  if(flyEdge==='side'){left=a.right+12;top=a.top-8}
+  if(flyEdge==='left')left=a.left;
+  if(flyEdge==='panel')left=$('#right').getBoundingClientRect().right-width-12;
+  if(flyEdge==='above')top=a.top-height-8;
+  fly.style.left=Math.round(limit(left,margin,innerWidth-width-margin))+'px';
+  fly.style.top=Math.round(limit(top,margin,innerHeight-height-margin))+'px';
+}
+function menu(trigger,kind,content,edge='end'){
+  const anchor=typeof trigger==='string'?$(trigger):trigger;
+  if(!anchor)return;
+  if(!anchor.closest('#left'))hideLibrary();
+  if(flyAnchor!==anchor)hideMenu();
+  flyAnchor=anchor;flyEdge=edge;
+  anchor.setAttribute('aria-expanded','true');
+  fly.dataset.menu=kind;fly.innerHTML=content;fly.hidden=false;
+  fly.scrollTop=0;placeMenu();
+  if(!fly.contains(document.activeElement))fly.querySelector('input:not([type=checkbox]),button:enabled')?.focus({preventScroll:true});
+}
+function menuTitle(name,back=''){
+  return '<div class="flyTitle">'+(back?'<button data-act="'+back+'" title="Zurück">'+ic('back',17)+'</button>':'')+
+    '<strong>'+esc(name)+'</strong><button data-act="dismiss" aria-label="Schließen">'+ic('cross',16)+'</button></div>';
+}
+new ResizeObserver(()=>{if(!fly.hidden)placeMenu()}).observe(fly);
+window.addEventListener('resize',()=>{if(!fly.hidden)placeMenu()});
+document.addEventListener('scroll',ev=>{
+  if(!fly.hidden&&ev.target.contains?.(flyAnchor))placeMenu();
+},true);
+document.addEventListener('focusin',ev=>{
+  if(!busy&&!fly.hidden&&!fly.contains(ev.target)&&!flyAnchor.contains(ev.target))hideMenu();
+});
+document.addEventListener('pointerdown',ev=>{
+  if(busy||dlg.open)return;
+  if(!fly.hidden&&(fly.contains(ev.target)||flyAnchor?.contains(ev.target)))return;
+  hideMenu();
+  if(!ev.target.closest('#left,#libraryButton,#rail [data-act=tag]'))hideLibrary();
+},true);
+document.addEventListener('keydown',ev=>{
+  if(dlg.open)return;
+  if(drag?.layer){
+    if(ev.key==='Escape')finishPlacement(true);
+    ev.preventDefault();return;
+  }
+  if(ev.key==='Escape'){
+    if(!fly.hidden){ev.preventDefault();if(!busy)hideMenu(true)}
+    else if($('#deliveryToast')){ev.preventDefault();closeDeliveryToast()}
+    else if($('#left').dataset.view||!$('#tagEntry').hidden){
+      ev.preventDefault();
+      const btn=$('#left').dataset.view==='tags'?$('#rail [data-act=tag]'):$('#libraryButton');
+      hideLibrary();btn.focus();
+    }
+  }
+},true);
+function library(){
+  const shown=$('#left').dataset.view==='library';
+  hideFloating();
+  if(!shown){
+    $('#left').dataset.view='library';
+    $('#libraryButton').setAttribute('aria-expanded','true');
+  }
+}
+function tagSuggestions(){
+  const normalize=s=>s.normalize('NFC').toLocaleLowerCase('de');
+  const term=normalize($('#tag').value.trim());
+  const existing=new Set(p.tags.map(normalize));
+  const names=new Map();
+  for(const f of project.photos){
+    for(const name of f.tags){
+      const key=normalize(name);
+      if(!existing.has(key)&&key.includes(term))names.set(key,name);
+    }
+    if(names.size>=8)break;
+  }
+  $('#tagSuggestions').innerHTML=[...names.values()].slice(0,8).map(name=>
+    '<button data-suggest-tag="'+esc(name)+'" style="--pill:'+tagColor(name)+'">'+ic('plus',12)+esc(name)+'</button>').join('');
+}
+function addTag(fromRail=false){
+  if(!p||mode()==='grid')return;
+  hideMenu();
+  if(fromRail){
+    const same=$('#left').dataset.view==='tags';
+    hideLibrary();
+    if(same)return;
+    $('#left').dataset.view='tags';
+    $('#rail [data-act=tag]').setAttribute('aria-expanded','true');
+  }
+  $('#tagEntry').hidden=false;
+  tagSuggestions();$('#tag').focus();
+}
+function applyTag(name){
+  const value=name.trim().normalize('NFC');
+  if(!value)return;
+  if(!p.tags.some(s=>s.localeCompare(value,'de',{sensitivity:'accent'})===0)){
+    p.tags.push(value);tagColor(value);save();
+  }
+  $('#tag').value='';sidebar(false);tagSuggestions();$('#tag').focus();
+}
+document.getElementById('tagForm').onsubmit=ev=>{
+  ev.preventDefault();applyTag($('#tag').value);
+};
+document.getElementById('tag').oninput=tagSuggestions;
+function moreActions(){
+  const reject=p.flag===2?'Zurücklegen':'Aussortieren';
+  menu('[data-act=more]','more',
+    '<button class="menuRow" data-act="reject">'+ic('reject')+reject+'<kbd>X</kbd></button>'+
+    '<button class="menuRow" data-act="similar">'+ic('stack')+'Ähnliche Fotos</button>'+
+    '<button class="menuRow" data-act="background">'+ic('image')+'Hintergrund'+ic('right',14)+'</button>'+
+    '<button class="menuRow" data-act="reset">'+ic('reset')+'Alles zurücksetzen</button>'+
+    '<button class="menuRow" data-act="help">'+ic('keyboard')+'Tastenkürzel<kbd>?</kbd></button>'+
+    '<div class="photoMeta">'+esc(p.name)+'<br>'+p.w+' × '+p.h+' px · '+esc(p.date)+(p.camera?'<br>'+esc(p.camera):'')+'</div>','side');
+}
+
+function zoomMenu(){
+  menu('#zoom','zoom',[[1,'Einpassen'],[1.5,'1,5 ×'],[2,'2 ×'],[3,'3 ×'],[4,'4 ×']].map(([value,label])=>
+    '<button class="menuRow" data-scale="'+value+'">'+label+(magnify===value?ic('check',16):'')+'</button>').join(''));
+}
+function backgroundOptions(){
+  const modes=Object.entries(backdropModes).map(([id,title])=>
+    '<button data-background="'+id+'"><span class="sample"></span>'+title+ic('check',16)+'</button>').join('');
+  const tones=Object.entries(backdropTones).map(([id,[title,color]])=>
+    '<button data-tone="'+id+'" style="--tone:'+color+'" title="'+title+'" aria-label="'+title+'">'+ic('check',15)+'</button>').join('');
+  return '<div class="backdropOptions" role="group" aria-label="Hintergrund">'+modes+
+    '<div class="toneRow" role="group" aria-label="Hintergrundfarbe"><span>Farbe</span>'+tones+'</div></div>';
+}
+function backgroundMenu(){
+  menu('[data-act=more]','background',menuTitle('Hintergrund','more')+backgroundOptions(),'side');
+  bindBackground(fly);
+}
+function bindBackground(host){
+  const options=host.querySelector('.backdropOptions');
+  function refresh(){
+    const {background,tone}=prefs();
+    options.style.setProperty('--swatch',backdropTones[tone][1]);
+    for(const button of options.querySelectorAll('button')){
+      const data=button.dataset;
+      button.setAttribute('aria-pressed',String(data.background===background||data.tone===tone));
+    }
+    options.querySelector('.toneRow').hidden=background!=='solid';
+  }
+  options.onclick=ev=>{
+    const button=ev.target.closest('button');
+    if(!button)return;
+    const {background,tone}=button.dataset;
+    if(background)setPref('background',background);
+    else setPref('tone',tone);
+    applyBackground();refresh();
+  };
+  refresh();
+}
+function applyBackground(){
+  const {background,tone}=prefs(),root=$('#surround');
+  root.dataset.modeBg=background;
+  root.style.setProperty('--backdropTone',backdropTones[tone][1]);
+  if(currentImage&&document.body.classList.contains('editing'))updateSurround($('#photo'));
+}
+function updateSurround(image){
+  // Use only a small, aspect-correct copy of the displayed preview. Never alter photo data.
+  if($('#surround').dataset.modeBg==='solid'||!image.width||!image.height)return;
+  const canvas=$('#ambience'),scale=160/Math.max(image.width,image.height);
+  const w=Math.max(1,Math.round(image.width*scale)),h=Math.max(1,Math.round(image.height*scale));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  canvas.getContext('2d').drawImage(image,0,0,w,h);
+  canvas.classList.add('loaded');
+}
+
+const toolTabs={
+  basic:{name:'Grundlagen',icon:'light',groups:['light','color','fx','detail']},
+  tones:{name:'Farbe und Farbmischer',icon:'color',groups:['mixer','color']},
+  mask:{name:'Lokale Maske',icon:'mask',groups:['local']},
+  crop:{name:'Zuschneiden',icon:'crop',groups:['crop']},
+  creative:{name:'Kreativ',icon:'creative',groups:[...Object.keys(creativeTools),'overlays']},
+  all:{name:'Alle Werkzeuge',icon:'sliders',groups:['crop','light','color','mixer','detail','local','fx',...Object.keys(creativeTools),'overlays','analysis']}
+};
+function activeTab(){
+  const key=session.toolTab;
+  if(Object.hasOwn(toolTabs,key)&&(!group||toolTabs[key].groups.includes(group)))return key;
+  return Object.keys(toolTabs).find(k=>toolTabs[k].groups.includes(group))||'basic';
+}
+function changeTab(tab){
+  if(!Object.hasOwn(toolTabs,tab))return;
+  session.toolTab=tab;
+  group=tab==='all'?'':toolTabs[tab].groups[0];
+  compare=false;
+  panel();$('#right').scrollTop=0;paint();save();
+  $('#right [data-tab="'+tab+'"]').focus({preventScroll:true});
+}
+function toolsPanel(){
+  const active=activeTab(),tabs=Object.entries(toolTabs);
+  let html='<div class="toolTabs" role="group" aria-label="Werkzeugkategorien">'+tabs.map(([key,t])=>
+    '<button data-tab="'+key+'" title="'+t.name+'" aria-label="'+t.name+'" aria-pressed="'+(key===active)+'">'+ic(t.icon,20)+'</button>').join('')+'</div>';
+  if(active==='creative')html+='<h3 class="creativeTitle">Kreativ</h3>';
+  if(!['mask','crop','creative'].includes(active))html+='<canvas id="hist" width="510" height="144" aria-label="RGB-Histogramm"></canvas>';
+  for(const k of toolTabs[active].groups){
+    html+='<section><div class="heading"><button class="section" data-group="'+k+'" aria-expanded="'+(group===k)+'">'+ic(k,17)+ui[k][0]+
+      '<i class="dot" aria-hidden="true"></i>'+ic('down',14)+'</button><button class="revert" data-reset-group="'+k+'" title="'+ui[k][0]+' zurücksetzen" aria-label="'+ui[k][0]+' zurücksetzen">'+ic('reset',16)+'</button>'+
+      (k==='analysis'?'':toolEye(k))+'</div>'+
+      (group===k?'<div class="controls">'+contents(k)+'</div>':'')+'</section>';
+  }
+  if(active==='all')html+='<button class="outline" data-act="reset">'+ic('reset',16)+'Alle Änderungen zurücksetzen</button>';
+  return html;
+}
+
+function remember(){
+  menu('#personal [data-act=remember]','personal',menuTitle('Look speichern','presets')+
+    '<form id="presetForm"><input id="presetName" maxlength="45" placeholder="Name des Looks" aria-label="Name des Looks" required>'+
+    '<button class="primary">Speichern</button></form><p>Enthält Filter, Farben und Effekte. Licht und Ausschnitt bleiben individuell.</p>','panel');
+  $('#presetForm').onsubmit=ev=>{
+    ev.preventDefault();const name=$('#presetName').value.trim();if(!name)return;
+    session.presets.push({name,edit:Object.fromEntries(lookKeys.map(k=>[k,p.e[k]]))});
+    hideMenu();save();updatePresetCount();toast('Look gespeichert · '+name);
+  };
+}
+function updatePresetCount(){
+  const label=$('#presetCount');
+  if(label)label.textContent='Eigene Looks ('+session.presets.length+')';
+}
+function presets(removing=-1){
+  const list=session.presets.map((s,i)=>i===removing?
+    '<div class="removeLook">„'+esc(s.name)+'“ entfernen?<div class="actions"><button data-act="presets">Zurück</button><button data-drop-confirm="'+i+'">Entfernen</button></div></div>':
+    '<div class="preset"><button data-preset="'+i+'">'+ic('magic',16)+'<span>'+esc(s.name)+'</span></button><button data-drop="'+i+'" title="Look entfernen" aria-label="Look entfernen">'+ic('trash',15)+'</button></div>').join('');
+  menu('#personal [data-act=presets]','personal',
+    (list?'<div class="savedList">'+list+'</div>':'<p>Speichere deinen ersten Look für weitere Fotos.</p>')+
+    '<button class="menuRow newPreset" data-act="remember">'+ic('plus',17)+'Look speichern</button>','panel');
+}
+function applyMany(){
+  const list=selected().filter(f=>f!==p);
+  if(!list.length){toast('Markiere weitere Fotos mit A oder im Raster.');return}
+  menu('#right [data-act=batch]','batch',menuTitle('Look übertragen')+
+    '<p>Auf '+list.length+' weitere ausgewählte Fotos anwenden? Zuschnitt und Licht bleiben individuell.</p>'+
+    '<div class="actions"><button data-act="dismiss">Zurück</button><button class="primary" data-act="apply">Übertragen</button></div>','above');
+}
+
+function exportMenu(){
+  const n=selected().length;
+  const title=n?n+(n===1?' Foto ausgewählt':' Fotos ausgewählt'):'Exportieren';
+  const disabled=n?'':' disabled';
+  const hint=n?'':$('#canvasArea').hidden?'<p>Markiere Fotos im Raster, um sie zu exportieren.</p>':
+    '<button class="menuRow newPreset" data-act="includeCurrent">'+ic('heart')+'Aktuelles Foto auswählen</button>';
+  const actions='<button class="menuRow destination" data-act="import"'+disabled+'><img width="23" height="23" alt="" src="immich-logo.svg">In Immich importieren'+ic('right',14)+'</button>'+
+      '<button class="menuRow destination" data-act="export"'+disabled+'>'+ic('download',23)+'Lokal herunterladen'+ic('right',14)+'</button>'+hint;
+  const more=project.photos.filter(f=>!f.flag&&(f.variant||changed(f.e))).length;
+  menu('#share','export',menuTitle(title)+actions+(more?'<button class="menuRow newPreset" data-act="include">'+ic('plus',16)+'Bearbeitete hinzufügen ('+more+')</button>':''));
+}
+function overview(local=false){
+  exportLocal=local;
+  const picks=selected(),n=picks.filter(f=>f.variant||changed(f.e)).length;
+  if(!picks.length){exportMenu();return}
+  const tagged=picks.some(f=>f.tags.length);
+  const remote=!local&&server;
+  const confirm=local?'Zielordner wählen':server?'Jetzt importieren':'Immich einrichten';
+  const info=local?'<p>Volle Auflösung. Gleiche Dateinamen erhalten eine Nummer. Tags bleiben in PicO.</p>':
+    remote?'<p>Ziel · '+esc(server.base)+'</p>'+
+      (tagged?(server.tags?'<label class="opt"><input id="sendTags" type="checkbox"'+(prefs().tags?' checked':'')+'>Tags auch bei vorhandenen Fotos ergänzen</label>':'<p class="note">Die Verbindung erlaubt nur Fotos. Tags bleiben lokal.</p>'):'')+
+      '<p>Originale können Standortdaten enthalten. Bearbeitete Fassungen können in Immich ein zweites Foto ergeben.</p>':
+      '<p>Verbinde PicO mit Immich. Danach kannst du den Import hier bestätigen.</p>';
+  menu('#share','delivery',menuTitle(local?'Lokal herunterladen':'In Immich importieren','destinations')+
+    '<div class="previews"></div><strong>'+esc(project.name)+' · '+picks.length+(picks.length===1?' Foto':' Fotos')+'</strong>'+
+    '<div class="row">Unveränderte Originale <b>'+(picks.length-n)+'</b></div><div class="row">Bearbeitet oder KI-Kopie <b>'+n+'</b></div>'+
+    (picks.some(f=>changed(f.e))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'')+
+    info+'<button class="primary deliver" data-act="'+(local||remote?'transfer':'settings')+'">'+confirm+'</button>');
+  thumbList(picks);
+}
+function freezeWorkspace(locked){
+  $('header').inert=locked;
+  $('#layout').inert=locked;
+}
+
+function closeDeliveryToast(){
+  const card=$('#deliveryToast');
+  if(!card||card.inert)return;
+  if(card.contains(document.activeElement))$('#share').focus({preventScroll:true});
+  card.inert=true;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)card.remove();
+  else card.classList.add('leaving');
+}
+function showDeliveryToast(local,destination,rows,openCount){
+  const failed=rows.filter(r=>r.failed).length;
+  const repeated=local?0:rows.filter(r=>!r.failed&&r.result.startsWith('schon')).length;
+  const sent=rows.length-failed-repeated;
+  const tagged=!local&&rows.some(r=>!r.failed&&r.result.includes('Tags ergänzt'));
+  const warning=failed>0||openCount>0;
+  const target=local?'Lokaler Export':'Immich';
+  const title=warning?target+' · '+(openCount?'Angehalten':failed+' Fehler'):
+    sent?sent+(sent===1?' Foto':' Fotos')+(local?' lokal exportiert':' an Immich übertragen'):
+    repeated+(repeated===1?' Foto bereits in Immich':' Fotos bereits in Immich');
+  const stats=[];
+  if(warning)stats.push(sent+(local?' exportiert':' übertragen'));
+  if(repeated&&(sent||warning))stats.push(repeated+' bereits vorhanden');
+  if(openCount&&failed)stats.push(failed+' Fehler');
+  if(openCount)stats.push(openCount+' offen');
+  if(tagged)stats.push('Tags ergänzt');
+
+  const card=document.createElement('div');
+  card.id='deliveryToast';
+  card.className=warning?'attention':'success';
+  card.innerHTML='<div class="deliveryHeadline">'+ic(warning?'info':'pick',24)+
+    '<strong>'+esc(title)+'</strong></div>'+
+    '<button data-act="closeDelivery" aria-label="Meldung schließen">'+ic('cross',16)+'</button>'+
+    '<details><summary>'+(stats.length?'<span>'+stats.join(' · ')+'</span>':'')+
+    '<span>Details '+ic('down',13)+'</span></summary>'+
+    '<div class="results"><p>'+esc(destination)+'</p>'+
+    rows.map(r=>'<div class="'+(r.failed?'note':'')+'"><b>'+esc(r.f.name)+'</b><span>'+esc(r.result)+'</span></div>').join('')+
+    (failed&&!local?'<p>Beim Wiederholen überspringt PicO bestätigte Uploads und versucht fehlende Tags erneut.</p>':'')+
+    '</div></details>';
+  card.onanimationend=e=>{
+    if(e.animationName==='deliveryTimer')closeDeliveryToast();
+    if(e.animationName==='deliveryOut')card.remove();
+  };
+  $('#deliveryNotice').replaceChildren(card);
+}
+

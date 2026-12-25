@@ -1,0 +1,16 @@
+{
+  "identifier": "app.pico.fototisch.tests",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "PicO QA",
+        "width": 1340,
+        "height": 820,
+        "visible": false,
+        "dragDropEnabled": false,
+        "theme": "Dark"
+      }
+    ]
+  }
+}
