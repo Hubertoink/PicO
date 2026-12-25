@@ -1011,7 +1011,7 @@ async function testCreative(p){
     await p.mouse.move(350,150);
   };
   await click('[data-tab=creative]');
-  assert.equal(await p.locator('#right section').count(),4);
+  assert.equal(await p.locator('#right section').count(),6);
   assert(!await p.evaluate(()=>changed(p.e)));
   await p.selectOption('#ageStyle','7');
   assert.deepEqual(await p.evaluate(()=>[p.e.aging,p.e.age_style]),[85,7]);
@@ -1026,6 +1026,18 @@ async function testCreative(p){
   await settle();await shots(p,'Aura');
   assert.equal(await p.evaluate(()=>p.e.aura),85);
   await click('[data-reset-group=aura]');
+  await click('[data-group=skylight]');
+  await p.locator('[data-k=skylight_correction]').fill('-80');
+  await settle();
+  assert.deepEqual(await p.evaluate(()=>[p.e.skylight,p.e.skylight_correction]),[35,-80]);
+  await click('[data-reset-group=skylight]');
+  await click('[data-group=bleach]');
+  await p.locator('[data-k=bleach_local]').fill('60');
+  await p.locator('[data-k=bleach_sat]').fill('-12');
+  await settle();await shots(p,'Bleach');
+  assert.deepEqual(await p.evaluate(()=>[p.e.bleach,p.e.bleach_local,p.e.bleach_sat]),[35,60,-12]);
+  await click('[data-reset-group=bleach]');
+  assert(!await p.evaluate(()=>changed(p.e)));
   await click('[data-group=gradient]');
   await click('[data-direction="0"]');
   await p.locator('[data-k=gradient]').fill('90');

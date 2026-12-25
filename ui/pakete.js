@@ -277,7 +277,7 @@ async function importPacks(files){
   const fromLayers=mode()==='edit'&&group==='overlays';
   busy=true;
   const entries=[],assets=[],failures=[];
-  let dupe=0,skip=0,presets=0,unsupported=0;
+  let dupe=0,skip=0,presets=0,updated=0,unsupported=0;
   try{
     dialog('Pakete einlesen','<p id="progress"></p><progress value="0" max="'+files.length+'"></progress>',false);
     for(const [i,file] of files.entries()){
@@ -285,9 +285,10 @@ async function importPacks(files){
       try{
         if(file.size>64*1024*1024)throw Error('Datei größer als 64 MiB');
         const result=await invoke('import_luts',{name:file.name,value:await readData(file)});
-        entries.push(...result.entries);assets.push(...result.overlays);presets+=result.templates;
+        entries.push(...result.entries);assets.push(...result.overlays);presets+=result.templates+result.updated;
+        updated+=result.updated;
         dupe+=result.duplicates;skip+=result.skipped;unsupported+=result.unsupported;
-        if(!result.entries.length&&!result.overlays.length&&!result.templates&&!result.duplicates&&!result.skipped&&!result.unsupported)
+        if(!result.entries.length&&!result.overlays.length&&!result.templates&&!result.updated&&!result.duplicates&&!result.skipped&&!result.unsupported)
           failures.push(file.name+' · Keine unterstützte LUT, Vorlage oder Bilddatei gefunden.');
       }catch(e){failures.push(file.name+' · '+String(e))}
       $('progress').value=i+1;
@@ -305,8 +306,8 @@ async function importPacks(files){
       collection=entries[0].collection;
       adjust({...categoryDefaults('look'),look:entries[0].id,amount:100});
     }else if(presets||assets||entries.length){panel();drawLooks()}
-    const count=entries.length+assets.length+presets;
-    const summary=count+' neu · '+dupe+' bereits vorhanden · '+(skip+unsupported)+' übersprungen';
+    const count=entries.length+assets.length+presets-updated;
+    const summary=count+' neu · '+(updated?updated+' aktualisiert · ':'')+dupe+' bereits vorhanden · '+(skip+unsupported)+' übersprungen';
     if(failures.length||skip||unsupported||presets||files.length>1){
       const rows=[[entries.length,'Farbtabellen'],[presets,'Vorlagen mit Reglern'],[assets.length,'Overlays']]
         .filter(([n])=>n).map(([n,name])=>'<div class="row">'+name+'<b>'+n+'</b></div>').join('');

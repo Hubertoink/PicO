@@ -221,20 +221,26 @@ impl Develop {
         Ok(())
     }
 }
-fn sharpen(rgb: &mut RgbImage, radius: usize, strength: f32, threshold: f32, mask: Option<&[u8]>) {
+pub(crate) fn luma(px: &[u8]) -> f32 {
+    0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32
+}
+pub(crate) fn blurred_luma(rgb: &RgbImage, radius: usize) -> Vec<u8> {
     let (w, h) = (rgb.width() as usize, rgb.height() as usize);
-    let gray = |px: &[u8]| 0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32;
     let mut low: Vec<u8> = rgb
         .as_raw()
         .par_chunks_exact(3)
-        .map(|p| gray(p).round() as u8)
+        .map(|p| luma(p).round() as u8)
         .collect();
     smooth::<1>(&mut low, w, h, radius.max(1), 2);
+    low
+}
+fn sharpen(rgb: &mut RgbImage, radius: usize, strength: f32, threshold: f32, mask: Option<&[u8]>) {
+    let low = blurred_luma(rgb, radius);
     rgb.as_mut()
         .par_chunks_exact_mut(3)
         .enumerate()
         .for_each(|(i, p)| {
-            let delta = gray(p) - low[i] as f32;
+            let delta = luma(p) - low[i] as f32;
             let v = (delta.abs() - threshold).max(0.)
                 * delta.signum()
                 * strength

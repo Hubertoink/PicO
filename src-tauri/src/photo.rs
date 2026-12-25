@@ -351,6 +351,7 @@ pub fn render_quality(
         });
     d.details(&mut rgb)?;
     crate::faces::brighten(&mut rgb, &e.face_regions, &e.face_contours, e.face_light)?;
+    e.creative.grade(&mut rgb)?;
     e.layer.apply(&mut rgb, overlay)?;
     e.creative.render(&mut rgb)?;
     jpeg(&rgb, quality, meta.encode(width, height), icc)

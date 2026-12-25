@@ -19,6 +19,12 @@ const CREATIVE: &[&str] = &[
     "aura_width",
     "aura_warp",
     "aura_glow",
+    "skylight",
+    "skylight_correction",
+    "bleach",
+    "bleach_contrast",
+    "bleach_local",
+    "bleach_sat",
     "gradient",
     "grad_angle",
     "grad_length",
@@ -50,7 +56,12 @@ fn limits(key: &str) -> (i32, i32, i32) {
         "grain" => (0, 100, 32),
         "fade" | "vignette" | "glow" => (0, 100, 60),
         "heat" | "tint" => (-100, 100, 38),
-        "aging" | "aura" | "gradient" | "aura_glow" | "age_light" => (0, 100, 100),
+        "aging" | "aura" | "gradient" | "aura_glow" | "age_light" | "skylight" | "bleach" => {
+            (0, 100, 100)
+        }
+        "skylight_correction" | "bleach_contrast" | "bleach_local" | "bleach_sat" => {
+            (-100, 100, 200)
+        }
         "aura_width" => (5, 100, 95),
         "age_style" => (0, 7, 7),
         "age_wear" | "aura_warp" => (-100, 100, 200),
@@ -87,6 +98,8 @@ Write a short German title for the look (max 40 characters) and one or two short
 
 const CREATIVE_GUIDE: &str = r#"
 Creative effects are optional. Only use them for a corresponding explicit style, effect or bold experimental request. Prefer normal controls for subtle enhancements, fine analog film or dreamy light. Preserve any existing creative effect unless the user asks for changes. For an intentionally dramatic look you can go to 65-100 strength. Use only relevant effects. Set the associated strength above zero when activating an effect. All values below describe targets, so subtract the current value for each delta.
+- skylight: warm diffuse midtone lift. skylight_correction adjusts the amount of warmth from nearly neutral at -100 to golden at +100.
+- bleach: film bleach bypass, adds contrast and mutes colors. bleach_contrast changes the tone curve, bleach_local adjusts detail contrast, bleach_sat restores color when positive. Start around 25 strength for portraits.
 - aura: prismatic RGB refraction on the left and right edges with clear centre. aura_width is percentage of each half-frame, aura_warp is signed glass distortion, aura_glow adds light.
 - aging: vintage print strength. age_style index 0 vintage, 1 newspaper, 2 1970s film, 3 VHS, 4 damaged receipt, 5 folded document, 6 Polaroid, 7 historical archive. age_wear adjusts wear such as scratches and folds, age_light adjusts light leaks. Both are offsets from the chosen preset.
 - gradient: opacity of a single smooth color-to-transparent overlay applied last to the crop. grad_angle 0 fades down FROM TOP, 90 from left, 180 from bottom, 270 from right. grad_start percent of solid coverage from that edge. grad_length percent of remaining frame to fade over. grad_r,grad_g,grad_b define the starting sRGB color, all zero for black. For a darkened sky use a black gradient from top and let it fade by the horizon. Never use a gradient to simulate precise object masks."#;

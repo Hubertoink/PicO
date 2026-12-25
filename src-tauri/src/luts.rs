@@ -39,6 +39,7 @@ pub struct Report {
     pub duplicates: usize,
     pub overlays: Vec<i64>,
     pub templates: usize,
+    pub updated: usize,
     pub unsupported: usize,
 }
 
@@ -397,6 +398,7 @@ impl Library {
         let mut saved = self.templates()?;
         let mut overlays = vec![];
         let mut templates = 0;
+        let mut updated = 0;
         let mut unsupported = pack.unsupported;
         let mut entries = vec![];
         let mut duplicates = 0;
@@ -441,14 +443,24 @@ impl Library {
                 unsupported += 1;
                 continue;
             };
-            if saved.iter().any(|t| t.digest == template.digest) {
-                duplicates += 1;
+            if let Some(old) = saved.iter_mut().find(|t| t.digest == template.digest) {
+                // Older versions kept only supported controls. Enrich the
+                // same recipe in place, preserving its name, LUT and order.
+                let before = old.edit.len();
+                for (key, value) in template.edit {
+                    old.edit.entry(key).or_insert(value);
+                }
+                if old.edit.len() > before {
+                    updated += 1;
+                } else {
+                    duplicates += 1;
+                }
                 continue;
             }
             saved.push(template);
             templates += 1;
         }
-        if templates > 0 {
+        if templates + updated > 0 {
             tx.execute(
                 "INSERT OR REPLACE INTO prefs(k,v) VALUES('templates',?1)",
                 [serde_json::to_string(&saved)?],
@@ -458,6 +470,7 @@ impl Library {
         Ok(Report {
             overlays,
             templates,
+            updated,
             unsupported,
             entries,
             duplicates,
@@ -485,6 +498,46 @@ mod tests {
         assert_eq!(lib.add_luts(lut, "Warm.cube").unwrap().entries[0].id, 8);
         assert_eq!(lib.add_luts(lut, "Other.cube").unwrap().duplicates, 1);
         assert_eq!(lib.load_lut(8).unwrap().unwrap().n, 2);
+    }
+    #[test]
+    fn reimport_upgrades_older_recipes_once() {
+        let data = br#"<plist version="1.0"><dict><key>AdjustmentLayers</key><array><dict>
+          <key>Amount</key><real>0.5</real><key>Effects</key><array>
+          <dict><key>Identifier</key><string>MIPLWarmSkylight_v1_Effect</string>
+            <key>Parameters</key><dict><key>Amount</key><dict><key>Value</key><real>40</real></dict>
+            <key>Color correction</key><dict><key>Value</key><real>-75</real></dict></dict></dict>
+          <dict><key>Identifier</key><string>MIPLComplexBleachEffect</string>
+            <key>Parameters</key><dict><key>Amount</key><dict><key>Value</key><real>50</real></dict>
+            <key>Local Contrast</key><dict><key>Value</key><real>62</real></dict>
+            <key>Contrast</key><dict><key>Value</key><real>52.6</real></dict>
+            <key>Saturation</key><dict><key>Value</key><real>-10</real></dict></dict></dict>
+          </array></dict></array></dict></plist>"#;
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::new(dir.path()).unwrap();
+        let old = serde_json::json!([{"digest":hash(data),"name":"old","collection":"custom","edit":{"look":11}}]);
+        lib.save("templates", &old.to_string()).unwrap();
+        let report = lib.add_luts(data, "test.lmp").unwrap();
+        assert_eq!(
+            (report.updated, report.templates, report.duplicates),
+            (1, 0, 0)
+        );
+        assert_eq!(lib.add_luts(data, "test.lmp").unwrap().duplicates, 1);
+        let templates = lib.templates().unwrap();
+        assert_eq!(templates.len(), 1);
+        let e = &templates[0].edit;
+        assert_eq!(
+            (e["look"], e["skylight"], e["skylight_correction"]),
+            (11, 20, -75)
+        );
+        assert_eq!(
+            (
+                e["bleach"],
+                e["bleach_contrast"],
+                e["bleach_local"],
+                e["bleach_sat"]
+            ),
+            (25, 53, 62, -10)
+        );
     }
     #[test]
     fn mixed_pack_preserves_links_and_skips_icons() {

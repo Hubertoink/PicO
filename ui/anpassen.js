@@ -52,6 +52,8 @@ function gradeRow(k,base,controls){
 }
 function gradeSummary(k,e){
   if(!e[k])return 'Aus';
+  if(k==='skylight')return 'Farbkorrektur '+e.skylight_correction;
+  if(k==='bleach')return 'Kontrast '+e.bleach_contrast+' · Lokal '+e.bleach_local+' · Sättigung '+e.bleach_sat;
   if(k==='aging')return ageStyles[e.age_style]+' · Spuren '+e.age_wear+' · Licht '+e.age_light;
   if(k==='aura')return 'Rand '+e.aura_width+' % · Wölbung '+e.aura_warp+' · Licht '+e.aura_glow;
   return gradHex(e).toUpperCase()+' · '+e.grad_angle+'° · Beginn '+e.grad_start+' % · Länge '+e.grad_length+' %';

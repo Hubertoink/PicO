@@ -9,6 +9,12 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct Creative {
+    skylight: u8,
+    skylight_correction: i16,
+    bleach: u8,
+    bleach_contrast: i16,
+    bleach_local: i16,
+    bleach_sat: i16,
     aging: u8,
     age_style: usize,
     age_wear: i16,
@@ -29,6 +35,12 @@ pub struct Creative {
 impl Default for Creative {
     fn default() -> Self {
         Self {
+            skylight: 0,
+            skylight_correction: 0,
+            bleach: 0,
+            bleach_contrast: 0,
+            bleach_local: 0,
+            bleach_sat: 0,
             aging: 0,
             age_style: 0,
             age_wear: 0,
@@ -62,7 +74,73 @@ fn byte(v: f32) -> u8 {
 
 impl Creative {
     pub fn changed(&self) -> bool {
-        self.aging > 0 || self.aura > 0 || self.gradient > 0
+        self.skylight > 0 || self.bleach > 0 || self.aging > 0 || self.aura > 0 || self.gradient > 0
+    }
+
+    // PicO approximations, applied to the photo before textures and graphics.
+    pub fn grade(&self, img: &mut RgbImage) -> Result<()> {
+        use crate::develop::{blurred_luma, luma};
+        if self.skylight == 0 && self.bleach == 0 {
+            return Ok(());
+        }
+        ensure!(
+            self.skylight <= 100
+                && self.bleach <= 100
+                && [
+                    self.skylight_correction,
+                    self.bleach_contrast,
+                    self.bleach_local,
+                    self.bleach_sat
+                ]
+                .into_iter()
+                .all(|v| (-100..=100).contains(&v)),
+            "Ungültige Licht- oder Filmregler."
+        );
+
+        if self.skylight > 0 {
+            let strength = self.skylight as f32 * 0.01;
+            let warmth = 1. + self.skylight_correction as f32 * 0.008;
+            // A soft lift with a warm bias. Use channel headroom to preserve
+            // neutral white and black, with less tint on already warm skin.
+            img.as_mut().par_chunks_exact_mut(3).for_each(|p| {
+                let tint = warmth * (1. - 0.6 * smooth((p[0] as f32 - p[2] as f32) / 96.));
+                let gains = [0.24 + 0.24 * tint, 0.24 + 0.04 * tint, 0.24 - 0.28 * tint];
+                for (v, gain) in p.iter_mut().zip(gains) {
+                    let c = *v as f32;
+                    *v = byte(c + strength * gain * c * (1. - c / 255.));
+                }
+            });
+        }
+        if self.bleach > 0 {
+            let amount = self.bleach as f32 * 0.01;
+            let contrast = 0.38 + self.bleach_contrast as f32 * 0.0058;
+            let sat = self.bleach_sat as f32 * 0.01;
+            let chroma = 0.38 + sat * if sat < 0. { 0.38 } else { 1. };
+            let local = self.bleach_local as f32 * 0.008;
+            let low = (local != 0.).then(|| {
+                let radius = (img.width().max(img.height()) as f32 * 0.009).round() as usize;
+                blurred_luma(img, radius)
+            });
+            img.as_mut()
+                .par_chunks_exact_mut(3)
+                .enumerate()
+                .for_each(|(i, p)| {
+                    let y = luma(p);
+                    let t = y / 255.;
+                    // Silver retention: S-curve on luminance, with a bounded
+                    // detail term so a bright window cannot create a large halo.
+                    let detail = low.as_ref().map_or(0., |map| {
+                        let diff = y.round() - map[i] as f32;
+                        local * diff / (1. + diff.abs() / 24.)
+                    });
+                    let tone = y + 4. * t * (1. - t) * (contrast * (y - 127.5) + detail);
+                    for v in p {
+                        let c = *v as f32;
+                        *v = byte(mix(c, (tone + chroma * (c - y)).clamp(0., 255.), amount));
+                    }
+                });
+        }
+        Ok(())
     }
     pub fn render(&self, img: &mut RgbImage) -> Result<()> {
         if !self.changed() {
@@ -399,6 +477,59 @@ mod tests {
     use image::Rgb;
     use serde_json::json;
     #[test]
+    fn skylight_warms_midtones_and_preserves_endpoints() {
+        let mut img = RgbImage::from_fn(3, 1, |x, _| Rgb([[0, 128, 255][x as usize]; 3]));
+        let mut mild = img.clone();
+        let mut e = Creative {
+            skylight: 100,
+            ..Default::default()
+        };
+        e.grade(&mut img).unwrap();
+        e.skylight_correction = -100;
+        e.grade(&mut mild).unwrap();
+        let [r, g, b] = img[(1, 0)].0;
+        assert!(r > g && g > b && g > 128 && mild[(1, 0)][0] < r);
+        assert_eq!(img[(0, 0)].0, [0; 3]);
+        assert_eq!(img[(2, 0)].0, [255; 3]);
+    }
+
+    #[test]
+    fn bleach_controls_and_local_contrast_are_independent() {
+        let base = RgbImage::from_fn(15, 1, |x, _| {
+            Rgb(match x {
+                0..=6 => [64; 3],
+                7..=13 => [192; 3],
+                _ => [210, 120, 70],
+            })
+        });
+        let grade = |contrast, local, sat| {
+            let mut img = base.clone();
+            Creative {
+                bleach: 100,
+                bleach_contrast: contrast,
+                bleach_local: local,
+                bleach_sat: sat,
+                ..Default::default()
+            }
+            .grade(&mut img)
+            .unwrap();
+            img
+        };
+        let normal = grade(0, 0, 0);
+        assert!(normal[(0, 0)][0] < 64 && normal[(10, 0)][0] > 192);
+        assert!(grade(50, 0, 0)[(0, 0)][0] < normal[(0, 0)][0]);
+        assert!(grade(0, 80, 0)[(6, 0)][0] < normal[(6, 0)][0]);
+        let [r, g, b] = grade(0, 0, -100)[(14, 0)].0;
+        assert_eq!((r, g), (g, b));
+        assert!(normal[(14, 0)][0] - normal[(14, 0)][2] < 140);
+        assert!(Creative {
+            bleach: 101,
+            ..Default::default()
+        }
+        .grade(&mut base.clone())
+        .is_err());
+    }
+    #[test]
     fn gradient_starts_at_selected_edge_and_fades() {
         for (angle, a, b) in [
             (0, (10, 0), (10, 20)),
@@ -456,7 +587,7 @@ mod tests {
     fn jpeg_integration_and_neutral_creative_settings() {
         let data = include_bytes!("../../entwurf/fotos/0.jpg");
         let off =
-            serde_json::from_value(json!({"age_style":5,"aura_width":20,"grad_r":214})).unwrap();
+            serde_json::from_value(json!({"age_style":5,"aura_width":20,"grad_r":214,"skylight_correction":-90,"bleach_local":25})).unwrap();
         assert_eq!(
             &crate::photo::render(data.to_vec(), &off, None).unwrap(),
             data

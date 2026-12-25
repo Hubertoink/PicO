@@ -6,6 +6,7 @@ const names = {
   camera:'camera',card:'sim-card',sync:'arrows-clockwise',pin:'map-pin',
   overlays:'stack-simple',flip:'flip-horizontal',
   creative:'shooting-star',aging:'film-strip',aura:'rainbow',gradient:'gradient',
+  skylight:'sun-horizon',bleach:'circle-half',
   dice:'dice-five',direction:'arrow-down',
   mixer:'palette', detail:'aperture', local:'paint-brush', gear:'gear-six', stack:'stack',
   folder:'folder', folderPlus:'folder-plus', grid:'squares-four', photos:'images',

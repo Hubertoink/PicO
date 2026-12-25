@@ -96,6 +96,43 @@ fn skylum(data: &[u8], edit: &mut Values, name: &mut String) -> Result<()> {
             let kind = attr(fx, "Identifier")
                 .and_then(Value::as_string)
                 .unwrap_or("");
+            // Layer opacity scales the finished effect once. Keep its internal
+            // controls at their original settings, including negative values.
+            let controls: &[(&str, &str)] = match kind {
+                "MIPLWarmSkylight_v1_Effect" => &[
+                    ("Amount", "skylight"),
+                    ("Color correction", "skylight_correction"),
+                ],
+                "MIPLComplexBleachEffect" => &[
+                    ("Amount", "bleach"),
+                    ("Contrast", "bleach_contrast"),
+                    ("Local Contrast", "bleach_local"),
+                    ("Saturation", "bleach_sat"),
+                ],
+                _ => &[],
+            };
+            if let Some((&(_, master), secondary)) = controls.split_first() {
+                let param = |name: &str| {
+                    let p = params.get(name)?;
+                    if attr(p, "Hidden").and_then(Value::as_boolean) == Some(true) {
+                        return None;
+                    }
+                    attr(p, "Value").and_then(number)
+                };
+                let amount = (param("Amount").unwrap_or(0.) * weight)
+                    .round()
+                    .clamp(0., 100.) as i32;
+                if amount > 0 {
+                    edit.insert(master.into(), amount);
+                    for &(key, target) in secondary {
+                        edit.insert(
+                            target.into(),
+                            param(key).unwrap_or(0.).round().clamp(-100., 100.) as i32,
+                        );
+                    }
+                }
+                continue;
+            }
             for (key, value) in params {
                 if attr(value, "Hidden").and_then(Value::as_boolean) == Some(true) {
                     continue;

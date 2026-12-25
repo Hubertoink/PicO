@@ -3,16 +3,21 @@
 const creativeDefaults={
   aging:0,age_style:0,age_wear:0,age_light:0,age_seed:137,
   aura:0,aura_width:50,aura_warp:35,aura_glow:25,
+  skylight:0,skylight_correction:0,
+  bleach:0,bleach_contrast:0,bleach_local:0,bleach_sat:0,
   gradient:0,grad_angle:0,grad_start:0,grad_length:60,grad_r:0,grad_g:0,grad_b:0
 };
 const creativeKeys=Object.keys(creativeDefaults);
 const creativeTools={
   aging:['Bildalterung',['aging','Stärke',0],['age_wear','Gebrauchsspuren'],['age_light','Mehr Lichteinfall',0]],
   aura:['Aura',['aura','Stärke',0],['aura_width','Randbreite',5],['aura_warp','Wölbung'],['aura_glow','Leuchten',0]],
+  skylight:['Warm Skylight',['skylight','Stärke',0],['skylight_correction','Farbkorrektur']],
+  bleach:['Bleach Bypass',['bleach','Stärke',0],['bleach_contrast','Kontrast'],['bleach_local','Lokaler Kontrast'],['bleach_sat','Sättigung']],
   gradient:['Verlauf',['gradient','Deckkraft',0],['grad_angle','Winkel',0,359],['grad_start','Beginn',0,95],['grad_length','Länge',1]]
 };
-const creativeAmounts={aging:85,aura:65,gradient:55};
-const creativeOwner=k=>k.startsWith('age_')?'aging':k.startsWith('grad_')?'gradient':k.startsWith('aura_')?'aura':k;
+const creativeAmounts={aging:85,aura:65,skylight:35,bleach:35,gradient:55};
+const creativeGroups={age:'aging',grad:'gradient',aura:'aura',skylight:'skylight',bleach:'bleach'};
+const creativeOwner=k=>creativeGroups[k.split('_',1)[0]]||k;
 const ageStyles=['Vintage-Foto','Alte Zeitung','70er-Film','VHS-Kassette','Alter Kassenbon','Gefaltetes Papier','Polaroid','Historisches Archiv'];
 const auraStyles=[
   ['Sanft',{aura:35,aura_width:36,aura_warp:20,aura_glow:22}],
@@ -27,6 +32,8 @@ const enabledCreative=(name,patch)=>({[name]:p.e[name]||creativeAmounts[name],..
 
 function creativeForm(name){
   const values=creativeTools[name].slice(1).map(slider).join('');
+  if(name==='skylight')return values+'<p>Hellt die Mitteltöne sanft auf. Ziehe die Farbkorrektur nach rechts für wärmeres Licht.</p>';
+  if(name==='bleach')return values+'<p>Kräftige Kontraste und gedämpfte Farben. Lokaler Kontrast betont feine Strukturen.</p>';
   if(name==='aging')return '<div class="agePresets"><select id="ageStyle" aria-label="Vorlage für Bildalterung">'+
     '<option disabled value="">Vorlage wählen</option>'+ageStyles.map((title,i)=>'<option value="'+i+'">'+title+'</option>').join('')+
     '</select><button data-pattern title="Neue Verteilung der Spuren" aria-label="Neue Verteilung der Spuren">'+ic('dice',19)+'</button></div>'+values;
