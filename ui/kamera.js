@@ -126,6 +126,7 @@ async function copyCamera(token,limit){
 }
 
 const discardedPhotos=()=>project.photos.filter(f=>!f.missing&&f.flag===2);
+const canTrashPhoto=f=>!!f&&!f.missing&&(f.imported||f.variant);
 function drawDiscard(){
   const n=discardedPhotos().length;
   if(!n)return;
@@ -137,7 +138,7 @@ function drawDiscard(){
 }
 function confirmTrash(batch){
   if(busy)return;
-  const files=batch?discardedPhotos():[p].filter(f=>f?.imported&&!f.missing);
+  const files=batch?discardedPhotos():[p].filter(canTrashPhoto);
   if(!files.length)return;
   const anchor=batch?'#trashBatch':'#rail [data-act=more]';
   const folder=project.id,originals=files.filter(f=>!f.imported&&!f.variant).length;
@@ -146,7 +147,9 @@ function confirmTrash(batch){
     '<div class="previews"></div><b>'+esc(batch?fileCount(files.length)+' aus „'+project.name+'“':files[0].name)+'</b>'+
     (batch?'<p>Alle aussortierten Fotos dieses Ordners sind betroffen, auch außerhalb der Suche.</p>':'')+
     (originals?'<p class="cameraWarning">Darunter '+originals+(originals===1?' Originaldatei':' Originaldateien')+' aus dem Quellordner.</p>':'')+
-    '<p>Die Dateien landen im Papierkorb. Ihre Bearbeitungen werden aus PicO entfernt. Kamera und Immich bleiben unverändert.</p>'+
+    (!batch&&files[0].variant?
+      '<p>Nur diese KI-Kopie landet als JPEG im Papierkorb. Ihre Bearbeitungen werden aus PicO entfernt. Das Original und andere Kopien bleiben erhalten.</p>':
+      '<p>Die Dateien landen im Papierkorb. Ihre Bearbeitungen werden aus PicO entfernt. Kamera und Immich bleiben unverändert.</p>')+
     (files.some(f=>f.imported)?'<p>Beim nächsten Abgleich überspringt PicO diese Kameraimporte.</p>':'')+
     (missing?'<p>'+missing+' fehlend · werden übersprungen</p>':'')+
     '<div class="actions"><button data-act="dismiss">Abbrechen</button><button id="confirmTrash">'+ic('trash',16)+'Verschieben</button></div>','side');

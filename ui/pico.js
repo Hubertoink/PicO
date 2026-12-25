@@ -638,7 +638,7 @@ function drawFolders(){
 }
 function help(){
   dialog('PicO · '+appInfo.version,'<p>Ein Klick im Raster öffnet das Foto. Die Bearbeitung bleibt auf diesem Rechner. Zum Aktualisieren eines Ordners einfach denselben Ordner erneut öffnen.</p>'+
-    '<p>Über „Kamera abgleichen“ kopierst du neue Fotos auf den Rechner. Mit X sortierst du aus. Im Filter „Aussortiert“ kannst du lokale Kameraimporte in den Papierkorb legen. Die Kamera bleibt unverändert.</p>'+
+    '<p>Über „Kamera abgleichen“ kopierst du neue Fotos auf den Rechner. Mit X sortierst du aus. Mit Entf kannst du einzelne Kameraimporte und KI-Kopien nach Rückfrage in den Papierkorb legen. Die Kamera bleibt unverändert.</p>'+
     '<p>Das Plus unter „Looks“ oder „Kreativ → Overlays“ liest ZIP-Pakete, LUTs, Vorlagen und Bilddateien ein. Importierte Vorlagen übertragen die unterstützten Regler als Annäherung.</p>'+
     '<p>Halte das Auge neben einem geänderten Werkzeug gedrückt, um das Foto ohne diesen Bereich zu sehen. Ein kurzer Klick schaltet die Vorschau um. Erneut klicken oder Esc beendet den Vergleich.</p>'+
     '<p>Unter „Kreativ“ findest du Bildalterung, Aura und einen Farbverlauf. Mit dem Würfel verteilst du die Alterungsspuren neu. Die Pfeile zeigen, in welche Richtung der Verlauf ausblendet.</p>'+
@@ -853,7 +853,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='?'){help();return}
   if($('#canvasArea').hidden)return;
   const k=e.key.toLowerCase();
-  if(k==='delete'&&p.imported&&!e.repeat){e.preventDefault();confirmTrash(false);return}
+  if(k==='delete'&&canTrashPhoto(p)&&!e.repeat){e.preventDefault();confirmTrash(false);return}
   if(e.ctrlKey){if(['z','y'].includes(k)){e.preventDefault();undo(k==='y'||e.shiftKey)}return}
   if(k==='t'){
     e.preventDefault();

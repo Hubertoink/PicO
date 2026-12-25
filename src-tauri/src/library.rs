@@ -437,17 +437,29 @@ impl Library {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
         let folder:String=tx.query_row("SELECT folder FROM files WHERE id=?1 UNION ALL SELECT folder FROM ai_copies WHERE id=?1",[parent],|r|r.get(0))?;
-        let suffix: i64 = tx.query_row(
+        let mut suffix: i64 = tx.query_row(
             "SELECT count(*)+1 FROM ai_copies WHERE folder=?1",
             [&folder],
             |r| r.get(0),
         )?;
-        let id = hash(format!("copy-{parent}-{suffix}-{}", hash(bytes)));
         let stem = path.file_stem().context("Bildname")?.to_string_lossy();
-        let name = format!(
-            "{}-KI-{suffix:02}.jpg",
-            stem.chars().take(105).collect::<String>()
-        );
+        let stem: String = stem.chars().take(105).collect();
+        let digest = hash(bytes);
+        // Deleting an earlier copy leaves gaps. A later copy can still own
+        // this number, even after a rename or when the JPEG is identical.
+        let (id, name) = loop {
+            let id = hash(format!("copy-{parent}-{suffix}-{digest}"));
+            let name = format!("{stem}-KI-{suffix:02}.jpg");
+            let taken: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM ai_copies WHERE folder=?1 AND (id=?2 OR parent=?2 OR name=?3 COLLATE NOCASE))",
+                params![folder, id, name],
+                |r| r.get(0),
+            )?;
+            if !taken {
+                break (id, name);
+            }
+            suffix += 1;
+        };
         let item = Item::copy(id.clone(), name.clone(), w, h, &taken)?;
         tx.execute("INSERT INTO ai_copies(id,folder,parent,name,w,h,taken,bytes) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,folder,parent,name,w,h,taken,bytes])?;
         tx.commit()?;

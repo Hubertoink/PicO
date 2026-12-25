@@ -667,7 +667,7 @@ fn trash_one(
     move_to_bin: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<Vec<String>> {
     // Resolve only registered IDs. The batch action is scoped to the saved active
-    // folder and a current X flag. Single-photo removal remains camera-only.
+    // folder and a current X flag. Single removal allows camera imports and AI copies.
     let mut db = lib.db.lock().unwrap();
     let tx = db.transaction()?;
     let raw: Option<String> = tx
@@ -703,7 +703,7 @@ fn trash_one(
         } else {
             ensure!(
                 digest.is_some(),
-                "Nur lokale Kameraimporte können einzeln entfernt werden."
+                "Nur lokale Kameraimporte und KI-Kopien können einzeln entfernt werden."
             );
         }
         let path = PathBuf::from(&name);
@@ -749,7 +749,8 @@ fn trash_one(
         )?;
         (path, ids)
     } else {
-        let folder = rejected_in.context("Kamerakopie nicht gefunden.")?;
+        // Single AI copies may be picked or unmarked, but must be in the active folder.
+        let folder = state["active"].as_str().context("Kein aktiver Ordner.")?;
         let (name, bytes): (String, Vec<u8>) = tx
             .query_row(
                 "SELECT name,bytes FROM ai_copies WHERE id=?1 AND folder=?2",
@@ -904,6 +905,49 @@ mod tests {
         assert!(trash_one(&t.lib, id, scope, |_| panic!()).is_err());
         assert_eq!(fs::read(file).unwrap(), b"changed");
     }
+    #[test]
+    fn single_ai_trash_preserves_source_siblings_and_children() {
+        let t = Test::new();
+        fs::create_dir_all(&t.dest).unwrap();
+        let file = t.dest.join("Local.jpg");
+        fs::write(&file, JPG).unwrap();
+        let folder = t.lib.scan(&t.dest).unwrap();
+        let id = &folder.photos[0].id;
+        let first = t.lib.save_copy(id, 64, 64, JPG).unwrap();
+        let second = t.lib.save_copy(id, 64, 64, JPG).unwrap();
+        let save = |active: &str| {
+            let state = serde_json::json!({"active":active,"projects":[{"id":folder.id,"photos":[
+                {"id":id},{"id":first.id,"flag":1},{"id":second.id}]}]});
+            t.lib.save("session", &state.to_string()).unwrap();
+        };
+        save("other");
+        assert!(trash_one(&t.lib, &first.id, None, |_| panic!()).is_err());
+        save(&folder.id);
+        assert!(trash_one(&t.lib, &first.id, None, |_| bail!("Kein Papierkorb")).is_err());
+        assert_eq!(t.lib.scan(&t.dest).unwrap().photos.len(), 3);
+        let bin = t._dir.path().join("first.jpg");
+        let removed = trash_one(&t.lib, &first.id, None, |path| {
+            fs::rename(path, &bin)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(removed, [first.id]);
+        assert_eq!(fs::read(bin).unwrap(), JPG);
+        let third = t.lib.save_copy(id, 64, 64, JPG).unwrap();
+        assert_ne!(third.id, second.id);
+        let child = t.lib.save_copy(&second.id, 64, 64, JPG).unwrap();
+        trash_one(&t.lib, &second.id, None, |path| {
+            fs::rename(path, t._dir.path().join("second.jpg"))?;
+            Ok(())
+        })
+        .unwrap();
+        let remaining = t.lib.scan(&t.dest).unwrap().photos;
+        assert_eq!(remaining.len(), 3);
+        assert!(remaining.iter().any(|p| p.id == child.id));
+        assert!(remaining.iter().any(|p| p.id == third.id));
+        assert_eq!(fs::read(file).unwrap(), JPG);
+    }
+
     #[test]
     fn history_survives_rename_trash_restart_and_forget() {
         let t = Test::new();

@@ -128,7 +128,7 @@ document.getElementById('tagForm').onsubmit=ev=>{
 document.getElementById('tag').oninput=tagSuggestions;
 function moreActions(){
   menu('[data-act=more]','more',
-    (p.imported&&!p.missing?'<button class="menuRow" data-act="trashPhoto">'+ic('trash')+'In den Papierkorb<kbd>Entf</kbd></button>':'')+
+    (canTrashPhoto(p)?'<button class="menuRow" data-act="trashPhoto">'+ic('trash')+'In den Papierkorb<kbd>Entf</kbd></button>':'')+
     '<button class="menuRow" data-act="similar">'+ic('stack')+'Ähnliche Fotos</button>'+
     '<button class="menuRow" data-act="background">'+ic('image')+'Hintergrund'+ic('right',14)+'</button>'+
     '<button class="menuRow" data-act="reset">'+ic('reset')+'Alles zurücksetzen</button>'+

@@ -1,6 +1,6 @@
 [package]
 name = "pico"
-version = "0.13.4"
+version = "0.13.5"
 description = "PicO – der lokale Fotoarbeitstisch"
 edition = "2021"
 build = "build.rs"

@@ -484,6 +484,52 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
   });
 });
 
+test('AI copy / Delete and menu confirm only the chosen local variant',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/variant-'));
+  const dir=path.join(root,'Fotos'),bin=path.join(root,'Bin');
+  fs.mkdirSync(dir);
+  const source=path.join(dir,'Original.jpg');
+  const original=fs.readFileSync('entwurf/fotos/3.jpg');
+  fs.writeFileSync(source,original);
+  await run('variant',async p=>{
+    await p.click('#welcome [data-act=open]');
+    await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    await p.keyboard.press('Delete');
+    assert(await p.isHidden('#confirmTrash'));
+    await p.click('#grade');
+    await p.click('[data-act=retouch]');
+    await p.click('[data-example="0"]');
+    await p.click('[data-act=generate]');
+    await p.click('[data-act=acceptCopy]');
+    await p.waitForSelector('#strip .active .variantLabel');
+    await p.click('[data-act=pick]');
+    await p.keyboard.press('Delete');
+    await p.waitForSelector('#confirmTrash');
+    assert.match(await p.innerText('#fly'),/Original-KI-01\.jpg/);
+    assert.match(await p.innerText('#fly'),/Nur diese KI-Kopie/);
+    await shots(p,'KI-Papierkorb');
+    await p.click('#fly .actions [data-act=dismiss]');
+    assert.equal(await p.evaluate(()=>project.photos.length),2);
+    assert(!fs.existsSync(bin));
+    await p.click('#rail [data-act=more]');
+    await p.click('#fly [data-act=trashPhoto]');
+    await p.click('#confirmTrash');
+    await p.waitForFunction(()=>!busy&&project.photos.length===1&&!p.variant);
+    assert.equal(await p.innerText('#name'),'Original.jpg');
+    assert.deepEqual(fs.readFileSync(source),original);
+    const staged=fs.readdirSync(bin);
+    assert.equal(staged.length,1);
+    assert.match(staged[0],/^Original-KI-01-.*\.jpg$/);
+    assert(fs.statSync(path.join(bin,staged[0])).size>1000);
+  },root);
+  await run('variant-reopen',async p=>{
+    await p.waitForSelector('#picture:visible');
+    assert.deepEqual(await p.evaluate(()=>[p.name,project.photos.length]),['Original.jpg',1]);
+    assert.equal(await p.locator('#strip .variantLabel').count(),0);
+  },root);
+});
+
 test('Camera sync / only new photos, batch trash, restart and individual trash',async()=>{
   const dcim=path.join(files,'Camera','DCIM','100_FUJI');
   fs.mkdirSync(dcim,{recursive:true});
