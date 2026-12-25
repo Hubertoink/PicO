@@ -15,10 +15,10 @@ header nav button svg,.topActions button svg{width:20px;height:20px}
 
 /* Keep the close control flush with the top right of the surface. */
 .dialogtitle{padding-right:26px}
-:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]){position:absolute;inset:0 0 auto auto;z-index:3;display:grid;place-items:center;width:46px;height:34px;padding:0;margin:0;border-radius:0;color:#ededf0;transition:background .1s;outline-offset:-3px}
-:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]) svg{width:17px;height:17px}
-:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]):hover:enabled{background:#e81123;color:white}
-:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],#deliveryToast>button[data-act=closeDelivery]):active:enabled{background:#c61020}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],.noticeCard>button.noticeClose){position:absolute;inset:0 0 auto auto;z-index:3;display:grid;place-items:center;width:46px;height:34px;padding:0;margin:0;border-radius:0;color:#ededf0;transition:background .1s;outline-offset:-3px}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],.noticeCard>button.noticeClose) svg{width:17px;height:17px}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],.noticeCard>button.noticeClose):hover:enabled{background:#e81123;color:white}
+:is(.dialogtitle>button[data-act=close],#fly .flyTitle>button[data-act=dismiss],.noticeCard>button.noticeClose):active:enabled{background:#c61020}
 dialog:has(.preferences){margin:0 0 0 auto;inset:0 0 0 auto;border-radius:0;max-height:100dvh;height:100dvh;width:min(648px,96vw);padding:0;background:#222225;border-width:0 0 0 1px;box-shadow:-12px 0 64px #0006;overflow:hidden}
 dialog:has(.preferences) .modal{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
 dialog:has(.preferences) .dialogtitle{margin:0;padding:24px 56px 23px 26px;border-bottom:1px solid var(--line)}

@@ -1,6 +1,6 @@
 {
   "productName": "PicO",
-  "version": "0.12.2",
+  "version": "0.13.0",
   "identifier": "app.pico.fototisch",
   "plugins": {
     "updater": {
@@ -19,6 +19,7 @@
       {
         "label": "main",
         "title": "PicO",
+        "decorations": false,
         "width": 1380,
         "height": 875,
         "minWidth": 948,

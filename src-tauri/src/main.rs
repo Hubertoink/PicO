@@ -11,6 +11,7 @@ mod library;
 mod luts;
 mod meta;
 mod overlay;
+mod people;
 mod photo;
 mod rename;
 mod retouch;
@@ -222,8 +223,14 @@ async fn ai_key(key: String) -> Cmd<serde_json::Value> {
     assistant::set(key).map_err(explain)
 }
 #[tauri::command]
-async fn ai_selection(image: String, subject: String) -> Cmd<Vec<[f32; 2]>> {
-    assistant::suggest(image, subject).await.map_err(explain)
+async fn person_mask(data: Data<'_>, id: String, crop: Edit) -> Cmd<String> {
+    let lib = data.inner().clone();
+    worker(move || {
+        let bytes = lib.preview(&id, 1800)?;
+        let cropped = photo::render_quality(bytes, &crop, None, None, 95)?;
+        people::segment(&cropped)
+    })
+    .await
 }
 
 fn main() {
@@ -276,7 +283,7 @@ fn main() {
             server_info,
             ai_status,
             ai_key,
-            ai_selection,
+            person_mask,
             grade::ai_adjust,
             grade::cancel_adjustment,
             retouch::retouch_prepare,

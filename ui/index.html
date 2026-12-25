@@ -17,13 +17,14 @@
 <link rel="stylesheet" href="aufnahme.css">
 <link rel="stylesheet" href="portraet.css">
 <link rel="stylesheet" href="regler.css">
+<link rel="stylesheet" href="rahmen.css">
 </head>
 <body class="start">
 <div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
-<header>
-  <div class="brand">
+<header data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
     <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
-      <circle cx="18" cy="18" r="15" fill="#ff814d"/>
+      <circle cx="18" cy="18" r="15" fill="var(--brand,#ff814d)"/>
       <path d="M12.45 18 15.23 13.2H20.77L23.55 18 20.77 22.8H15.23Z" fill="#1e1e20"/>
       <defs><path id="blade" d="M3 13.2H20.8"/></defs>
       <g stroke="#1e1e20" stroke-width="1.55"><use href="#blade"/><use href="#blade" transform="rotate(60 18 18)"/><use href="#blade" transform="rotate(120 18 18)"/><use href="#blade" transform="rotate(180 18 18)"/><use href="#blade" transform="rotate(240 18 18)"/><use href="#blade" transform="rotate(300 18 18)"/></g>
@@ -37,7 +38,7 @@
     <button data-mode="looks" data-i="magic" title="Looks"></button>
     <button id="grade" data-i="stars" data-mode="ai" title="KI anpassen" aria-label="KI anpassen"></button>
   </nav>
-  <div class="topActions">
+  <div class="topActions" data-tauri-drag-region>
     <div id="editActions">
       <button data-act="undo" data-i="undo" title="Rückgängig (Strg+Z)"></button>
       <button data-act="redo" data-i="redo" title="Wiederholen (Strg+Y)"></button>
@@ -48,6 +49,11 @@
     </div>
     <button data-act="settings" data-i="gear" title="Einstellungen" disabled></button>
     <button id="share" data-act="share" data-i="share" title="Exportieren" aria-haspopup="true"></button>
+  </div>
+  <div id="windowBar" role="group" aria-label="Fenster">
+    <button data-window="minimize" title="Minimieren" aria-label="Minimieren"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+    <button data-window="toggleMaximize" title="Maximieren" aria-label="Maximieren"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2"/></svg></button>
+    <button data-window="close" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
   </div>
 </header>
 <div id="welcome">
@@ -66,13 +72,14 @@
   <div id="rail" role="toolbar" aria-label="Fotoaktionen" aria-orientation="vertical">
     <button id="libraryButton" data-act="library" data-i="photos" title="Ordner und Auswahl" aria-controls="left" aria-expanded="false"></button>
     <button data-act="pick" title="Zur Auswahl hinzufügen (A)"></button>
+    <button data-act="reject" data-i="reject" title="Aussortieren (X)" aria-keyshortcuts="X"></button>
     <button data-act="tag" data-i="tag" title="Tags hinzufügen und verwalten (T)" aria-keyshortcuts="T" aria-controls="left" aria-expanded="false"></button>
     <button data-act="more" data-i="more" title="Weitere Fotoaktionen" aria-haspopup="true"></button>
   </div>
   <aside id="left" aria-label="Bibliothek">
     <div class="sidebody">
       <div class="title">Ordner <button data-act="open" title="Ordner öffnen" data-i="plus"></button></div>
-      <button id="folder" data-act="folders" title="Ordner wechseln"></button>
+      <div id="folderList" role="group" aria-label="Ordner"></div>
       <button id="sideCamera" data-i="camera" data-act="camera" aria-haspopup="true">Kamera abgleichen</button>
       <div id="filters"></div>
       <button id="trashBatch" data-act="trashBatch" data-i="trash" hidden></button>
@@ -151,6 +158,7 @@
 <script src="aufnahme.js"></script>
 <script src="portraet.js"></script>
 <script src="regler.js"></script>
+<script src="rahmen.js"></script>
 <script src="pico.js"></script>
 </body>
 </html>

@@ -3,11 +3,30 @@ let appInfo,availableUpdate=null,checkingUpdate=false,updateText='';
 function keyStorageNote(){
   return appInfo.system==='linux'?'PicO speichert den Schlüssel über Secret Service im entsperrten Systemschlüsselbund.':'PicO speichert den Schlüssel in der Windows-Anmeldeinformationsverwaltung.';
 }
+function updateHeadline(){
+  return '<span class="deliveryHeadline">'+ic('rotate',23)+'<strong>PicO '+esc(availableUpdate)+' ist verfügbar</strong></span>';
+}
+function notifyUpdate(){
+  const card=document.createElement('div');
+  card.id='updateToast';card.className='success';
+  card.innerHTML=updateHeadline()+
+    '<button class="noticeClose" aria-label="Meldung schließen">'+ic('cross',16)+'</button>'+
+    '<button class="updateLink">Update ansehen '+ic('right',13)+'</button>';
+  card.querySelector('.noticeClose').onclick=()=>closeNoticeCard(card);
+  card.querySelector('.updateLink').onclick=()=>{
+    if(busy||dlg.open)return;
+    card.remove();settings('updates');
+  };
+  mountNotice(card);
+}
 function showUpdateState(){
   document.body.classList.toggle('hasUpdate',!!availableUpdate);
   const el=$('#updateState');
   if(!el)return;
   el.textContent=checkingUpdate?'Suche nach Updates …':updateText||'Du kannst jederzeit auf GitHub nach einer neuen Version suchen.';
+  if(!checkingUpdate&&availableUpdate&&updateText.startsWith('PicO '+availableUpdate)){
+    el.innerHTML='<span class="noticeCard" style="display:block">'+updateHeadline()+'</span>';
+  }
   $('#updateCheck').disabled=checkingUpdate;
   $('#updateInstall').hidden=!availableUpdate||!appInfo.installable;
   $('#updateInstall').disabled=checkingUpdate;
@@ -18,7 +37,8 @@ async function checkUpdates(background=false){
   try{
     availableUpdate=await invoke('check_update');
     updateText=availableUpdate?'PicO '+availableUpdate+' ist verfügbar.':'PicO ist auf dem neuesten Stand.';
-    if(availableUpdate&&background&&!dlg.open)toast('PicO '+availableUpdate+' verfügbar · Einstellungen → Updates');
+    $('#updateToast')?.remove();
+    if(availableUpdate&&background)notifyUpdate();
   }catch(error){availableUpdate=null;updateText=String(error)}
   finally{checkingUpdate=false;showUpdateState()}
 }
@@ -48,6 +68,7 @@ async function installUpdate(){
   }
 }
 function updatesPage(panel){
+  $('#updateToast')?.remove();
   panel.innerHTML='<h3>Updates</h3><div class="updateCard"><img src="icon.svg" width="36" height="36" alt="">'+
     '<div><b>PicO '+esc(appInfo.version)+'</b><small>'+(appInfo.system==='linux'?'Linux · '+(appInfo.installable?'AppImage':'lokaler Build'):'Windows · x64')+'</small></div></div>'+
     '<p role="status" id="updateState"></p><progress id="updateProgress" max="100" hidden></progress>'+

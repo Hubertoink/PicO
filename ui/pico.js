@@ -143,7 +143,7 @@ function show(){
   }).catch(err=>{if(job===sequence){$('#stage').classList.add('unavailable');toast(String(err))}});
 }
 function sidebar(empty){
-  $('#folder').innerHTML=ic('folder',18)+'<span>'+esc(project.name)+'</span>'+ic('down',15);
+  drawFolders();
   drawDiscard();
   $('#filters').innerHTML=['Alle Fotos','Ausgewählt','Aussortiert'].map((s,i)=>
     '<button data-filter="'+i+'" class="'+(project.filter===i?'active':'')+'">'+ic(['photos','pick','reject'][i])+s+'<small>'+project.photos.filter(f=>!i||f.flag===i).length+'</small></button>').join('');
@@ -164,7 +164,10 @@ function drawFlags(){
   pick.title=p.flag===1?'Auswahl aufheben (A)':'Zur Auswahl hinzufügen (A)';
   pick.setAttribute('aria-label',pick.title);
   pick.setAttribute('aria-pressed',String(p.flag===1));
-  $('#rail [data-act=more]').classList.toggle('out',p.flag===2);
+  const reject=$('#rail [data-act=reject]');
+  reject.title=p.flag===2?'Zurücklegen (X)':'Aussortieren (X)';
+  reject.setAttribute('aria-label',reject.title);
+  reject.setAttribute('aria-pressed',String(p.flag===2));
   $('[data-act="undo"]').disabled=!historyOf(p).past.length;
   $('[data-act="redo"]').disabled=!historyOf(p).future.length;
 }
@@ -283,7 +286,7 @@ function localTools(){
   const tool=(name,text)=>'<button data-tool="'+name+'" aria-pressed="'+(paintMode===name)+'">'+text+'</button>';
   return '<div class="segments">'+tool('add','Pinsel')+tool('erase','Radierer')+tool('pan','Hand')+'</div>'+
     '<label class="slider"><span>Pinselgröße</span><output id="diameter">'+brushSize+' %</output><input id="brush" type="range" min="1" max="40" value="'+brushSize+'"></label>'+
-    '<button data-act="suggest" class="outline">'+ic('magic')+'Mit OpenAI auswählen</button>'+
+    '<button data-act="suggest" class="outline">'+ic('magic')+'Personen auswählen</button><small class="localHint">Lokal auf diesem Gerät · PPHumanSeg</small>'+
     '<div class="maskopts"><button data-act="overlay" aria-pressed="'+displayMask+'">Maske zeigen</button><button data-act="invert" aria-pressed="'+p.e.invert+'">Umkehren</button></div>'+
     '<div class="segments"><button data-act="blur" aria-pressed="'+(p.e.local<0)+'">Weichzeichnen</button><button data-act="focus" aria-pressed="'+(p.e.local>0)+'">Schärfen</button></div>'+
     slider(['local','Stärke',1,100])+slider(['feather','Weiche Kante',0])+
@@ -359,6 +362,7 @@ function overlay(){
   if(stroke)active.push(stroke);
   for(const path of active){
     ctx.globalCompositeOperation=path.erase?'destination-out':'source-over';
+    if(path.matte){paintMatte(ctx,path,w,h,'#ff3b34');continue}
     ctx.beginPath();
     for(const [x,y] of path.points)ctx.lineTo(x*w,y*h);
     if(!path.radius){ctx.closePath();ctx.fill()}
@@ -399,48 +403,39 @@ $('#picture').addEventListener('lostpointercapture',()=>{
   if(path.erase&&!p.e.mask.length)return;
   adjust({mask:[...p.e.mask,path]});overlay();
 });
-let aiView=null;
-async function aiDialog(){
-  if(!openMask())return;
-  const f=p,job=sequence;
-  const [status,source]=await Promise.all([invoke('ai_status'),getImage(f,1800,{...f.e,mask:[]})]);
-  if(job!==sequence||p!==f||!openMask())return;
-  // Strip all metadata by encoding only the rendered crop into a fresh canvas.
-  const a=Math.min(1,1024/Math.max(source.width,source.height));
-  const view=surface(source.width*a,source.height*a);
-  view.getContext('2d').drawImage(source,0,0,view.width,view.height);
-  aiView=view.toDataURL('image/jpeg',.84);
-  const credentials=status.available?
-    '<div class="verified">'+ic('check')+(status.saved?'Schlüssel in Windows gespeichert':'OPENAI_API_KEY verfügbar')+(status.saved?'<button data-act="forgetAi">Entfernen</button>':'')+'</div>':
-    '<form id="openai"><input id="apiToken" type="password" placeholder="OpenAI-API-Schlüssel" autocomplete="new-password" required><button class="outline">Lokal speichern</button></form><small>'+keyStorageNote()+'</small>';
-  dialog('Bereich mit OpenAI auswählen',
-    '<img class="aiPreview" alt="Genau diese Vorschau wird gesendet" src="'+aiView+'">'+
-    '<label class="aiLabel">Welches Motiv soll markiert werden?<input id="target" maxlength="180" value="Das Hauptmotiv im Vordergrund"></label>'+
-    '<div class="aiOptions"><button data-subject="Das Hauptmotiv im Vordergrund">Motiv</button><button data-subject="Das größte sichtbare Gesicht">Gesicht</button></div>'+
-    credentials+'<p>Nur auf deinen Klick sendet PicO dieses JPEG ('+view.width+' × '+view.height+', ohne EXIF) und den Text an OpenAI. Die Anfrage an GPT-5.4 mini kann API-Kosten verursachen.</p>'+
-    '<p>Die vorgeschlagene Kontur kann ungenau sein. Prüfe und korrigiere sie mit dem Pinsel. Sie ersetzt die aktuelle Maske erst nach deiner Bestätigung.</p>'+
-    '<div class="actions"><button data-act="close">Abbrechen</button><button class="primary" data-act="sendAi" '+(!status.available?'disabled':'')+'>Vorschau senden</button></div>');
-  if($('#openai'))$('#openai').onsubmit=async ev=>{
-    ev.preventDefault();const key=$('#apiToken').value,target=$('#target').value;
-    if(!key.trim())return;$('#apiToken').value='';
-    try{await invoke('ai_key',{key});await aiDialog();$('#target').value=target}catch(err){problem(err)}
-  };
+function paintMatte(ctx,path,w,h,color){
+  const pixels=atob(path.matte),size=Math.sqrt(pixels.length);
+  const c=surface(size,size),g=c.getContext('2d');
+  g.fillStyle=color;g.fillRect(0,0,size,size);
+  const rgba=g.getImageData(0,0,size,size);
+  for(let i=0;i<pixels.length;i++)rgba.data[4*i+3]=pixels.charCodeAt(i);
+  g.putImageData(rgba,0,0);
+  const [[x,y],[u,v],[s,t]]=path.points;
+  ctx.save();
+  ctx.transform((u-x)*w,(v-y)*h,(s-x)*w,(t-y)*h,x*w,y*h);
+  ctx.drawImage(c,0,0,1,1);
+  ctx.restore();
 }
-async function sendAi(){
-  const subject=$('#target').value.trim(),image=aiView;
-  if(!subject){$('#target').focus();return}
-  busy=true;
-  dialog('Kontur wird ermittelt','<p>OpenAI analysiert die freigegebene Vorschau.</p><progress></progress>',false);
+async function personMask(){
+  if(!openMask()||busy)return;
+  maskDraft=null;busy=true;
+  dialog('Personen erkennen','<p>PicO prüft den Bildausschnitt lokal auf diesem Gerät.</p><progress></progress>',false);
   try{
-    const points=await invoke('ai_selection',{image,subject});
-    maskDraft=coordinates(p,p.e).store({points,radius:0,erase:false});
-    const img=new Image();img.src=image;await img.decode();
-    const c=surface(img.width,img.height),ctx=c.getContext('2d');ctx.drawImage(img,0,0);
-    ctx.beginPath();for(const [x,y] of points)ctx.lineTo(x*img.width,y*img.height);
-    ctx.closePath();ctx.fillStyle='#ff713b66';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();
-    dialog('Kontur prüfen','<img class="aiPreview check" src="'+c.toDataURL()+'" alt="Vorgeschlagene Kontur"><p>Orange markiert das erkannte Motiv. Nach dem Übernehmen kannst du die Auswahl korrigieren und die Stärke anpassen.</p>'+
-      '<button class="outline" data-use="background">Hintergrund weichzeichnen</button><button class="outline" data-use="blur">Markierten Bereich weichzeichnen</button><button class="outline" data-use="focus">Markierten Bereich schärfen</button><button class="outline" data-act="close">Verwerfen</button>');
-  }finally{busy=false;aiView=null}
+    // Use the ungraded crop so looks, overlays and existing edits cannot hide the subject.
+    const crop=Object.fromEntries(categoryKeys('crop').map(k=>[k,p.e[k]]));
+    const matte=await invoke('person_mask',{id:p.id,crop});
+    const source=$('#photo'),scale=Math.min(1,1024/Math.max(source.width,source.height));
+    const c=surface(source.width*scale,source.height*scale),ctx=c.getContext('2d');
+    ctx.drawImage(source,0,0,c.width,c.height);
+    const path={matte,points:[[0,0],[1,0],[0,1]],radius:0,erase:false};
+    maskDraft=coordinates(p,p.e).store(path);
+    ctx.globalAlpha=.55;
+    paintMatte(ctx,path,c.width,c.height,'#ff496e');
+    dialog('Personenmaske prüfen','<img class="aiPreview check" src="'+c.toDataURL('image/jpeg',.92)+'" alt="Erkannte Personen in Rosa">'+
+      '<p>Rosa markiert erkannte Personen. Mit Pinsel und Radierer kannst du die Auswahl anschließend korrigieren.'+
+      (p.e.mask.length?' Beim Übernehmen wird die bisherige Maske ersetzt.':'')+'</p>'+
+      '<button class="outline" data-use="background">Hintergrund weichzeichnen</button><button class="outline" data-use="blur">Personen weichzeichnen</button><button class="outline" data-use="focus">Personen schärfen</button><button class="outline" data-act="close">Verwerfen</button>');
+  }finally{busy=false}
 }
 function metrics(){
   if(!stats||!$('#hist'))return;
@@ -603,12 +598,16 @@ async function openWorkspace(found){
     const info=[photos.length+' Fotos',found.raw?found.raw+' RAW ausgelassen':'',found.skipped?found.skipped+' nicht lesbar':'',missing.length?missing.length+' ältere Quellen nicht erreichbar':''].filter(Boolean);
     toast(info.join(' · '));
 }
-function folders(){
-  if(dlg.open){
-    dlg.close();
-    if(!$('#layout').classList.contains('wide'))library();
-  }
-  menu('#folder','folders',menuTitle('Arbeitstische')+session.projects.map((x,i)=>'<div class="row"><button data-project="'+i+'">'+ic('folder')+'<span>'+esc(x.name)+' · '+x.photos.length+'<small>'+esc(x.path)+'</small></span></button><button data-remove="'+i+'" title="Arbeitstisch entfernen">'+ic('cross')+'</button></div>').join('')+'<button class="outline" data-act="open">'+ic('folderPlus')+'Ordner öffnen</button><p>Öffne denselben Ordner erneut, um weitere Aufnahmen einzulesen. Bearbeitungen für unveränderte Fotos bleiben erhalten.</p>','left');
+function drawFolders(){
+  const list=$('#folderList');
+  const previous=list.scrollTop;
+  list.innerHTML=session.projects.map((folder,i)=>{
+    const label=esc(folder.name),active=folder===project;
+    return '<div class="folderRow"><button data-project="'+i+'" aria-current="'+active+'" title="'+esc(folder.path)+'">'+
+      ic('folder',18)+'<span>'+label+'</span><small>'+folder.photos.length+'</small></button>'+
+      '<button data-remove="'+i+'" title="Arbeitstisch entfernen" aria-label="Arbeitstisch '+label+' entfernen">'+ic('cross',14)+'</button></div>';
+  }).join('');
+  list.scrollTop=previous;
 }
 function help(){
   dialog('PicO · '+appInfo.version,'<p>Ein Klick im Raster öffnet das Foto. Die Bearbeitung bleibt auf diesem Rechner. Zum Aktualisieren eines Ordners einfach denselben Ordner erneut öffnen.</p>'+
@@ -632,7 +631,7 @@ async function transfer(){
   try{
     const dest=local?await invoke('export_folder'):server.base;
     if(!dest)return;
-    $('#deliveryNotice').replaceChildren();
+    $('#deliveryToast')?.remove();
     const rows=[];
     fly.inert=false;
     menu('#share','delivery','<strong>'+(local?'Lokaler Export':'Import nach Immich')+'</strong><p id="progress"></p><progress max="'+files.length+'" value="0"></progress><button class="outline" data-act="stop">Nach diesem Foto anhalten</button>');
@@ -720,7 +719,7 @@ const actions={
   bandreset:()=>adjust({['h'+band]:0,['s'+band]:0,['l'+band]:0}),
   noLook:()=>resetCategory('look'),
   fine:()=>{fine=!fine;panel();drawLooks()},
-  suggest:aiDialog,sendAi,forgetAi:async()=>{await invoke('ai_key',{key:''});await aiDialog()},
+  suggest:personMask,
   overlay:()=>{displayMask=!displayMask;panel();overlay()},
   invert:()=>adjust({invert:!p.e.invert}),
   blur:()=>adjust({local:-Math.abs(p.e.local||45)}),focus:()=>adjust({local:Math.abs(p.e.local||45)}),
@@ -732,7 +731,7 @@ const actions={
   camera:()=>cameraMenu('detect'),trashBatch:()=>confirmTrash(true),trashPhoto:()=>confirmTrash(false),
   shotInfo:shotMenu,shotPick:()=>flag(p,1),shotReject:()=>flag(p,2),
   include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||changed(f.e)))f.flag=1;show();save();exportMenu()},
-  open:openFolder,folders,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
+  open:openFolder,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
   import:()=>overview(false),export:()=>overview(true),stop:()=>{cancelled=true},similar:scanSimilar,
   pick:()=>flag(p,1),reject:()=>flag(p,2),prev:()=>step(-1),next:()=>step(1),
   reset:()=>adjust(neutral()),undo:()=>undo(false),redo:()=>undo(true),
@@ -762,10 +761,9 @@ document.addEventListener('click',async ev=>{
   if(d.suggestTag!=null){applyTag(d.suggestTag);return}
   if(d.resetGroup){resetCategory(d.resetGroup);return}
   if(d.resetKey){adjust({[d.resetKey]:defaults[d.resetKey]});return}
-  if(d.subject){$('#target').value=d.subject;return}
   if(d.use&&maskDraft){
     dlg.close();displayMask=true;paintMode='add';
-    adjust({mask:[maskDraft],invert:d.use==='background',local:d.use==='focus'?55:-45});maskDraft=null;return;
+    adjust({mask:[maskDraft],feather:6,invert:d.use==='background',local:d.use==='focus'?55:-45});maskDraft=null;return;
   }
   if(d.band!=null){band=+d.band;panel();return}
   if(d.tool){paintMode=d.tool;panel();overlay();return}
@@ -780,13 +778,18 @@ document.addEventListener('click',async ev=>{
   if(d.filter!=null){dlg.close();project.filter=+d.filter;$('#search').value='';show();save()}
   if(d.go!=null)choose(project.photos[d.go]);
   if(d.flag)flag(project.photos[d.idx],+d.flag);
-  if(d.project!=null){dlg.close();await activate(session.projects[d.project].id)}
+  if(d.project!=null){
+    const folder=session.projects[d.project];
+    if(folder!==project)await activate(folder.id);
+    else hideFloating();
+    return;
+  }
   if(d.remove!=null){
-    dialog('Arbeitstisch entfernen?','<p>Die lokalen Vorschauen, die Auswahl, lokale KI-Kopien und alle Bearbeitungen für „'+esc(session.projects[d.remove].name)+'“ werden aus PicO entfernt. Deine Originaldateien bleiben erhalten.</p><div class="actions"><button data-act="folders">Zurück</button><button class="primary" data-confirm="'+d.remove+'">Entfernen</button></div>');
+    dialog('Arbeitstisch entfernen?','<p>Die lokalen Vorschauen, die Auswahl, lokale KI-Kopien und alle Bearbeitungen für „'+esc(session.projects[d.remove].name)+'“ werden aus PicO entfernt. Deine Originaldateien bleiben erhalten.</p><div class="actions"><button data-act="close">Zurück</button><button class="primary" data-confirm="'+d.remove+'">Entfernen</button></div>');
   }
   if(d.confirm!=null){
     const removed=session.projects.splice(+d.confirm,1)[0];dlg.close();
-    if(removed===project)await activate(session.projects[0]?.id);else await save();
+    if(removed===project)await activate(session.projects[0]?.id);else {drawFolders();await save()}
     if(!saveError)await invoke('forget_folder',{folder:removed.id});
     return;
   }
@@ -857,7 +860,7 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
       if(preset.edit?.overlay!=null)preset.edit.overlay_free??=false;
     }
     server=await invoke('server_info');
-    applyBackground();
+    applyAccent();applyBackground();
     group=session.group??'light';ready=true;$('header [data-act=settings]').disabled=false;
     await activate(session.active);
     if(prefs().autoUpdate)checkUpdates(true);
@@ -874,7 +877,7 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
       await win.destroy();
     });
   }catch(err){
-    ready=false;document.querySelectorAll('header button, #welcome button').forEach(b=>b.disabled=true);
+    ready=false;document.querySelectorAll('header button:not([data-window]), #welcome button').forEach(b=>b.disabled=true);
     problem('PicO konnte die lokalen Daten nicht öffnen. '+err);
   }
 })();

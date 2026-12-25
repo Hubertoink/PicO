@@ -70,6 +70,7 @@ document.addEventListener('keydown',ev=>{
   if(ev.key==='Escape'){
     if(!fly.hidden){ev.preventDefault();if(!busy)hideMenu(true)}
     else if($('#deliveryToast')){ev.preventDefault();closeDeliveryToast()}
+    else if($('#updateToast')){ev.preventDefault();closeNoticeCard($('#updateToast'))}
     else if($('#left').dataset.view||!$('#tagEntry').hidden){
       ev.preventDefault();
       const btn=$('#left').dataset.view==='tags'?$('#rail [data-act=tag]'):$('#libraryButton');
@@ -126,9 +127,7 @@ document.getElementById('tagForm').onsubmit=ev=>{
 };
 document.getElementById('tag').oninput=tagSuggestions;
 function moreActions(){
-  const reject=p.flag===2?'Zurücklegen':'Aussortieren';
   menu('[data-act=more]','more',
-    '<button class="menuRow" data-act="reject">'+ic('reject')+reject+'<kbd>X</kbd></button>'+
     (p.imported&&!p.missing?'<button class="menuRow" data-act="trashPhoto">'+ic('trash')+'In den Papierkorb<kbd>Entf</kbd></button>':'')+
     '<button class="menuRow" data-act="similar">'+ic('stack')+'Ähnliche Fotos</button>'+
     '<button class="menuRow" data-act="background">'+ic('image')+'Hintergrund'+ic('right',14)+'</button>'+
@@ -292,14 +291,23 @@ function freezeWorkspace(locked){
   $('#layout').inert=locked;
 }
 
-function closeDeliveryToast(){
-  const card=$('#deliveryToast');
+function closeNoticeCard(card){
   if(!card||card.inert)return;
-  if(card.contains(document.activeElement))$('#share').focus({preventScroll:true});
+  if(card.contains(document.activeElement))$(card.id==='updateToast'?'header [data-act=settings]':'#share').focus({preventScroll:true});
   card.inert=true;
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)card.remove();
   else card.classList.add('leaving');
 }
+function mountNotice(card){
+  card.classList.add('noticeCard');
+  card.onanimationend=e=>{
+    if(e.animationName==='deliveryTimer')closeNoticeCard(card);
+    if(e.animationName==='deliveryOut')card.remove();
+  };
+  document.getElementById(card.id)?.remove();
+  $('#deliveryNotice').append(card);
+}
+function closeDeliveryToast(){closeNoticeCard($('#deliveryToast'))}
 function showDeliveryToast(local,destination,rows,openCount){
   const failed=rows.filter(r=>r.failed).length;
   const repeated=local?0:rows.filter(r=>!r.failed&&r.result.startsWith('schon')).length;
@@ -322,17 +330,13 @@ function showDeliveryToast(local,destination,rows,openCount){
   card.className=warning?'attention':'success';
   card.innerHTML='<div class="deliveryHeadline">'+ic(warning?'info':'pick',24)+
     '<strong>'+esc(title)+'</strong></div>'+
-    '<button data-act="closeDelivery" aria-label="Meldung schließen">'+ic('cross',16)+'</button>'+
+    '<button class="noticeClose" data-act="closeDelivery" aria-label="Meldung schließen">'+ic('cross',16)+'</button>'+
     '<details><summary>'+(stats.length?'<span>'+stats.join(' · ')+'</span>':'')+
     '<span>Details '+ic('down',13)+'</span></summary>'+
     '<div class="results"><p>'+esc(destination)+'</p>'+
     rows.map(r=>'<div class="'+(r.failed?'note':'')+'"><b>'+esc(r.f.name)+'</b><span>'+esc(r.result)+'</span></div>').join('')+
     (failed&&!local?'<p>Beim Wiederholen überspringt PicO bestätigte Uploads und versucht fehlende Tags erneut.</p>':'')+
     '</div></details>';
-  card.onanimationend=e=>{
-    if(e.animationName==='deliveryTimer')closeDeliveryToast();
-    if(e.animationName==='deliveryOut')card.remove();
-  };
-  $('#deliveryNotice').replaceChildren(card);
+  mountNotice(card);
 }
 

@@ -31,6 +31,7 @@ const backdropTones={black:['Schwarz','#101012'],coal:['Anthrazit','#202023'],sl
 function prefs(){
   const v=session.prefs||{};
   return {
+    accent:/^#[0-9a-f]{6}$/i.test(v.accent)?v.accent.toLowerCase():'#ffa365',
     autoUpdate:v.autoUpdate===true,
     quality:Number.isInteger(v.quality)&&v.quality>=60&&v.quality<=100?v.quality:96,
     suffix:v.suffix!==false,tags:v.tags!==false,
@@ -61,7 +62,7 @@ const prefPages={
   openai:['OpenAI',ic('ai',20),openAIPage],
   export:['Export',ic('download',20),exportPage],
   names:['Dateinamen',ic('pencil',20),namesPage],
-  background:['Hintergrund',ic('image',20),backgroundPage],
+  background:['Darstellung',ic('sliders',20),backgroundPage],
   updates:['Updates',ic('rotate',20),updatesPage]
 };
 function settings(page='immich'){
@@ -138,7 +139,7 @@ function keyNote(){
   return '<div class="prefNote">'+ic('key')+'<span>'+keyStorageNote()+'</span></div>';
 }
 function openAIPage(panel){
-  panel.innerHTML='<h3>OpenAI</h3><p>Ein Schlüssel für „KI anpassen“, Motivauswahl und Retusche. Bilder werden erst nach deiner Bestätigung gesendet. Dabei können API-Kosten entstehen.</p>'+
+  panel.innerHTML='<h3>OpenAI</h3><p>Ein Schlüssel für „KI anpassen“ und Retusche. Bilder werden erst nach deiner Bestätigung gesendet. Dabei können API-Kosten entstehen.</p>'+
     '<form id="credentials" autocomplete="off"><div class="verified" id="aiState" role="status">Status wird geladen …</div>'+
     '<label>API-Schlüssel<input type="password" id="openAISecret" autocomplete="new-password" placeholder="Schlüssel einfügen" required></label>'+
     '<div id="authError" role="alert"></div><div class="actions"><button type="button" id="clearAI" hidden>Entfernen</button><button class="primary">Schlüssel speichern</button></div></form>'+
@@ -192,9 +193,10 @@ function autoSaveNote(){
   return '<div class="prefNote">'+ic('check')+'Änderungen werden automatisch gespeichert.</div>';
 }
 function backgroundPage(panel){
-  panel.innerHTML='<h3>Hintergrund</h3><p>Wähle die Fläche hinter dem Foto für „Bearbeiten“ und „Looks“. Die Einstellung gilt für alle Ordner und hat keinen Einfluss auf den Export.</p>'+
+  panel.innerHTML='<h3>Darstellung</h3><h4>Akzentfarbe</h4>'+accentChoices()+
+    '<h4>Hintergrund</h4><p>Wähle die Fläche hinter dem Foto für „Bearbeiten“ und „Looks“. Die Einstellung gilt für alle Ordner und hat keinen Einfluss auf den Export.</p>'+
     backgroundOptions()+'<p>Du kannst den Hintergrund auch direkt über die drei Punkte links im Editor wechseln.</p>'+autoSaveNote();
-  bindBackground(panel);
+  bindAccent(panel);bindBackground(panel);
 }
 function namesPage(panel){
   panel.innerHTML='<h3>Dateinamen</h3><p>Klicke oben neben dem PicO-Logo auf den Dateinamen, um Datum, Uhrzeit oder eine Nummer einzufügen.</p>'+

@@ -5,6 +5,7 @@
       {
         "label": "main",
         "title": "PicO QA",
+        "decorations": false,
         "width": 1340,
         "height": 820,
         "visible": false,

@@ -1,0 +1,72 @@
+/* The existing editor header doubles as the draggable window frame. */
+header{--caption:clamp(34px,3vw,44px)}
+.brand>svg,.brand>b{pointer-events:none}
+header .topActions{margin-right:calc(3 * var(--caption) + 2px);min-width:max-content}
+#windowBar{display:flex;position:absolute;inset:0 0 0 auto;align-items:stretch}
+#windowBar::before{content:"";height:18px;width:1px;background:#ffffff20;align-self:center;margin-right:5px}
+#windowBar button{width:var(--caption);padding:0;border-radius:0;color:#d5d4db;outline-offset:-3px}
+#windowBar button:hover{background:#ffffff10;color:white}
+#windowBar button[data-window=close]:hover{background:#e81123}
+#windowBar svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round}
+@media(max-width:1210px){
+  body.editing header nav button{width:clamp(42px,4.6vw,54px)}
+}
+@media(max-width:1020px){
+  header .topActions{gap:1px}
+  #editActions .line{margin:0 1px}
+  body.editing .brand{gap:5px}
+  body.editing #nameButton{min-width:0;margin:0;padding-right:19px}
+  body.editing #nameButton .pen{right:1px}
+}
+
+/* Library */
+#folderList{display:grid;gap:3px;margin-bottom:10px;overflow:auto;max-height:clamp(110px,26vh,280px);scrollbar-width:thin}
+.folderRow{display:flex;align-items:center;border-radius:8px;min-width:0;min-height:36px}
+.folderRow:has([aria-current=true]){background:var(--tint)}
+.folderRow:hover{background:#ffffff0c}
+.folderRow button{min-width:0;gap:8px;outline-offset:-2px}
+.folderRow [data-project]{flex:1;justify-content:start;padding:9px 0 9px 9px;font-size:12px;color:#c7c7ce}
+.folderRow [data-project][aria-current=true]{font-weight:550;color:white}
+.folderRow [aria-current=true] svg{color:var(--accent)}
+.folderRow [data-project] span{text-align:left;overflow:hidden;overflow-wrap:anywhere;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.folderRow small{margin-left:auto;font-size:11px;color:#bdbdc4;font-weight:400}
+.folderRow [data-remove]{opacity:0;padding:6px;margin:0 2px}
+.folderRow:is(:hover,:focus-within) [data-remove]{opacity:.85}
+.folderRow [data-remove]:hover{background:#ff617d26;color:#ffb6bf}
+@media(hover:none){.folderRow [data-remove]{opacity:1}}
+#rail button[data-act=reject][aria-pressed=true]{background:#ff8c9a15;color:#ff9daf}
+#rail button[data-act=reject][aria-pressed=true] path:first-child{opacity:.42}
+.localHint{display:block;color:var(--muted);font-size:11px;text-align:center;margin:5px 0 12px}
+
+/* Accent palette. Pink editing indicators and image controls keep their own meaning. */
+:root{--tint:color-mix(in srgb,var(--accent) 12%,transparent)}
+#prefPanel h4{margin:22px 0 9px;font-weight:600}
+.accentChoices{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px}
+.accentChoices button,.customAccent{display:grid;place-items:center;position:relative;width:28px;height:28px;border-radius:50%;background:var(--swatch);color:#171719;padding:0;outline-offset:3px}
+.accentChoices button:hover:enabled{color:#171719;background:var(--swatch);transform:scale(1.09)}
+.accentChoices button[aria-pressed=false] svg{visibility:hidden}
+.accentChoices button[aria-pressed=true],.customAccent.chosen{box-shadow:0 0 0 2px #252528,0 0 0 3px var(--accent)}
+#prefPanel .customAccent{margin:0;cursor:pointer;background:var(--swatch);color:white}
+.customAccent svg{filter:drop-shadow(0 1px 2px #000b)}
+#prefPanel .customAccent:not(.chosen){background:radial-gradient(circle,#343438 55%,transparent 58%),conic-gradient(#ff98b3,#b391ff,#88bcff,#71d4ca,#cae790,#ffa869,#ff98b3)}
+#prefPanel #customAccent{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0;margin:0;padding:0}
+.customAccent:focus-within{outline:2px solid white}
+:root[data-tinted]{--orange:var(--accent);--brand:var(--accent)}
+[data-tinted] header nav::before{background:var(--tint);box-shadow:inset 0 0 14px var(--tint);border-color:color-mix(in srgb,var(--accent) 36%,transparent)}
+[data-tinted] #share{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 78%,white),var(--accent));color:#191920;border-color:transparent;box-shadow:0 2px 14px var(--tint)}
+[data-tinted] #share:is(:hover:enabled,[aria-expanded=true]){box-shadow:0 1px 15px color-mix(in srgb,var(--accent) 32%,transparent)}
+[data-tinted] .primary{background:var(--accent);color:#191920}
+[data-tinted] .primary:hover:enabled{background:color-mix(in srgb,var(--accent) 82%,white)}
+[data-tinted] .primary:active:enabled{background:color-mix(in srgb,var(--accent) 90%,black)}
+[data-tinted] .toolTabs button[aria-pressed=true]:after{box-shadow:0 0 12px var(--tint)}
+[data-tinted] .prefRail button[aria-pressed=true]:enabled,[data-tinted] .nameTools button[aria-pressed=true],[data-tinted] .backdropOptions [data-background][aria-pressed=true]{background:var(--tint);color:var(--accent)}
+[data-tinted] .qualityLabel output,[data-tinted] .modelName,[data-tinted] .syncHeading svg,[data-tinted] #right .section[aria-expanded=true] svg:first-child{color:var(--accent)}
+[data-tinted] #jpegQuality::-webkit-slider-thumb,[data-tinted] .blend input[type=range]::-webkit-slider-thumb{background:var(--accent)}
+[data-tinted] .syncFill:before{background:linear-gradient(105deg,var(--accent),color-mix(in srgb,var(--accent) 48%,#a1429e),var(--accent))}
+[data-tinted] :is(.maskopts,.effectChoices,.gradeIdeas,.gradeView) button[aria-pressed=true],
+[data-tinted] #lightOnly,[data-tinted] #fly .newPreset:hover{color:var(--accent);background:var(--tint);box-shadow:none;border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+[data-tinted] :is(.filterRow.proposedValue,.blend output,.proposedValue output,.preset small,.variantLabel){color:var(--accent)}
+[data-tinted] #lightOnly:hover:enabled{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+[data-tinted] #faceHint,[data-tinted] #sideCamera:hover,[data-tinted] :is(#sideCamera,#startCamera)[aria-expanded=true]{background:var(--tint)}
+[data-tinted] :is(#tagForm #tag,.retouchForm textarea,.retouchForm select,#imageToken):focus{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+[data-tinted] #tagForm .primary:focus-visible,[data-tinted] #tags button:focus-visible{outline-color:var(--accent)}

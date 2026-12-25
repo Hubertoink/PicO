@@ -36,14 +36,11 @@ aside{background:var(--side);min-height:0;min-width:0}
 .sidebody>*{flex-shrink:0}
 .title{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:1.25px;min-height:30px;margin:0 0 6px 9px}
 .title button{padding:5px}
-#folder,#filters button{width:100%;justify-content:start;padding:10px;font-size:13px;gap:10px;color:#c7c7cc;white-space:nowrap}
-#folder{font-weight:550;color:var(--fg);margin-bottom:13px;padding-inline:7px;gap:7px}
-#folder span,#name,.filename,#details div, #looks small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#folder svg:first-child{color:var(--orange)}
-#folder svg:last-child{margin-left:auto;color:var(--muted)}
+#filters button{width:100%;justify-content:start;padding:10px;font-size:13px;gap:10px;color:#c7c7cc;white-space:nowrap}
+#name,.filename,#details div, #looks small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #filters button{margin:1px 0}
 #filters .active{background:#ffffff10;color:white}
-#filters button:hover,#folder:hover{background:#ffffff12}
+#filters button:hover{background:#ffffff12}
 #filters small{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 hr{border:none;border-top:1px solid var(--line);margin:18px 8px 14px}
 #tags{display:flex;flex-wrap:wrap;gap:7px;padding:4px 8px;font-size:12px;color:var(--muted)}
@@ -185,7 +182,7 @@ progress{accent-color:var(--orange);width:100%;margin-bottom:14px}
 @media (max-width:1100px){
  :root{--left:178px;--right:224px}
  #right{padding-inline:15px}
- #filters button,#folder{font-size:12px;padding:9px 5px;gap:7px}
+ #filters button{font-size:12px;padding:9px 5px;gap:7px}
  .sidebody{padding-inline:9px}
  .foot{padding-inline:14px}
  .bar{margin-inline:12px}
@@ -213,13 +210,11 @@ progress{accent-color:var(--orange);width:100%;margin-bottom:14px}
  .wide .sidebody{padding:8px 10px 0}
  .wide .sidebody>:is(.title,#tags,.grow,hr),#hist{display:none}
  .wide .foot{padding:0 10px}
- .wide #folder{margin-bottom:4px}
  .wide .outline{display:none}
  .wide .sidebody>.title:first-child{display:flex;position:absolute;right:13px;font-size:0;top:61px}
  #filters{display:flex}
  #filters button{font-size:11px;gap:4px;justify-content:center}
  #filters small{margin:0}
- #folder svg:last-child{margin-left:4px}
  .status{margin-top:0}
  #right{flex:none;overflow:visible}
  #looks{grid-template-columns:repeat(4,1fr)}

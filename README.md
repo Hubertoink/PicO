@@ -71,7 +71,7 @@ Unter **Einstellungen → Updates** kannst du GitHub nach neuen Versionen fragen
 
 ## Einstellungen und Dateinamen
 
-Über das Zahnrad oben rechts öffnest du das seitliche Menü. Unter **Immich** und **OpenAI** hinterlegst oder entfernst du die jeweiligen Schlüssel. Der OpenAI-Schlüssel gilt für alle KI-Werkzeuge. Das gewählte Modell gilt auch im Bereich „KI anpassen“.
+Über das Zahnrad oben rechts öffnest du das seitliche Menü. Unter **Immich** und **OpenAI** hinterlegst oder entfernst du die jeweiligen Schlüssel. Der OpenAI-Schlüssel gilt für die Bildanalyse und die Retusche. Die Personenauswahl läuft lokal. Das gewählte Modell gilt auch im Bereich „KI anpassen“.
 
 Unter **Export** stellst du die JPEG-Qualität und den Namenszusatz „-PicO“ für bearbeitete Bilder ein. Die Einstellungen gelten für beide Ausgabeziele. Tags lassen sich beim Immich-Import vorauswählen. Der orangefarbene Exportbutton oben rechts öffnet die Auswahl zwischen Immich und dem lokalen Download.
 
@@ -79,7 +79,13 @@ Bei **Looks**, **Bearbeiten** und **KI anpassen** öffnet ein Klick auf den Date
 
 ## Bedienung
 
-Unter **Einstellungen → Hintergrund** oder direkt im Editor unter **… → Hintergrund** wählst du eine einfarbige Fläche, eine weichgezeichnete Vorschau des Fotos oder das Schachbrett. Vier neutrale Grautöne stehen zur Wahl. PicO startet mit Anthrazit und merkt sich die letzte Auswahl für alle Ordner. Der Hintergrund bleibt beim Export außen vor. Die Fotovorschau zeigt alle vier Ecken des aktuellen Ausschnitts.
+In der Titelleiste ziehst du das Fenster an freien Stellen oder am PicO-Schriftzug. Minimieren, Maximieren und Schließen findest du ganz rechts. Verfügbare Updates erscheinen bei aktivierter Startprüfung als Meldung rechts oben. Mit **Update ansehen** öffnest du die Einstellungen. Die Installation startest du dort separat.
+
+Links stehen die geöffneten Ordner untereinander. Klicke auf eine Zeile zum Wechseln oder auf das kleine × zum Entfernen des Arbeitstisches. Im Fotoeditor stehen **Auswählen** (A) und **Aussortieren** (X) direkt untereinander. Ein zweiter Klick hebt die Markierung auf.
+
+In **Einstellungen → Darstellung** wählst du die Akzentfarbe aus sechs Vorschlägen oder über das Plus frei aus. Dunkle Farben hellt PicO für die Lesbarkeit auf. Rosa Punkte für bearbeitete Werte bleiben erhalten.
+
+Unter **Einstellungen → Darstellung** oder direkt im Editor unter **… → Hintergrund** wählst du eine einfarbige Fläche, eine weichgezeichnete Vorschau des Fotos oder das Schachbrett. Vier neutrale Grautöne stehen zur Wahl. PicO startet mit Anthrazit und merkt sich die letzte Auswahl für alle Ordner. Der Hintergrund bleibt beim Export außen vor. Die Fotovorschau zeigt alle vier Ecken des aktuellen Ausschnitts.
 
 Einfarbig · Foto weichzeichnen · Schachbrett · Hintergrund wechseln
 
@@ -158,13 +164,15 @@ PicO rendert den Vorschlag lokal und zeigt die Werte vor und nach der Anpassung.
 
 Der Vergleich zeigt den aktuellen Bildstand und die KI-Fassung. Die Trennlinie lässt sich verschieben, mit Strg und Mausrad zoomt man in beide Fassungen gleichzeitig. Erst beim Übernehmen entsteht eine lokale JPEG-Kopie in der SQLite-Tabelle `ai_copies`. Die Kopie steht neben dem Ausgangsfoto, erbt die Tags und kann selbst bearbeitet, ausgewählt, exportiert oder zu Immich gesendet werden. Beim Entfernen des Arbeitstisches werden auch seine lokalen KI-Kopien entfernt. Zuvor alle gewünschten Kopien exportieren. Die Vorschläge werden in der App nur im Arbeitsspeicher gehalten. Die Benutzeroberfläche sendet ohne ausdrückliche Freigabe keine OpenAI-Anfrage. Abbrechen beendet das lokale Warten. Bereits ausgelöste API-Kosten können bestehen bleiben.
 
-## Optionale Auswahl mit OpenAI
+## Lokale Personenmaske
 
 Unter **Bearbeiten → Lokale Maske** steht eine manuelle Auswahl mit Pinsel und Radierer zur Verfügung. Pro Foto gibt es eine Maske mit Schärfung oder Weichzeichnung. Hintergrundunschärfe lässt sich über die invertierte Auswahl erzeugen. Das Schärfen hebt vorhandene Konturen hervor und kann verlorene Gesichtsinformationen nicht rekonstruieren.
 
-**Mit OpenAI auswählen** bietet einen Vorschlag für die Umrandung eines einzelnen Motivs. Erst nach Klick auf „Vorschau senden“ gehen die angezeigte JPEG-Vorschau ohne EXIF (maximal 1.024 Pixel Kantenlänge) und die Motivbeschreibung an die OpenAI Responses API. [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) liefert mit [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) die Punkte einer Kontur. Nach der Bestätigung übernimmt PicO diese als lokale Maske. Die [räumliche Genauigkeit der Bildanalyse](https://developers.openai.com/api/docs/guides/images-vision/) ist begrenzt. Kontrolliere die Auswahl und bessere bei Bedarf von Hand nach.
+**Personen auswählen** markiert die erkannten Personen im aktuellen Bildausschnitt. Prüfe die rosa Vorschau und wähle, ob du den Hintergrund weichzeichnen oder Personen schärfen bzw. weichzeichnen möchtest. Erst diese Bestätigung ersetzt die vorherige Maske. Pinsel, Radierer und **Weiche Kante** helfen beim Nacharbeiten. Die Auswahl folgt späteren Ausschnitten und Drehungen. Alte, von Hand oder als Polygon gespeicherte Masken bleiben nutzbar.
 
-Der API-Schlüssel liegt im Systemschlüsselbund oder in `OPENAI_API_KEY`. Die Anfrage setzt `store: false`. Sichtbare Bildinhalte werden übertragen. Es gelten die [Datenverarbeitungshinweise von OpenAI](https://developers.openai.com/api/docs/guides/your-data/). Es können API-Kosten anfallen. Der Testmodus arbeitet mit einer simulierten Antwort.
+Die Erkennung nutzt [PPHumanSeg aus dem OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/human_segmentation_pphumanseg) auf der CPU über [RTen](https://github.com/robertknight/rten). Sie benötigt weder einen API-Schlüssel noch einen Download. Mehrere erkannte Personen werden gemeinsam ausgewählt. Bei kleinen oder verdeckten Personen, einzelnen Haaren und ähnlichen Hintergrundfarben können Teile fehlen. Bei zu geringer Sicherheit bleibt die bisherige Maske erhalten.
+
+Das Modell in `src-tauri/pphumanseg.onnx` ist die unveränderte Datei `human_segmentation_pphumanseg_2023mar.onnx` (SHA-256 `552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24`). [Lizenz und Copyright](ui/PPHumanSeg-LICENSE.txt) sind in der App enthalten. Das Testporträt in `tests/astronaut.png` zeigt Eileen Collins (NASA, gemeinfrei, über [scikit-image](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut)).
 
 ## Rückmeldung zum Export
 

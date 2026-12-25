@@ -18,9 +18,9 @@ const shots=async (p,name)=>{
   await delay(400);
   await p.screenshot({path:'output/'+name+'.jpg',quality:92,timeout:6000});
 };
-async function run(pass,perform){
-  const profile=path.join(files,'WV'+pass);
-  const app=spawn(exe,[],{windowsHide:true,env:{...process.env,PICO_TEST:files,
+async function run(pass,perform,root=files){
+  const profile=path.join(root,'WV'+pass);
+  const app=spawn(exe,[],{windowsHide:true,env:{...process.env,PICO_TEST:root,
     WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows'}});
   let browser,page;
   const errors=[];
@@ -263,8 +263,11 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     }));
     await p.waitForSelector('#toast',{state:'hidden'});await shots(p,'Pinsel');
     await click('[data-act=suggest]');
-    await p.waitForSelector('.aiPreview');await shots(p,'KiDialog');
-    await click('[data-act=sendAi]');await click('[data-use=background]');
+    await p.waitForSelector('dialog [data-act=close]');
+    assert.match(await p.innerText('dialog'),/Keine Person sicher erkannt/);
+    await click('dialog [data-act=close]');
+    assert.equal(await p.evaluate(()=>p.e.mask.length),1);
+    await click('[data-act=invert]');await click('[data-act=blur]');await p.locator('[data-k=local]').fill('45');
     assert.deepEqual(await p.evaluate(()=>[p.e.mask.length,p.e.invert,p.e.local]),[1,true,-45]);
     await click('[data-act=overlay]');await click('[data-act=clearMask]');
     await p.keyboard.press('Control+z');
@@ -294,7 +297,8 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await click('#rail [data-act=tag]');await click('[data-suggest-tag="Küste"]');
     assert.deepEqual(await p.evaluate(()=>p.tags),['Küste']);
     await click('#tags [data-tag="0"]');await p.keyboard.press('Escape');
-    await click('[data-act=next]');await click('[data-act=more]');await click('[data-act=reject]');
+    await click('[data-act=next]');await click('#rail [data-act=reject]');
+    assert.equal(await p.getAttribute('#rail [data-act=reject]','aria-pressed'),'true');
     await click('[data-act=prev]');await click('[data-act=prev]');
     await click('#share');await shots(p,'Export');await click('[data-act=export]');
     assert(!(await p.locator('dialog').isVisible()));
@@ -339,8 +343,11 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.fill('#address',saved);
     assert(!(await p.isChecked('#http')));
     await p.click('[data-act=close]');
-    assert.deepEqual(await p.evaluate(()=>prefs()),{autoUpdate:true,quality:88,suffix:true,tags:true,date:'compact',sep:'-',background:'blur',tone:'slate'});
+    assert.deepEqual(await p.evaluate(()=>prefs()),{accent:'#72d9c1',autoUpdate:true,quality:88,suffix:true,tags:true,date:'compact',sep:'-',background:'blur',tone:'slate'});
     await p.waitForSelector('body.hasUpdate');
+    await p.click('#updateToast .updateLink');
+    assert(await p.isVisible('#updateInstall'));
+    await p.click('dialog [data-act=close]');
     assert(await p.isVisible('#surround[data-mode-bg=blur] #ambience.loaded'));
     assert.deepEqual(await p.evaluate(()=>session.favorites),[1000000]);
     const state=await p.evaluate(()=>[session.projects.length,p.name,p.tags,p.e.angle,p.e.ratio,p.e.look,selected().length,project.photos[5].flag]);
@@ -449,8 +456,8 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.click('#personal [data-act=presets]');await p.click('[data-drop="0"]');await p.click('[data-drop-confirm="0"]');
     assert.equal(await p.innerText('#presetCount'),'Eigene Looks (1)');
     await p.keyboard.press('Escape');
-    await p.click('#libraryButton');await p.click('#folder');await p.click('[data-remove="0"]');
-    await p.click('dialog [data-act=folders]');await p.click('[data-remove="0"]');await p.click('[data-confirm="0"]');
+    await p.click('#libraryButton');await p.click('#folderList [data-remove="0"]');
+    await p.click('dialog .actions [data-act=close]');await p.click('#libraryButton');await p.click('[data-remove="0"]');await p.click('[data-confirm="0"]');
     await p.waitForSelector('#welcome:visible');
   });
 });
@@ -713,6 +720,9 @@ async function testImmich(p){
 
 async function testPreferences(p){
   await p.click('header [data-act=settings]');
+  await p.click('[data-page=background]');
+  await p.click('[data-accent="#72d9c1"]');
+  assert.equal(await p.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()),'#72d9c1');
   await p.click('[data-page=updates]');
   assert(!(await p.isChecked('#autoUpdate')));
   await shots(p,'Updates');
@@ -1000,4 +1010,38 @@ async function testSurround(p){
   await p.click('#prefPanel [data-background=blur]');await p.keyboard.press('Escape');
   assert(await p.evaluate(before=>before===document.querySelector('#photo').toDataURL()&&!changed(p.e),before));
 }
+
+test('Local person mask / real model, brush, crop and persistence',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/portrait-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('tests/astronaut.png',path.join(root,'Fotos','astronaut.png'));
+  await run(1,async p=>{
+    await p.click('#welcome [data-act=open]');
+    await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    await p.click('[data-tab=mask]');
+    await p.click('[data-act=suggest]');
+    await p.waitForSelector('.aiPreview');await shots(p,'Personenmaske');
+    assert.equal(await p.evaluate(()=>p.e.mask.length),0);
+    await p.click('[data-use=background]');
+    assert.deepEqual(await p.evaluate(()=>[p.e.mask[0].matte.length,p.e.invert,p.e.local]),[49152,true,-45]);
+    await p.waitForFunction(()=>{
+      const m=document.querySelector('#mask');
+      const alpha=(x,y)=>m.getContext('2d').getImageData(m.width*x,m.height*y,1,1).data[3];
+      return !m.hidden&&alpha(.44,.25)<20&&alpha(.85,.08)>230;
+    });
+    await p.click('#picture');
+    assert.equal(await p.evaluate(()=>p.e.mask.length),2);
+    await p.click('[data-tab=crop]');await p.click('[data-ratio="2"]');
+    await p.locator('[data-k=angle]').fill('32');
+  },root);
+  await run(2,async p=>{
+    await p.waitForSelector('#picture:visible');
+    assert.deepEqual(await p.evaluate(()=>[p.e.mask.length,p.e.mask[0].matte.length,p.e.angle]),[2,49152,32]);
+    await p.click('[data-tab=mask]');
+    await p.click('[data-act=suggest]');await p.waitForSelector('.aiPreview');
+    await p.click('dialog [data-act=close]');
+    assert.equal(await p.evaluate(()=>p.e.mask.length),2);
+  },root);
+});
 

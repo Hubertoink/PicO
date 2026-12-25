@@ -6,6 +6,8 @@ use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Stroke {
+    #[serde(default)]
+    matte: Option<String>,
     points: Vec<[f32; 2]>,
     radius: f32,
     erase: bool,
@@ -298,6 +300,10 @@ fn rasterize(paths: &[Stroke], w: usize, h: usize) -> Result<Vec<u8>> {
             .iter()
             .map(|p| (p[0] * w as f32, p[1] * h as f32))
             .collect();
+        if let Some(alpha) = &path.matte {
+            crate::people::paint(&mut mask, w, h, &pts, alpha)?;
+            continue;
+        }
         if pts.is_empty() {
             continue;
         }
@@ -372,6 +378,7 @@ mod tests {
         let base = photo.clone();
         let mut e = Develop {
             mask: vec![Stroke {
+                matte: None,
                 points: vec![[0.5, 0.5]],
                 radius: 0.22,
                 erase: false,

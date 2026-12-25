@@ -80,11 +80,10 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #rail [data-act=pick][aria-pressed=true] svg path:first-child{opacity:1}
 #rail [data-act=more] svg{width:24px;height:24px}
 #rail [data-act=more] svg [opacity]{display:none}
-#rail .hasTags::after,#rail .out::after,.toolTabs .hasChanges[aria-pressed=false]::after{content:"";width:5px;height:5px;border-radius:50%;position:absolute;right:5px;top:5px;background:var(--changed)}
+#rail .hasTags::after,.toolTabs .hasChanges[aria-pressed=false]::after{content:"";width:5px;height:5px;border-radius:50%;position:absolute;right:5px;top:5px;background:var(--changed)}
 #rail button.hasTags,#rail button.hasTags:hover{color:var(--changed);outline-color:var(--changed)}
 #rail button[data-act=tag]:focus-visible{outline:1px solid #ffbad181;outline-offset:-1px}
 #rail [data-act=tag]:hover:enabled{background:#ffffff09}
-#rail .out::after{background:#ff786e}
 #left{border-radius:var(--round)}
 #layout:not(.wide) #left{left:calc(var(--edge) + 60px);width:258px;z-index:5;overflow:hidden;background:#26262aed}
 #layout:not(.wide) #left:not([data-view]){display:none}
@@ -224,8 +223,9 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #toast{bottom:calc(var(--film) + 10px);background:#27272af0;max-width:min(410px,50vw)}
 
 /* A finished transfer leaves the workspace interactive. Only successes expire. */
-#deliveryToast{--signal:#96e1bb;position:fixed;z-index:12;top:var(--deskTop);right:var(--edge);width:314px;max-width:calc(100vw - 2 * var(--edge));background:#252529f5;backdrop-filter:blur(24px);border:var(--rim);border-radius:15px;box-shadow:0 10px 32px #0004,0 1px 3px #0003;overflow:hidden;padding:13px 15px 12px;color:#f5f5f6;font-size:13px}
-#deliveryToast.attention{--signal:var(--accent)}
+#deliveryNotice{position:fixed;z-index:12;top:var(--deskTop);right:var(--edge);display:grid;gap:10px}
+.noticeCard{--signal:#96e1bb;position:relative;width:314px;max-width:calc(100vw - 2 * var(--edge));background:#252529f5;backdrop-filter:blur(24px);border:var(--rim);border-radius:15px;box-shadow:0 10px 32px #0004,0 1px 3px #0003;overflow:hidden;padding:13px 15px 12px;color:#f5f5f6;font-size:13px}
+#updateToast,#deliveryToast.attention{--signal:var(--accent)}
 .deliveryHeadline{display:flex;align-items:center;gap:10px;padding-right:30px}
 .deliveryHeadline svg{color:var(--signal)}
 .deliveryHeadline strong{font-weight:600;line-height:1.4}
@@ -239,16 +239,20 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #deliveryToast .results>*{padding:7px 4px;border-top:1px solid var(--line)}
 #deliveryToast .results b{display:block;font-weight:550}
 #deliveryToast .results p,#deliveryToast .results div:not(.note) span{color:#bdbdc6}
-#deliveryToast.success::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--signal);opacity:.75;transform-origin:left;animation:deliveryTimer 5s linear forwards}
-#deliveryToast:is(:hover,:has(:focus-visible,details[open]))::after{animation-play-state:paused}
+.noticeCard.success::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--signal);opacity:.75;transform-origin:left;animation:deliveryTimer 5s linear forwards}
+.noticeCard:is(:hover,:has(:focus-visible,details[open]))::after,body:has(dialog[open]) #deliveryNotice .noticeCard::after{animation-play-state:paused}
+#updateToast.success::after{animation-duration:12s}
+#updateToast .updateLink{margin:4px 0 0 34px;color:var(--accent);padding:4px 0;font-size:12px}
+#updateToast .updateLink:hover{background:none;text-decoration:underline}
+#updateState .noticeCard{width:100%;--signal:var(--accent);padding:12px}
 @keyframes deliveryTimer{to{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){
-  #deliveryToast.success::after{visibility:hidden}
+  .noticeCard.success::after{visibility:hidden}
 }
 @media(prefers-reduced-motion:no-preference){
-  #deliveryToast{animation:deliveryIn .34s cubic-bezier(.2,.8,.25,1)}
-  #deliveryToast.leaving{animation:deliveryOut .19s ease-in forwards}
-  #deliveryToast .deliveryHeadline svg{animation:deliveryMark .34s .08s both}
+  .noticeCard{animation:deliveryIn .34s cubic-bezier(.2,.8,.25,1)}
+  .noticeCard.leaving{animation:deliveryOut .19s ease-in forwards}
+  .noticeCard .deliveryHeadline svg{animation:deliveryMark .34s .08s both}
   #deliveryToast details[open] .results{animation:appear .18s var(--ease)}
   @keyframes deliveryIn{from{transform:translateX(42px);opacity:0}75%{transform:translateX(-2px)}to{transform:none;opacity:1}}
   @keyframes deliveryOut{to{transform:translateX(28px);opacity:0}}
