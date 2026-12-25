@@ -85,7 +85,7 @@ Einfarbig · Foto weichzeichnen · Schachbrett · Hintergrund wechseln
 
 Die vier Symbole oben wechseln zwischen Arbeitstisch, Bearbeiten, Looks und KI anpassen. Beim Bearbeiten steht das Foto zwischen zwei schwebenden Leisten. Links öffnet das Bildsymbol die Ordner und Filter. Das Herz nimmt das Foto in die Exportauswahl auf, das Etikett öffnet die Tags. Enter fügt einen Tag hinzu. Über die drei Punkte kannst du aussortieren, ähnliche Fotos suchen oder den Bildstand zurücksetzen.
 
-Links unten am Filmstreifen kannst du mit **A** ein Foto auswählen und mit **X** aussortieren. Beide Kürzel sind anklickbar. Ein Klick auf die Auflösung öffnet Bildinformationen wie Aufnahmezeit, Kamera, Objektiv, ISO und Belichtungszeit. Für den Ort liest PicO die Stadt aus den XMP-Daten oder zeigt die GPS-Koordinaten des JPEGs. Die Ortsanzeige funktioniert lokal ohne Kartenabfrage.
+Links unten am Filmstreifen kannst du mit **A** ein Foto auswählen und mit **X** aussortieren. Beide Kürzel sind anklickbar. **T** öffnet die Tag-Eingabe für das aktuelle Foto. **Enter** fügt den Tag hinzu und lässt das Feld für den nächsten Tag offen. **Esc** schließt die Eingabe. Ein Klick auf die Auflösung öffnet Bildinformationen wie Aufnahmezeit, Kamera, Objektiv, ISO und Belichtungszeit. Für den Ort liest PicO die Stadt aus den XMP-Daten oder zeigt die GPS-Koordinaten des JPEGs. Die Ortsanzeige funktioniert lokal ohne Kartenabfrage.
 
 Rechts zeigen die sechs Tabs die Grundlagen, den Farbmischer, die lokale Maske, den Zuschnitt, Kreativ und die vollständige Werkzeugliste mit Bildanalyse. Unter **Looks** öffnet **Eigene Looks (Anzahl)** eine Liste zum Anwenden, Speichern und Entfernen. Über das Plus neben der LUT-Sammlung importierst du Pakete, Vorlagen und einzelne Bilder.
 

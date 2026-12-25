@@ -612,7 +612,7 @@ function help(){
     '<p>Das Plus unter „Looks“ oder „Kreativ → Overlays“ liest ZIP-Pakete, LUTs, Vorlagen und Bilddateien ein. Importierte Vorlagen übertragen die unterstützten Regler als Annäherung.</p>'+
     '<p>Halte das Auge neben einem geänderten Werkzeug gedrückt, um das Foto ohne diesen Bereich zu sehen. Ein kurzer Klick schaltet die Vorschau um. Erneut klicken oder Esc beendet den Vergleich.</p>'+
     '<p>Unter „Kreativ“ findest du Bildalterung, Aura und einen Farbverlauf. Mit dem Würfel verteilst du die Alterungsspuren neu. Die Pfeile zeigen, in welche Richtung der Verlauf ausblendet.</p>'+
-    [['← →','Blättern'],['A','Auswahl umschalten'],['X','Aussortieren oder zurücklegen'],['Strg + Mausrad','Am Mauszeiger zoomen'],['Leertaste halten','Original ansehen'],['Strg + Z / Y','Bearbeitung zurück / vor'],['Esc','Zum Arbeitstisch']].map(([k,v])=>'<div class="row"><b>'+k+'</b>'+v+'</div>').join('')+
+    [['← →','Blättern'],['A','Auswahl umschalten'],['X','Aussortieren oder zurücklegen'],['T','Tag hinzufügen'],['Strg + Mausrad','Am Mauszeiger zoomen'],['Leertaste halten','Original ansehen'],['Strg + Z / Y','Bearbeitung zurück / vor'],['Esc','Zum Arbeitstisch']].map(([k,v])=>'<div class="row"><b>'+k+'</b>'+v+'</div>').join('')+
     '<p>Über den orangefarbenen Exportbutton wählst du Immich oder den lokalen Download. Klicke zum Umbenennen oben neben PicO auf den Dateinamen.</p><button class="outline" data-act="settings">Einstellungen</button>');
 }
 function thumbList(files){
@@ -815,13 +815,18 @@ $('#search').oninput=renderGrid;
 $('#strip').onwheel=e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();$('#strip').scrollLeft+=e.deltaY}};
 dlg.oncancel=e=>{if(busy)e.preventDefault()};
 document.addEventListener('keydown',e=>{
-  if(e.defaultPrevented||busy||dlg.open||!fly.hidden||!p||e.target.matches('input:not([type=range]),textarea,select')||e.altKey||e.metaKey)return;
+  if(e.defaultPrevented||e.isComposing||busy||dlg.open||!fly.hidden||!p||e.target.isContentEditable||e.target.matches('input:not([type=range]),textarea,select')||e.altKey||e.metaKey)return;
   if(e.key==='Escape'){hideFloating();session.mode='grid';show();save();return}
   if(e.key==='?'){help();return}
   if($('#canvasArea').hidden)return;
   const k=e.key.toLowerCase();
   if(k==='delete'&&p.imported&&!e.repeat){e.preventDefault();confirmTrash(false);return}
   if(e.ctrlKey){if(['z','y'].includes(k)){e.preventDefault();undo(k==='y'||e.shiftKey)}return}
+  if(k==='t'){
+    e.preventDefault();
+    if(!e.repeat&&!drag&&!stroke)addTag($('#tagEntry').hidden);
+    return;
+  }
   if(e.target.matches('input[type=range]')&&k.startsWith('arrow'))return;
   const bind={arrowleft:'prev',arrowright:'next',a:'pick',x:'reject'};
   if(k===' '&&e.target.closest('[data-preview],#deliveryNotice'))return;

@@ -71,6 +71,9 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await click('#similar');
     await p.waitForSelector('#pairs button');
     await click('[data-act=close]');
+    await p.press('#search','t');
+    assert.equal(await p.inputValue('#search'),'t');
+    await p.fill('#search','');
     await click('#grid [data-go="3"]');
     await p.waitForSelector('#picture:visible');
     await click('#share');
@@ -83,7 +86,17 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.fill('#tag','Küste');await p.press('#tag','Enter');
     await click('#libraryButton');await click('#rail [data-act=tag]');
     assert(!(await p.locator('dialog').isVisible()));
-    await p.fill('#tag','Sommer');await p.press('#tag','Enter');
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('t');
+    assert(await p.isVisible('#left[data-view=tags] #tag:focus'));
+    assert.equal(await p.inputValue('#tag'),'');
+    await p.keyboard.type('Test');
+    assert.equal(await p.inputValue('#tag'),'Test');
+    await p.focus('#rail [data-act=tag]');await p.keyboard.press('Shift+t');
+    assert.equal(await p.inputValue('#tag:focus'),'Test');
+    await p.keyboard.press('Control+a');await p.keyboard.type('Sommer');await p.keyboard.press('Enter');
+    assert.deepEqual(await p.evaluate(()=>p.tags),['Küste','Sommer']);
+    assert(await p.isVisible('#tag:focus'));
     await p.hover('#tag');
     assert.equal(await p.locator('#tag').evaluate(el=>getComputedStyle(el).outlineWidth),'1px');
     await shots(p,'Tags');
