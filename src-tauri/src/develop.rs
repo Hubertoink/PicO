@@ -13,6 +13,45 @@ pub struct Stroke {
     erase: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MaskLayer {
+    ev: f32,
+    contrast: f32,
+    sat: f32,
+    detail: f32,
+}
+
+impl MaskLayer {
+    fn active(&self) -> bool {
+        self.ev != 0. || self.contrast != 0. || self.sat != 0. || self.detail != 0.
+    }
+}
+
+// Precompute the tone transform and any blurred source once per layer.
+struct PreparedLayer {
+    blur: Option<Vec<u8>>,
+    gain: f32,
+    offset: f32,
+    chroma: f32,
+    sharp: f32,
+}
+
+impl PreparedLayer {
+    fn apply(&self, i: usize, px: &[u8], edge: f32) -> [f32; 3] {
+        let mut src = [px[0] as f32, px[1] as f32, px[2] as f32];
+        if let Some(blur) = &self.blur {
+            let alpha = blur[4 * i + 3] as f32;
+            if alpha >= 4. {
+                src = [0, 1, 2].map(|k| (blur[4 * i + k] as f32 * 255. / alpha).min(255.));
+            }
+        }
+        let l = 0.2126 * src[0] + 0.7152 * src[1] + 0.0722 * src[2];
+        let value = (l + self.sharp * edge) * self.gain + self.offset;
+        src.map(|channel| value + self.chroma * (channel - l))
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct Develop {
@@ -30,7 +69,7 @@ pub struct Develop {
     pub threshold: f32,
     pub clarity: f32,
     pub glow: f32,
-    pub local: f32,
+    pub mask_layers: [MaskLayer; 2],
     pub feather: f32,
     pub invert: bool,
     pub mask: Vec<Stroke>,
@@ -52,7 +91,7 @@ impl Default for Develop {
             threshold: 2.,
             clarity: 0.,
             glow: 0.,
-            local: 0.,
+            mask_layers: Default::default(),
             feather: 28.,
             invert: false,
             mask: vec![],
@@ -76,7 +115,10 @@ impl Develop {
             ]
             .into_iter()
             .any(|v| v != 0.)
-            || self.local != 0. && !self.mask.is_empty()
+            || self.has_mask_effect()
+    }
+    fn has_mask_effect(&self) -> bool {
+        !self.mask.is_empty() && self.mask_layers.iter().any(MaskLayer::active)
     }
     pub fn color(&self, src: [f32; 3], mixed: bool) -> [f32; 3] {
         let [r, g, b] = src;
@@ -155,7 +197,6 @@ impl Develop {
                 (11. * scale).round() as usize,
                 self.clarity * 0.009,
                 0.,
-                None,
             );
         }
         if self.sharp > 0. {
@@ -164,10 +205,9 @@ impl Develop {
                 (self.radius * 0.1 * scale).round() as usize,
                 self.sharp * 0.022,
                 self.threshold,
-                None,
             )
         }
-        if self.local == 0. || self.mask.is_empty() {
+        if !self.has_mask_effect() {
             return Ok(());
         }
         let mut mask = rasterize(&self.mask, w, h)?;
@@ -180,46 +220,74 @@ impl Develop {
                 *v = 255 - *v
             }
         }
-        if self.local > 0. {
-            sharpen(
-                rgb,
-                (self.radius * 0.1 * scale).round() as usize,
-                self.local * 0.026,
-                self.threshold,
-                Some(&mask),
-            );
-        } else {
-            // Premultiply by the mask to keep a protected subject out of blurred background pixels.
-            let mut layer = vec![0u8; 4 * w * h];
-            layer
-                .par_chunks_exact_mut(4)
-                .enumerate()
-                .for_each(|(i, px)| {
-                    let a = mask[i] as u32;
+        // Both sides use the same source. Blend only once, including at soft edges.
+        let low = self
+            .mask_layers
+            .iter()
+            .any(|l| l.detail > 0.)
+            .then(|| blurred_luma(rgb, (self.radius * 0.1 * scale).round() as usize));
+        let layers = [0, 1].map(|index| {
+            let layer = self.mask_layers[index];
+            let blur = (layer.detail < 0.).then(|| {
+                let radius = (-layer.detail * scale * 0.27).round().max(1.) as usize;
+                masked_blur(rgb, &mask, index == 1, radius)
+            });
+            let contrast = 1. + layer.contrast / 110.;
+            let gain = (layer.ev / 100.).exp2() * contrast;
+            PreparedLayer {
+                blur,
+                gain,
+                offset: 128. * (1. - contrast),
+                chroma: gain * (1. + layer.sat / 100.),
+                sharp: layer.detail.max(0.) * 0.026,
+            }
+        });
+        rgb.as_mut()
+            .par_chunks_exact_mut(3)
+            .enumerate()
+            .for_each(|(i, px)| {
+                let a = mask[i] as f32 / 255.;
+                let edge = low
+                    .as_ref()
+                    .map_or(0., |low| edge_delta(luma(px), low[i], self.threshold));
+                let mut out = [0.; 3];
+                for (layer, weight) in layers.iter().zip([a, 1. - a]) {
+                    if weight == 0. {
+                        continue;
+                    }
+                    let adjusted = layer.apply(i, px, edge);
                     for k in 0..3 {
-                        px[k] = ((rgb.as_raw()[3 * i + k] as u32 * a + 127) / 255) as u8
+                        out[k] += weight * adjusted[k];
                     }
-                    px[3] = mask[i];
-                });
-            let radius = (-self.local * scale * 0.27).round().max(1.) as usize;
-            smooth::<4>(&mut layer, w, h, radius, 3);
-            rgb.as_mut()
-                .par_chunks_exact_mut(3)
-                .enumerate()
-                .for_each(|(i, px)| {
-                    let alpha = layer[i * 4 + 3] as f32;
-                    if alpha < 4. {
-                        return;
-                    }
-                    let f = mask[i] as f32 / 255.;
-                    for k in 0..3 {
-                        let blur = (layer[4 * i + k] as f32 * 255. / alpha).min(255.);
-                        px[k] = (px[k] as f32 * (1. - f) + blur * f).round() as u8
-                    }
-                });
-        }
+                }
+                for k in 0..3 {
+                    px[k] = out[k].round() as u8;
+                }
+            });
         Ok(())
     }
+}
+// Premultiplication keeps the opposite layer out of the blur kernel.
+fn masked_blur(rgb: &RgbImage, mask: &[u8], background: bool, radius: usize) -> Vec<u8> {
+    let mut layer = vec![0u8; 4 * mask.len()];
+    layer
+        .par_chunks_exact_mut(4)
+        .enumerate()
+        .for_each(|(i, px)| {
+            let a = if background { 255 - mask[i] } else { mask[i] };
+            for k in 0..3 {
+                px[k] = ((rgb.as_raw()[3 * i + k] as u32 * a as u32 + 127) / 255) as u8
+            }
+            px[3] = a;
+        });
+    smooth::<4>(
+        &mut layer,
+        rgb.width() as usize,
+        rgb.height() as usize,
+        radius,
+        3,
+    );
+    layer
 }
 pub(crate) fn luma(px: &[u8]) -> f32 {
     0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32
@@ -234,17 +302,17 @@ pub(crate) fn blurred_luma(rgb: &RgbImage, radius: usize) -> Vec<u8> {
     smooth::<1>(&mut low, w, h, radius.max(1), 2);
     low
 }
-fn sharpen(rgb: &mut RgbImage, radius: usize, strength: f32, threshold: f32, mask: Option<&[u8]>) {
+fn edge_delta(luma: f32, low: u8, threshold: f32) -> f32 {
+    let delta = luma - low as f32;
+    (delta.abs() - threshold).max(0.) * delta.signum()
+}
+fn sharpen(rgb: &mut RgbImage, radius: usize, strength: f32, threshold: f32) {
     let low = blurred_luma(rgb, radius);
     rgb.as_mut()
         .par_chunks_exact_mut(3)
         .enumerate()
         .for_each(|(i, p)| {
-            let delta = luma(p) - low[i] as f32;
-            let v = (delta.abs() - threshold).max(0.)
-                * delta.signum()
-                * strength
-                * mask.map_or(1., |m| m[i] as f32 / 255.);
+            let v = edge_delta(luma(p), low[i], threshold) * strength;
             for k in p {
                 *k = (*k as f32 + v).round() as u8
             }
@@ -389,7 +457,13 @@ mod tests {
                 radius: 0.22,
                 erase: false,
             }],
-            local: -90.,
+            mask_layers: [
+                MaskLayer {
+                    detail: -90.,
+                    ..Default::default()
+                },
+                MaskLayer::default(),
+            ],
             feather: 0.,
             ..Default::default()
         };
@@ -401,6 +475,56 @@ mod tests {
         e.details(&mut photo).unwrap();
         assert_eq!(photo[(80, 45)], base[(80, 45)]);
         assert_ne!(photo[(10, 10)], base[(10, 10)]);
+    }
+    #[test]
+    fn mask_layers_share_the_edge_and_require_a_selection() {
+        let mut edit: Develop = serde_json::from_str(
+            r#"{
+            "mask_layers":[{"ev":100},{"ev":-100}],
+            "mask":[{"points":[[0.5,0.5]],"radius":0.25,"erase":false}],
+            "feather":100
+        }"#,
+        )
+        .unwrap();
+        let base = RgbImage::from_pixel(100, 100, image::Rgb([80; 3]));
+        let mut photo = base.clone();
+        assert!(edit.changed());
+        edit.details(&mut photo).unwrap();
+        assert_eq!(photo[(50, 50)][0], 160);
+        assert_eq!(photo[(5, 5)][0], 40);
+        assert!((41..160).contains(&photo[(75, 50)][0]));
+        edit.mask_layers[1].ev = 100.;
+        let mut same = base.clone();
+        edit.details(&mut same).unwrap();
+        assert!(same.as_raw().iter().all(|v| *v == 160));
+        edit.mask.clear();
+        assert!(!edit.changed());
+        let mut empty = base.clone();
+        edit.details(&mut empty).unwrap();
+        assert_eq!(empty, base);
+    }
+
+    #[test]
+    fn background_color_and_blur_leave_foreground_intact() {
+        let edit: Develop = serde_json::from_str(
+            r#"{
+            "mask_layers":[{},{"sat":-100,"contrast":55,"detail":-80}],
+            "mask":[{"points":[[0,0],[0.5,0],[0.5,1],[0,1]],"radius":0,"erase":false}],
+            "feather":0
+        }"#,
+        )
+        .unwrap();
+        let mut photo = RgbImage::from_fn(160, 90, |x, _| {
+            image::Rgb(if x < 80 {
+                [255, 255, 255]
+            } else {
+                [100, 60, 40]
+            })
+        });
+        edit.details(&mut photo).unwrap();
+        assert_eq!(photo[(79, 45)].0, [255; 3]);
+        assert_eq!(photo[(140, 45)].0, [37; 3]);
+        assert!(photo[(80, 45)].0.iter().all(|v| v.abs_diff(37) <= 3));
     }
     #[test]
     fn mixer_keeps_unselected_hues() {

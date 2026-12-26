@@ -1158,6 +1158,8 @@ async function testSurround(p){
 test('Local person mask / real model, brush, crop and persistence',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/portrait-'));
   fs.mkdirSync(path.join(root,'Fotos'));
+  const dest=path.join(root,'Export');
+  fs.mkdirSync(dest);
   fs.copyFileSync('tests/astronaut.png',path.join(root,'Fotos','astronaut.png'));
   await run(1,async p=>{
     await p.click('#welcome [data-act=open]');
@@ -1192,7 +1194,8 @@ test('Local person mask / real model, brush, crop and persistence',async()=>{
     await p.waitForSelector('.aiPreview');await shots(p,'Personenmaske');
     assert.equal(await p.evaluate(()=>p.e.mask.length),0);
     await p.click('[data-use=background]');
-    assert.deepEqual(await p.evaluate(()=>[p.e.mask[0].matte.length,p.e.invert,p.e.local]),[49152,true,-45]);
+    assert.deepEqual(await p.evaluate(()=>[p.e.mask[0].matte.length,p.e.invert,p.e.local,p.e.bg_local]),[49152,false,0,-45]);
+    assert(await p.isVisible('[data-mask-layer=bg_local][aria-pressed=true]'));
     await p.waitForFunction(()=>{
       const m=document.querySelector('#mask');
       const alpha=(x,y)=>m.getContext('2d').getImageData(m.width*x,m.height*y,1,1).data[3];
@@ -1200,16 +1203,61 @@ test('Local person mask / real model, brush, crop and persistence',async()=>{
     });
     await p.click('#picture');
     assert.equal(await p.evaluate(()=>p.e.mask.length),2);
+    assert.equal(await p.evaluate(()=>p.e.mask[1].erase),true);
+    await p.locator('[data-k=bg_local_ev]').fill('-80');
+    await p.click('[data-mask-layer=local]');
+    await p.locator('[data-k=local_ev]').fill('12');
+    await p.locator('[data-k=local_sat]').fill('20');
+    await p.click('[data-act=focus]');
+    await shots(p,'Maskenebenen');
+    const viewport=p.viewportSize()||await p.evaluate(()=>({width:innerWidth,height:innerHeight}));
+    await p.setViewportSize({width:948,height:620});
+    assert(await p.evaluate(()=>$$('#maskLayers, .maskRow, [data-mask-layer], #right').every(el=>el.scrollWidth<=el.clientWidth+1)));
+    await p.setViewportSize(viewport);
+    await p.click('[data-mask-eye=bg_local]');
+    assert.deepEqual(await p.evaluate(()=>engineEdit(p,p.e).mask_layers),[
+      {ev:12,detail:45,contrast:0,sat:20},{}
+    ]);
+    await p.keyboard.press('Control+z');
+    assert.equal(await p.evaluate(()=>p.e.bg_local_off),false);
     await p.click('[data-tab=crop]');await p.click('[data-ratio="2"]');
     await p.locator('[data-k=angle]').fill('32');
   },root);
   await run(2,async p=>{
     await p.waitForSelector('#picture:visible');
     assert.deepEqual(await p.evaluate(()=>[p.e.mask.length,p.e.mask[0].matte.length,p.e.angle]),[2,49152,32]);
+    assert.deepEqual(await p.evaluate(()=>[p.e.local_ev,p.e.bg_local_ev,p.e.local,p.e.bg_local]),[12,-80,45,-45]);
     await p.click('[data-tab=mask]');
     await p.click('[data-act=suggest]');await p.waitForSelector('.aiPreview');
     await p.click('dialog [data-act=close]');
     assert.equal(await p.evaluate(()=>p.e.mask.length),2);
+    await p.click('[data-act=clearMask]');
+    assert.deepEqual(await p.evaluate(()=>[p.e.mask.length,p.e.local_ev,p.e.bg_local_ev,p.e.bg_local]),[0,0,0,0]);
+    await p.click('[data-act=suggest]');await p.click('[data-use=layers]');
+    assert.deepEqual(await p.evaluate(()=>[p.e.mask.length,p.e.local,p.e.bg_local]),[1,0,0]);
+    const samples=jpeg=>p.evaluate(async jpeg=>{
+      const img=jpeg?new Image():await getImage(p,1800,p.e);
+      if(jpeg){img.src='data:image/jpeg;base64,'+jpeg;await img.decode()}
+      const c=surface(img.width,img.height),g=c.getContext('2d');
+      g.drawImage(img,0,0);
+      return [[.44,.25],[.85,.08]].map(([x,y])=>g.getImageData(c.width*x,c.height*y,1,1).data[1]);
+    },jpeg);
+    const before=await samples();
+    await p.locator('[data-k=local_ev]').fill('70');
+    await p.click('[data-mask-layer=bg_local]');
+    await p.locator('[data-k=bg_local_ev]').fill('-100');
+    const after=await samples();
+    assert(after[0]>before[0]&&after[1]<before[1],JSON.stringify({before,after}));
+    await p.click('#picture',{button:'right'});
+    await p.click('#fly [data-act=export]');await p.click('#fly [data-act=transfer]');
+    await p.waitForSelector('#deliveryToast.success');
+    const [file]=fs.readdirSync(dest);
+    const output=await samples(fs.readFileSync(path.join(dest,file),'base64'));
+    assert(output[0]>before[0]&&output[1]<before[1],JSON.stringify({before,output}));
+    assert.deepEqual(await p.evaluate(()=>{
+      const old=restoreEdit({mask:p.e.mask,invert:true,local:-40});
+      return [old.local,old.bg_local,old.invert,changed(old),changed(restoreEdit({mask:[],local:-45}))];
+    }),[0,-40,false,true,false]);
   },root);
 });
 

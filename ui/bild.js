@@ -3,6 +3,24 @@ const bands=['Rot','Orange','Gelb','Grün','Türkis','Blau','Violett','Magenta']
 const tones=['#f25c54','#f49d48','#dfcc50','#76c97a','#49ccbf','#5d95ef','#a082eb','#e278b3'];
 const mixKeys=bands.flatMap((_,i)=>['h','s','l'].map(axis=>axis+i));
 const lutKeys=['lut_sat','lut_contrast','protect_dark','protect_light'];
+const maskPrefixes=['local','bg_local'];
+const maskDefaults=Object.fromEntries(maskPrefixes.flatMap(k=>[
+  [k,0],[k+'_ev',0],[k+'_contrast',0],[k+'_sat',0],[k+'_off',false]
+]));
+const maskKeys=['mask','invert','feather',...Object.keys(maskDefaults)];
+function maskLayer(e,k){
+  if(e[k+'_off'])return {};
+  return {detail:e[k],ev:e[k+'_ev'],contrast:e[k+'_contrast'],sat:e[k+'_sat']};
+}
+function restoreEdit(saved){
+  const e={...neutral(),...saved};
+  // Older projects stored one signed effect, even on photos without a selection.
+  if(saved?.bg_local==null){
+    if(!e.mask.length)Object.assign(e,{local:0,invert:false});
+    else if(e.invert)Object.assign(e,{bg_local:e.local,local:0,invert:false});
+  }
+  return e;
+}
 const neutral=()=>({
   ...overlayDefaults,
   ...creativeDefaults,
@@ -10,12 +28,12 @@ const neutral=()=>({
   faces:[],face_light:0,face_size:100,
   look:0,amount:80,ev:0,contrast:0,lights:0,darks:0,whites:0,blacks:0,
   heat:0,tint:0,sat:0,vibrance:0,fade:0,glow:0,vignette:0,grain:0,ratio:0,turn:0,angle:0,zoom:100,x:.5,y:.5,
-  sharp:0,radius:14,threshold:2,clarity:0,mask:[],invert:false,local:-45,feather:28,
+  sharp:0,radius:14,threshold:2,clarity:0,mask:[],invert:false,feather:28,...maskDefaults,
   ...Object.fromEntries([...mixKeys,...lutKeys].map(k=>[k,0]))
 });
 const defaults=neutral();
-const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','amount','look','radius','threshold','mask','invert','local','feather','faces','face_size','face_light',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
-const changed=e=>adjustmentKeys.some(k=>e[k]!==defaults[k]) || !!(e.look&&e.amount) || !!(e.local&&e.mask?.length) || !!(e.overlay&&e.overlay_opacity) || !!(e.face_light&&e.faces?.some(f=>!f.off));
+const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','amount','look','radius','threshold',...maskKeys,'faces','face_size','face_light',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
+const changed=e=>adjustmentKeys.some(k=>e[k]!==defaults[k]) || !!(e.look&&e.amount) || !!(e.mask?.length&&maskPrefixes.some(k=>Object.values(maskLayer(e,k)).some(Boolean))) || !!(e.overlay&&e.overlay_opacity) || !!(e.face_light&&e.faces?.some(f=>!f.off));
 const looks=['Original','Amalfi','Portra','Nordlicht','Salz','Terrakotta','Silber','Nacht'];
 const ratios=['Original','1:1','4:5','3:2','16:9','9:16'];
 const factors=[0,1,.8,1.5,16/9,9/16];
@@ -54,7 +72,7 @@ function engineEdit(f,e){
   const face_regions=faces.map(face=>[...face.points[0],face.radius*e.face_size/100]);
   const face_contours=faces.map(face=>scaledOutline(face.points,e.face_size/100));
   const {curve,...values}=e;
-  return {...values,curve_lut:curveTable(curve),face_regions,face_contours,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project)};
+  return {...values,curve_lut:curveTable(curve),face_regions,face_contours,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project),mask_layers:maskPrefixes.map(k=>maskLayer(e,k))};
 }
 function scaledOutline(points,scale,x=points[0][0],y=points[0][1]){
   const [cx,cy]=points[0];

@@ -224,14 +224,15 @@ function display(k,val){
   if(k==='age_style')return ageStyles[val];
   if(k==='grad_angle')return val+'°';
   if(creativeKeys.includes(k)&&!gradKeys.includes(k))return val+' %';
-  if(k==='local')return Math.abs(val)+' %';
+  if(maskPrefixes.includes(k))return Math.abs(val)+' %';
+  if(k.endsWith('_ev'))return (val>0?'+':'')+display('ev',val)+' EV';
   if(k==='radius')return (val/10).toLocaleString('de-DE',{minimumFractionDigits:1});
   if(/^h\d$/.test(k))return val+'°';
   if(k==='angle')return (val/10).toLocaleString('de-DE',{minimumFractionDigits:1})+'°';
   return k==='ev'?(val/100).toLocaleString('de-DE',{minimumFractionDigits:2}):val+(['amount','zoom'].includes(k)?' %':'');
 }
 function slider([k,s,min=-100,max=100]){
-  return '<div class="slider"><label for="control-'+k+'">'+s+'</label><div class="value"><button data-reset-key="'+k+'" title="'+s+' zurücksetzen" aria-label="'+s+' zurücksetzen">'+ic('reset',13)+'</button><output for="control-'+k+'" id="v'+k+'">'+display(k,p.e[k])+'</output></div><input id="control-'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+(k==='local'?Math.abs(p.e[k]):p.e[k])+'" data-k="'+k+'" title="Doppelklick zum Zurücksetzen"></div>';
+  return '<div class="slider"><label for="control-'+k+'">'+s+'</label><div class="value"><button data-reset-key="'+k+'" title="'+s+' zurücksetzen" aria-label="'+s+' zurücksetzen">'+ic('reset',13)+'</button><output for="control-'+k+'" id="v'+k+'">'+display(k,p.e[k])+'</output></div><input id="control-'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+(maskPrefixes.includes(k)?Math.abs(p.e[k]):p.e[k])+'" data-k="'+k+'" title="Doppelklick zum Zurücksetzen"></div>';
 }
 function contents(key){
   if(key==='curve')return curveForm();
@@ -257,7 +258,7 @@ function panel(){
   }
   gradeJob=null;
   const html=mode()==='looks'?'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+lookPanel():toolsPanel();
-  right.innerHTML=html;initCurve();initFaceTools();metrics();drawFlags();indicateChanges();
+  right.innerHTML=html;initCurve();initFaceTools();drawMaskTiles();metrics();drawFlags();indicateChanges();
   positionLayerBox();
   for(const k of ['overlay_scale','overlay_x','overlay_y','overlay_angle']){
     const control=$('#control-'+k);
@@ -286,17 +287,59 @@ function mixer(){
   return '<div class="bands">'+swatches+'</div><div class="band-name">'+bands[band]+'<button data-act="bandreset" title="'+reset+'" aria-label="'+reset+'">'+ic('reset',15)+'</button></div>'+
     '<div class="hsl" style="--hue:'+hue+'">'+slider(['h'+band,'Farbton',-45,45])+slider(['s'+band,'Sättigung'])+slider(['l'+band,'Helligkeit'])+'</div>';
 }
+const maskSelection=new WeakMap();
+function activeMaskLayer(){
+  if(!p.e.mask.length)return 'local';
+  if(!maskSelection.has(p)){
+    const active=maskPrefixes.find(k=>Object.values(maskLayer(p.e,k)).some(Boolean));
+    maskSelection.set(p,active||'local');
+  }
+  return maskSelection.get(p);
+}
+function layerRow(k,i){
+  const name=i?'Hintergrund':'Vordergrund',off=p.e[k+'_off'];
+  const toggle=name+(off?' einblenden':' ausblenden');
+  return '<div class="maskRow"><button data-mask-layer="'+k+'" aria-pressed="'+(activeMaskLayer()===k)+'">'+
+    '<canvas aria-hidden="true"></canvas>'+name+'<span></span></button>'+
+    '<button data-mask-eye="'+k+'" aria-pressed="'+!off+'" title="'+toggle+'" aria-label="'+toggle+'">'+ic(off?'eyeOff':'eye',16)+'</button></div>';
+}
+function syncMaskRows(){
+  for(const button of $$('[data-mask-layer]')){
+    const k=button.dataset.maskLayer,v=p.e[k+'_ev'];
+    button.querySelector('span').textContent=v?display(k+'_ev',v):'';
+    button.classList.toggle('tuned',!!(v||p.e[k]||p.e[k+'_contrast']||p.e[k+'_sat']));
+  }
+}
+function drawMaskTiles(){
+  if(!$('#maskLayers'))return;
+  const {cw,ch}=cropInfo({width:p.w,height:p.h},p.e),scale=120/Math.max(cw,ch);
+  const tile=surface(cw*scale,ch*scale);
+  drawSelection(tile,'#fff',p.e.invert);
+  const ctx=tile.getContext('2d');
+  ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#000';ctx.fillRect(0,0,tile.width,tile.height);
+  for(const canvas of $$('#maskLayers canvas')){
+    canvas.width=tile.width;canvas.height=tile.height;
+    canvas.getContext('2d').drawImage(tile,0,0);
+  }
+  syncMaskRows();
+}
 function localTools(){
-  const has=p.e.mask.length>0;
+  const has=p.e.mask.length>0,k=activeMaskLayer();
   const tool=(name,text)=>'<button data-tool="'+name+'" aria-pressed="'+(paintMode===name)+'">'+text+'</button>';
-  return '<div class="segments">'+tool('add','Pinsel')+tool('erase','Radierer')+tool('pan','Hand')+'</div>'+
+  const tools='<div class="segments">'+tool('add','Pinsel')+tool('erase','Radierer')+tool('pan','Hand')+'</div>'+
     '<label class="slider"><span>Pinselgröße</span><output id="diameter">'+brushSize+' %</output><input id="brush" type="range" min="1" max="40" value="'+brushSize+'"></label>'+
-    '<button data-act="suggest" class="outline">'+ic('magic')+'Personen auswählen</button><small class="localHint">Lokal auf diesem Gerät · PPHumanSeg</small>'+
-    '<div class="maskopts"><button data-act="overlay" aria-pressed="'+displayMask+'">Maske zeigen</button><button data-act="invert" aria-pressed="'+p.e.invert+'">Umkehren</button></div>'+
-    '<div class="segments"><button data-act="blur" aria-pressed="'+(p.e.local<0)+'">Weichzeichnen</button><button data-act="focus" aria-pressed="'+(p.e.local>0)+'">Schärfen</button></div>'+
-    slider(['local','Stärke',1,100])+slider(['feather','Weiche Kante',0])+
-    (has?'<button class="outline" data-act="clearMask">Maske entfernen</button>':'<p>Male über das Motiv. Mit „Umkehren“ bearbeitest du nur den Hintergrund.</p>')+
-    (p.e.local>0?'<p>Radius und Schwelle unter „Details“ gelten auch für die lokale Schärfung.</p>':'');
+    (has?slider(['feather','Weiche Kante',0]):'');
+  const suggest='<button data-act="suggest" class="outline" title="Lokal auf diesem Gerät · PPHumanSeg">'+ic('magic')+'Personen auswählen</button>';
+  if(!has)return suggest+'<small class="localHint">Lokal auf diesem Gerät · PPHumanSeg</small>'+tools+
+    '<p>Wähle Personen aus oder male den Vordergrund mit dem Pinsel. Danach kannst du beide Ebenen getrennt bearbeiten.</p>';
+  return '<div id="maskLayers" role="group" aria-label="Ebenen">'+maskPrefixes.map(layerRow).join('')+'</div>'+
+    '<div class="maskopts"><button data-act="overlay" aria-pressed="'+displayMask+'">Maske zeigen</button><button data-act="invert" title="Bereiche beider Ebenen tauschen" aria-pressed="'+p.e.invert+'">Umkehren</button></div>'+
+    '<fieldset class="maskAdjust"'+(p.e[k+'_off']?' disabled':'')+'>'+
+    slider([k+'_ev','Belichtung',-200,200])+slider([k+'_contrast','Kontrast'])+slider([k+'_sat','Sättigung'])+
+    '<div class="segments"><button data-act="blur" aria-pressed="'+(p.e[k]<0)+'">Weichzeichnen</button><button data-act="focus" title="Radius und Schwelle unter „Details“ einstellen" aria-pressed="'+(p.e[k]>0)+'">Schärfen</button></div>'+
+    (p.e[k]?slider([k,'Stärke',1,100]):'')+'</fieldset>'+
+    '<div class="maskBrush">'+tools+'</div><div class="maskActions">'+suggest+
+    '<button class="outline" data-act="clearMask" title="Maske entfernen" aria-label="Maske entfernen">'+ic('trash',16)+'</button></div>';
 }
 function lookInfo(){
   return [...looks.map((name,id)=>({name,id,collection:'PicO'})),...session.custom];
@@ -385,14 +428,21 @@ function overlay(){
   $('#tip').hidden=true;
   if(canvas.hidden)return;
   const factor=Math.min(1,1100/Math.max(img.width,img.height));
-  const w=canvas.width=Math.max(1,Math.round(img.width*factor)),h=canvas.height=Math.max(1,Math.round(img.height*factor));
+  canvas.width=Math.max(1,Math.round(img.width*factor));canvas.height=Math.max(1,Math.round(img.height*factor));
+  drawSelection(canvas,'#ff3b34',inverseSelection(),stroke);
+}
+function inverseSelection(){
+  return p.e.invert!==(activeMaskLayer()==='bg_local');
+}
+function drawSelection(canvas,color,inverse,draft){
+  const {width:w,height:h}=canvas;
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle=ctx.strokeStyle='#ff3b34';ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.fillStyle=ctx.strokeStyle=color;ctx.lineJoin='round';ctx.lineCap='round';
   const active=p.e.mask.map(coordinates(p,p.e).project);
-  if(stroke)active.push(stroke);
+  if(draft)active.push(draft);
   for(const path of active){
     ctx.globalCompositeOperation=path.erase?'destination-out':'source-over';
-    if(path.matte){paintMatte(ctx,path,w,h,'#ff3b34');continue}
+    if(path.matte){paintMatte(ctx,path,w,h,color);continue}
     ctx.beginPath();
     for(const [x,y] of path.points)ctx.lineTo(x*w,y*h);
     if(!path.radius){ctx.closePath();ctx.fill()}
@@ -401,7 +451,7 @@ function overlay(){
       if(path.points.length===1){const [[x,y]]=path.points;ctx.beginPath();ctx.arc(x*w,y*h,r,0,Math.PI*2);ctx.fill()}
     }
   }
-  if(active.length&&p.e.invert){ctx.globalCompositeOperation='xor';ctx.fillRect(0,0,w,h)}
+  if(active.length&&inverse){ctx.globalCompositeOperation='xor';ctx.fillRect(0,0,w,h)}
 }
 function cursor(ev){
   const box=$('#picture').getBoundingClientRect();
@@ -415,7 +465,7 @@ $('#picture').addEventListener('pointerdown',ev=>{
   if(!openMask()||paintMode==='pan'||ev.button!==0)return;
   ev.stopPropagation();ev.preventDefault();
   $('#picture').setPointerCapture(ev.pointerId);
-  stroke={points:[cursor(ev)],radius:brushSize*.005,erase:paintMode==='erase'};
+  stroke={points:[cursor(ev)],radius:brushSize*.005,erase:(paintMode==='erase')!==inverseSelection()};
   overlay();
 });
 $('#picture').addEventListener('pointermove',ev=>{
@@ -430,7 +480,10 @@ $('#picture').addEventListener('pointerleave',()=>$('#tip').hidden=true);
 $('#picture').addEventListener('lostpointercapture',()=>{
   if(!stroke||!currentImage)return;
   const path=coordinates(p,p.e).store(stroke);stroke=null;
-  if(path.erase&&!p.e.mask.length)return;
+  if(!p.e.mask.length){
+    if(path.erase){overlay();return}
+    maskSelection.set(p,'local');displayMask=true;
+  }
   adjust({mask:[...p.e.mask,path]});overlay();
 });
 function paintMatte(ctx,path,w,h,color){
@@ -463,8 +516,8 @@ async function personMask(){
     paintMatte(ctx,path,c.width,c.height,'#ff496e');
     dialog('Personenmaske prüfen','<img class="aiPreview check" src="'+c.toDataURL('image/jpeg',.92)+'" alt="Erkannte Personen in Rosa">'+
       '<p>Rosa markiert erkannte Personen. Mit Pinsel und Radierer kannst du die Auswahl anschließend korrigieren.'+
-      (p.e.mask.length?' Beim Übernehmen wird die bisherige Maske ersetzt.':'')+'</p>'+
-      '<button class="outline" data-use="background">Hintergrund weichzeichnen</button><button class="outline" data-use="blur">Personen weichzeichnen</button><button class="outline" data-use="focus">Personen schärfen</button><button class="outline" data-act="close">Verwerfen</button>');
+      (p.e.mask.length?' Beim Übernehmen werden die bisherige Maske und ihre Einstellungen ersetzt.':'')+'</p>'+
+      '<button class="primary" data-use="layers">Als Maske übernehmen</button><button class="outline" data-use="background">Hintergrund weichzeichnen</button><button class="outline" data-use="blur">Personen weichzeichnen</button><button class="outline" data-use="focus">Personen schärfen</button><button class="outline" data-act="close">Verwerfen</button>');
   }finally{busy=false}
 }
 function metrics(){
@@ -563,7 +616,13 @@ $('#right').addEventListener('input',ev=>{
     Object.assign(p.e,gradRGB(ev.target.value));indicateChanges();requestPaint();return;
   }
   const k=ev.target.dataset.k;if(!k)return;
-  compare=false;mark??={...p.e};p.e[k]=+ev.target.value*(k==='local'&&p.e.local<0?-1:1);
+  compare=false;mark??={...p.e};p.e[k]=+ev.target.value*(maskPrefixes.includes(k)&&p.e[k]<0?-1:1);
+  if(Object.hasOwn(maskDefaults,k)){
+    syncMaskRows();
+    if(displayMask&&!maskPrefixes.includes(k)){
+      displayMask=false;$('#mask').hidden=true;$('[data-act=overlay]').setAttribute('aria-pressed','false');
+    }
+  }
   if(k.startsWith('overlay_'))positionLayerBox();
   activateCreative(k);$('#v'+k).textContent=display(k,p.e[k]);indicateChanges();requestPaint();
 });
@@ -742,6 +801,10 @@ $('#cube').onchange=async ev=>{
   const files=Array.from(ev.target.files);ev.target.value='';
   try{await importPacks(files)}catch(e){problem(e)}
 };
+function selectDetail(sign){
+  const k=activeMaskLayer(),old=p.e[k];
+  adjust({[k]:Math.sign(old)===sign?0:sign*Math.abs(old||45)});
+}
 const actions={
   toOverlays:()=>{dlg.close();goToOverlays()},
   toTemplates:()=>{dlg.close();favoritesOnly=false;switchMode('looks');collection='@template:0';panel();drawLooks();$('#packs')?.focus()},
@@ -753,8 +816,8 @@ const actions={
   suggest:personMask,
   overlay:()=>{displayMask=!displayMask;panel();overlay()},
   invert:()=>adjust({invert:!p.e.invert}),
-  blur:()=>adjust({local:-Math.abs(p.e.local||45)}),focus:()=>adjust({local:Math.abs(p.e.local||45)}),
-  clearMask:()=>{displayMask=true;adjust({mask:[],invert:false})},
+  blur:()=>selectDetail(-1),focus:()=>selectDetail(1),
+  clearMask:()=>{displayMask=true;paintMode='add';resetCategory('local')},
   remember,presets,library,more:moreActions,background:backgroundMenu,share:exportMenu,destinations:()=>exportMenu(delivery.single),
   copyImage:()=>photoAction('copy_image'),copyPath:()=>photoAction('copy_path'),shareImage:()=>photoAction('share_image'),
   dismiss:()=>hideMenu(true),
@@ -793,9 +856,18 @@ document.addEventListener('click',async ev=>{
   if(d.suggestTag!=null){applyTag(d.suggestTag);return}
   if(d.resetGroup){resetCategory(d.resetGroup);return}
   if(d.resetKey){adjust({[d.resetKey]:defaults[d.resetKey]});return}
+  if(d.maskLayer){
+    maskSelection.set(p,d.maskLayer);panel();overlay();
+    $('[data-mask-layer="'+d.maskLayer+'"]').focus({preventScroll:true});return;
+  }
+  if(d.maskEye){
+    const key=d.maskEye+'_off';displayMask=false;adjust({[key]:!p.e[key]});return;
+  }
   if(d.use&&maskDraft){
     dlg.close();displayMask=true;paintMode='add';
-    adjust({mask:[maskDraft],feather:6,invert:d.use==='background',local:d.use==='focus'?55:-45});maskDraft=null;return;
+    maskSelection.set(p,d.use==='background'?'bg_local':'local');
+    adjust({...categoryDefaults('local'),mask:[maskDraft],feather:6,bg_local:d.use==='background'?-45:0,
+      local:d.use==='focus'?55:d.use==='blur'?-45:0});maskDraft=null;return;
   }
   if(d.band!=null){band=+d.band;panel();return}
   if(d.tool){paintMode=d.tool;panel();overlay();return}
@@ -881,7 +953,7 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
     const saved=await invoke('read_session');
     if(saved){
       session=JSON.parse(saved);
-      for(const folder of session.projects)for(const f of folder.photos){f.e={...neutral(),...f.e};f.tags.forEach(tagColor)}
+      for(const folder of session.projects)for(const f of folder.photos){f.e=restoreEdit(f.e);f.tags.forEach(tagColor)}
     }
     session.custom=await invoke('list_luts');
     await loadPacks();

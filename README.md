@@ -192,9 +192,11 @@ Der Vergleich zeigt den aktuellen Bildstand und die KI-Fassung. Die Trennlinie l
 
 ## Lokale Personenmaske
 
-Unter **Bearbeiten → Lokale Maske** steht eine manuelle Auswahl mit Pinsel und Radierer zur Verfügung. Pro Foto gibt es eine Maske mit Schärfung oder Weichzeichnung. Hintergrundunschärfe lässt sich über die invertierte Auswahl erzeugen. Das Schärfen hebt vorhandene Konturen hervor und kann verlorene Gesichtsinformationen nicht rekonstruieren.
+Unter **Bearbeiten → Lokale Maske** malst du den Vordergrund mit dem Pinsel oder wählst Personen automatisch aus. Die Maske teilt das Foto in zwei Ebenen. Klicke auf **Vordergrund** oder **Hintergrund**, um Belichtung, Kontrast, Sättigung und wahlweise Weichzeichnung oder Schärfung getrennt einzustellen. So kannst du das Motiv aufhellen und gleichzeitig den Hintergrund abdunkeln. Das Auge neben jeder Ebene schaltet ihre Korrekturen aus und wieder ein.
 
-**Personen auswählen** markiert die erkannten Personen im aktuellen Bildausschnitt. Prüfe die rosa Vorschau und wähle, ob du den Hintergrund weichzeichnen oder Personen schärfen bzw. weichzeichnen möchtest. Erst diese Bestätigung ersetzt die vorherige Maske. Pinsel, Radierer und **Weiche Kante** helfen beim Nacharbeiten. Die Auswahl folgt späteren Ausschnitten und Drehungen. Alte, von Hand oder als Polygon gespeicherte Masken bleiben nutzbar.
+In den Miniaturen steht Weiß für den Bereich der jeweiligen Ebene. **Maske zeigen** markiert die ausgewählte Ebene im Foto. Der Pinsel erweitert den Bereich, der Radierer verkleinert ihn. **Weiche Kante** regelt den gemeinsamen Übergang. **Umkehren** vertauscht die Bereiche beider Ebenen.
+
+**Personen auswählen** markiert erkannte Personen im aktuellen Bildausschnitt. Prüfe die rosa Vorschau und klicke für einen neutralen Start auf **Als Maske übernehmen**. Alternativ kannst du direkt den Hintergrund weichzeichnen oder die Personen schärfen bzw. weichzeichnen. Erst die Bestätigung ersetzt die bisherige Maske samt Einstellungen. Die Auswahl folgt späteren Ausschnitten und Drehungen. Alte Masken bleiben nutzbar.
 
 Die Erkennung nutzt [PPHumanSeg aus dem OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/human_segmentation_pphumanseg) auf der CPU über [RTen](https://github.com/robertknight/rten). Sie benötigt weder einen API-Schlüssel noch einen Download. Mehrere erkannte Personen werden gemeinsam ausgewählt. Bei kleinen oder verdeckten Personen, einzelnen Haaren und ähnlichen Hintergrundfarben können Teile fehlen. Bei zu geringer Sicherheit bleibt die bisherige Maske erhalten.
 

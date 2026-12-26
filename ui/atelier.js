@@ -18,7 +18,7 @@ function categoryKeys(name){
   if(Object.hasOwn(creativeTools,name))return creativeKeys.filter(k=>creativeOwner(k)===name);
   if(name==='crop')return ['turn','zoom','angle','ratio','x','y'];
   if(name==='mixer')return mixKeys;
-  if(name==='local')return ['mask','invert','local','feather'];
+  if(name==='local')return maskKeys;
   if(name==='fine')return lutKeys;
   return ui[name].slice(1).map(row=>row[0]);
 }
