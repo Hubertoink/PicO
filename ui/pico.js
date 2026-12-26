@@ -47,6 +47,7 @@ function save(){
 }
 function activate(id){
   hideFloating();
+  lookShelf.hide();
   ++sequence;thumbs.clear();edits.clear();currentImage=null;
   project=session.projects.find(x=>x.id===id);
   session.active=project?.id??null;
@@ -105,6 +106,7 @@ function bindThumb(im,f){
   if(thumbs.has(f.id))im.src=thumbs.get(f.id);else observer.observe(im);
 }
 function show(){
+  lookShelf.hide();
   discardRetouch();
   gradeJob=null;
   hideFloating();
@@ -260,6 +262,7 @@ function contents(key){
   return ui[key].slice(1).map(slider).join('');
 }
 function panel(){
+  if(mode()!=='looks')lookShelf.hide();
   if(mode()!=='edit'||group!=='overlays'||addOverlayTo!==p.e)addOverlayTo=null;
   discardRetouch();
   const right=$('#right');
@@ -294,6 +297,7 @@ function panel(){
   if($('#placement')&&placement)$('#placement').open=true;
   const gallery=$('#looks');
   if(gallery){
+    lookShelf.refresh();
     gallery.dataset.collection=collection;
     if(previousPack===collection)gallery.scrollTop=scroll;
     const active=gallery.querySelector('[data-look][aria-pressed=true],[data-template][aria-pressed=true]');
@@ -378,19 +382,22 @@ function lookCard({name,id,size}){
 }
 function lookPanel(){
   const all=lookInfo(),selected=all.find(l=>l.id===p.e.look);
-  const groups=[...new Set(all.map(l=>l.collection))];
-  const packs=[...new Set(templates.map(t=>t.collection))];
-  const pack=favoritesOnly?null:packs.find((_,i)=>collection==='@template:'+i);
-  if(!favoritesOnly&&pack==null&&!groups.includes(collection))collection=selected?.collection||'PicO';
-  const options='<optgroup label="Farbfilter">'+groups.map(s=>'<option '+(s===collection?'selected':'')+' value="'+esc(s)+'">'+esc(s)+' ('+all.filter(l=>l.collection===s).length+')</option>').join('')+'</optgroup>'+
-    (packs.length?'<optgroup label="Vorlagen mit Reglern">'+packs.map((s,i)=>'<option '+(pack===s?'selected':'')+' value="@template:'+i+'">Vorlagen · '+esc(s)+' ('+templates.filter(t=>t.collection===s).length+')</option>').join('')+'</optgroup>':'');
-  const gallery=pack!=null?templates.map((t,i)=>t.collection!==pack?'':'<button data-template="'+i+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(lastTemplate?.index===i)+'"><span></span><small>'+esc(t.name)+'</small></button>').join(''):all.filter(l=>favoritesOnly?session.favorites.includes(l.id):l.collection===collection).map(lookCard).join('');
+  const catalog=lookCatalog(all);
+  const groups=catalog.flatMap(kind=>kind.groups);
+  const current=groups.find(g=>g.key===collection)??groups.find(g=>g.key===selected?.collection)??groups[0];
+  lookShelf.catalog=catalog;
+  if(!favoritesOnly)collection=current.key;
+  const pack=!favoritesOnly&&current.template;
+  const options=catalog.map(g=>'<optgroup label="'+g.title+'">'+g.groups.map(s=>
+    '<option '+(s.key===collection?'selected':'')+' value="'+esc(s.key)+'">'+(s.template?'Vorlagen · ':'')+esc(s.name)+' ('+s.items.length+')</option>').join('')+'</optgroup>').join('');
+  const items=favoritesOnly?all.filter(l=>session.favorites.includes(l.id)):current.items;
+  const gallery=items.map(t=>pack?'<button data-template="'+t.id+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(lastTemplate?.index===t.id)+'"><span></span><small>'+esc(t.name)+'</small></button>':lookCard(t)).join('');
   const detail=slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]);
   return '<div id="personal"><button data-act="presets" aria-haspopup="true"><span id="presetCount">Eigene Looks ('+session.presets.length+')</span>'+ic('down',14)+'</button><button data-act="remember" title="Aktuellen Look speichern" aria-label="Look speichern">'+ic('save',18)+'</button></div>'+
     (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
     '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
-    (pack!=null&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
-    slider(['amount',pack!=null?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
+    (pack&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
+    slider(['amount',pack?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
     '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>')+
     '<button data-act="batch" class="outline">'+ic('stack')+'Look auf Auswahl</button>';
 }
@@ -427,7 +434,7 @@ async function drawLooks(){
   async function next(){
     while(buttons.length&&job===lookJob&&target===p&&mode()==='looks'){
       const b=buttons.shift();
-      const edit=b.dataset.template!=null?templateEdit(+b.dataset.template):{...target.e,amount:95,look:+b.dataset.look,mask:[]};
+      const edit=lookThumbnail(b.dataset.template!=null,+(b.dataset.template??b.dataset.look));
       try{
         const img=await getImage(target,420,edit);
         if(b.isConnected&&job===lookJob)b.firstElementChild.replaceChildren(img);
@@ -561,6 +568,8 @@ function fit(){
   const centre=innerWidth/2-box.getBoundingClientRect().left-box.clientWidth/2;
   const shift=Math.max(0,Math.min(centre,(box.clientWidth-w)/2-margin));
   Object.assign($('#picture').style,{width:w+'px',height:h+'px',left:(x+shift)+'px',top:y+'px'});
+  // Only use the unused space inside the stage. Never change the photo's scale or centre.
+  if(mode()==='looks'&&currentImage)lookShelf.fit((box.clientWidth-w)/2+x+shift);
   $('#zoomText').textContent=Math.round(100*scale*magnify)+' %';
   $('#stage').classList.toggle('move',magnify>1||group==='crop'&&mode()==='edit');
   positionLayerBox();
@@ -967,7 +976,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.target.matches('input[type=range]')&&k.startsWith('arrow'))return;
   const bind={arrowleft:'prev',arrowright:'next',a:'pick',x:'reject'};
-  if(k===' '&&e.target.closest('[data-preview],#deliveryNotice'))return;
+  if(k===' '&&e.target.closest('[data-preview],#deliveryNotice,#lookShelf'))return;
   if(k===' '){e.preventDefault();if(!compare){compare=true;paint()}}
   else if(bind[k]){e.preventDefault();if(!e.repeat||k.startsWith('arrow'))actions[bind[k]]()}
 });

@@ -150,6 +150,8 @@ PicO enthält das unveränderte Modell `face_detection_yunet_2023mar.onnx` als `
 
 ## Farbe, Details und Looks
 
+Wenn neben dem Foto genug Platz ist, zeigt **Looks** links die **Sammlungen** mit einer Vorschau auf deinem aktuellen Foto. Die Zahl auf jeder Kachel gibt an, wie viele Looks enthalten sind. Klicke links auf eine Sammlung und wähle rechts einen Farbfilter oder eine Vorlage aus. Erst diese Auswahl verändert dein Foto. Bei wenig Platz erreichst du alle Sammlungen über die Liste rechts.
+
 Markiere unter **Looks** beim Überfahren einer Filtervorschau das Herz. Das Herz neben der Überschrift zeigt deine Favoriten aus allen Sammlungen. Ein weiterer Klick öffnet wieder die Sammlung. Die Auswahl bleibt lokal nach dem Neustart erhalten. Auch unter **KI anpassen → Looks mitverwenden** kannst du die Favoriten als Sammlung wählen.
 
 Gradationskurve · Farbmischer · Details · LUTs · Lokale Maske

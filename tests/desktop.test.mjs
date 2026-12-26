@@ -67,6 +67,67 @@ async function importFiles(p,files){
   await (await chooser).setFiles(files);
   await p.waitForSelector('#packReport strong');
 }
+test('Look shelf / collections only, right-side selection and free space',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/shelf-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  for(const id of [1,2])fs.copyFileSync('entwurf/fotos/'+id+'.jpg',path.join(root,'Fotos',id+'.jpg'));
+  await run('shelf',async p=>{
+    await p.setViewportSize({width:1640,height:940});
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    p.setDefaultTimeout(30000);
+    const xmp={name:'Lichter & Schatten.xmp',mimeType:'application/xml',buffer:Buffer.from('<rdf:Description crs:PresetType="Normal" crs:Shadows2012="35"/>')};
+    await importFiles(p,process.env.PICO_TWILIGHT_KIT?[process.env.PICO_TWILIGHT_KIT]:xmp);
+    await p.click('dialog [data-act=close]');
+    const rect=()=>p.locator('#picture').boundingBox(),before=await rect();
+    await p.click('[data-mode=looks]');
+    await p.waitForSelector('#lookShelf [data-recipe] img');
+    const fits=()=>p.evaluate(()=>{
+      const box=q=>$(q).getBoundingClientRect(),s=box('#lookShelf');
+      return s.left>box('#rail').right&&s.right<box('#picture').left&&s.bottom<box('#film').top&&
+        s.top>box('header').bottom&&$('#shelfCards').scrollWidth<=$('#shelfCards').clientWidth;
+    });
+    assert(await fits());assert.deepEqual(await rect(),before);
+    assert.equal(await p.innerText('#shelfTitle'),'Sammlungen');
+    assert.deepEqual(await p.locator('#lookShelf button').evaluateAll(cards=>cards.map(c=>c.dataset.collection)),
+      await p.locator('#packs option').evaluateAll(options=>options.map(o=>o.value)));
+    await p.click('#shelfCards [data-collection="Lightframes · CC0"]');
+    assert.equal(await p.inputValue('#packs'),'Lightframes · CC0');
+    assert.equal(await p.evaluate(()=>changed(p.e)),false);
+    await shots(p,'Look-Sammlungen');
+    await p.selectOption('#packs','@template:0');
+    await p.waitForSelector('#shelfCards [data-recipe][aria-pressed=true]');
+    await p.click('#libraryButton');assert(await p.isHidden('#lookShelf'));
+    await p.click('#libraryButton');assert(await p.isVisible('#lookShelf'));
+    await p.click('#shelfCards [data-collection="PicO"]');
+    await p.click('#looks [data-look="3"]');
+    assert.equal(await p.evaluate(()=>p.e.look),3);
+    assert(await p.isVisible('#looks [data-look="3"][aria-pressed=true]'));
+    await p.click('#shelfCards [data-recipe]');
+    assert.equal(await p.evaluate(()=>p.e.look),3);
+    assert.equal(await p.locator('#shelfCards [aria-pressed=true]').count(),1);
+    assert.equal(await p.inputValue('#packs'),'@template:0');
+    await p.click('#looks [data-template="0"]');
+    assert(await p.evaluate(()=>Object.entries(templates[0].edit).every(([k,v])=>p.e[k]===v)));
+    await p.keyboard.press('Control+z');
+    assert.deepEqual(await p.evaluate(()=>[p.e.look,p.e.darks]),[3,0]);
+    await p.click('#zoom');await p.click('[data-scale="3"]');
+    assert(await p.isHidden('#lookShelf'));
+    await p.click('#zoom');await p.click('[data-scale="1"]');await p.waitForSelector('#lookShelf');
+    await p.setViewportSize({width:1120,height:900});
+    await p.waitForFunction(()=>!$('#lookShelf').hidden&&$('#lookShelf').clientWidth<236);
+    assert(await fits());
+    await p.waitForSelector('#shelfCards [data-recipe] img');
+    await shots(p,'Look-Sammlungen-schmal');
+    await p.setViewportSize({width:948,height:850});
+    await p.waitForSelector('#lookShelf',{state:'hidden'});assert(await p.isVisible('#packs'));
+    await p.setViewportSize({width:1640,height:940});await p.waitForSelector('#lookShelf');
+    await p.click('#strip [data-go="1"]');await p.waitForSelector('#picture:visible');
+    await p.waitForSelector('#lookShelf',{state:'hidden'});
+    await p.click('#strip [data-go="0"]');await p.waitForSelector('#lookShelf img');
+    await p.click('[data-mode=edit]');assert(await p.isHidden('#lookShelf'));
+  },root);
+});
 test('Twilight / mixed Neo kit, grading, export and restore',{skip:!process.env.PICO_TWILIGHT_KIT},async()=>{
   const root=fs.mkdtempSync(path.resolve('output/twilight-'));
   fs.mkdirSync(path.join(root,'Export'));fs.mkdirSync(path.join(root,'Fotos'));

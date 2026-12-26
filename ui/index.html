@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="regler.css">
 <link rel="stylesheet" href="rahmen.css">
 <link rel="stylesheet" href="kurve.css">
+<link rel="stylesheet" href="sammlungen.css">
 </head>
 <body class="start">
 <div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
@@ -99,6 +100,10 @@
       <div class="status"><span id="save" role="status">Lokaler Entwurf</span><button data-act="help" title="Tastenkürzel und Hilfe" data-i="keyboard"></button></div>
     </div>
   </aside>
+  <aside id="lookShelf" aria-labelledby="shelfTitle" hidden>
+    <h2 id="shelfTitle">Sammlungen</h2>
+    <div id="shelfCards"></div>
+  </aside>
   <main>
     <div id="canvasArea">
       <div id="stage">
@@ -163,6 +168,7 @@
 <script src="regler.js"></script>
 <script src="rahmen.js"></script>
 <script src="film.js"></script>
+<script src="sammlungen.js"></script>
 <script src="pico.js"></script>
 </body>
 </html>
