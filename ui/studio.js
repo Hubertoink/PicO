@@ -238,32 +238,36 @@ function toolsPanel(){
 }
 
 function remember(){
-  menu('#personal [data-act=remember]','personal',menuTitle('Look speichern','presets')+
-    '<form id="presetForm"><input id="presetName" maxlength="45" placeholder="Name des Looks" aria-label="Name des Looks" required>'+
-    '<button class="primary">Speichern</button></form><p>Enthält Filter, Farben und Effekte. Licht und Ausschnitt bleiben individuell.</p>','panel');
+  menu('#personal [data-act=remember]','personal',menuTitle('Preset speichern','presets')+
+    '<form id="presetForm"><input id="presetName" maxlength="45" placeholder="Name des Presets" aria-label="Name des Presets" required>'+
+    '<button class="primary">Speichern</button></form><p>Für alle Arbeitstische. Zuschnitt, Masken und Gesichter bleiben pro Foto erhalten.</p>','panel');
   $('#presetForm').onsubmit=ev=>{
     ev.preventDefault();const name=$('#presetName').value.trim();if(!name)return;
-    session.presets.push({name,edit:Object.fromEntries(lookKeys.map(k=>[k,p.e[k]]))});
-    hideMenu();save();updatePresetCount();toast('Look gespeichert · '+name);
+    session.presets.push({id:presetId(),name,edit:presetValues(p.e)});
+    hideMenu();save();updatePresetCount();toast('Preset gespeichert · '+name);
   };
 }
 function updatePresetCount(){
   const label=$('#presetCount');
-  if(label)label.textContent='Eigene Looks ('+session.presets.length+')';
+  if(label&&!activePreset(p.e))label.textContent='Eigene Presets ('+session.presets.length+')';
 }
 function presets(removing=-1){
   const list=session.presets.map((s,i)=>i===removing?
     '<div class="removeLook">„'+esc(s.name)+'“ entfernen?<div class="actions"><button data-act="presets">Zurück</button><button data-drop-confirm="'+i+'">Entfernen</button></div></div>':
-    '<div class="preset"><button data-preset="'+i+'">'+ic('magic',16)+'<span>'+esc(s.name)+'</span></button><button data-drop="'+i+'" title="Look entfernen" aria-label="Look entfernen">'+ic('trash',15)+'</button></div>').join('');
+    '<div class="preset"><button data-preset="'+i+'" aria-pressed="'+(activePreset(p.e)===s)+'">'+presetPreview(s)+'<span>'+esc(s.name)+'</span></button><button data-drop="'+i+'" title="Preset entfernen" aria-label="Preset entfernen">'+ic('trash',15)+'</button></div>').join('');
   menu('#personal [data-act=presets]','personal',
-    (list?'<div class="savedList">'+list+'</div>':'<p>Speichere deinen ersten Look für weitere Fotos.</p>')+
-    '<button class="menuRow newPreset" data-act="remember">'+ic('plus',17)+'Look speichern</button>','panel');
+    (activePreset(p.e)?'<button class="menuRow" data-act="clearPreset">'+ic('reset',16)+'Vor dem Preset</button>':'')+
+    (list?'<div class="savedList">'+list+'</div>':'<p>Speichere dein erstes Preset für weitere Fotos.</p>')+
+    '<button class="menuRow newPreset" data-act="remember">'+ic('plus',17)+'Preset speichern</button>','panel');
+  loadPresetPreviews(fly);
 }
 function applyMany(){
   const list=selected().filter(f=>f!==p);
   if(!list.length){toast('Markiere weitere Fotos mit A oder im Raster.');return}
-  menu('#right [data-act=batch]','batch',menuTitle('Look übertragen')+
-    '<p>Auf '+list.length+' weitere ausgewählte Fotos anwenden? Zuschnitt und Licht bleiben individuell.</p>'+
+  const preset=activePreset(p.e);
+  menu('#right [data-act=batch]','batch',menuTitle(preset?'Preset übertragen':'Look übertragen')+
+    '<p>'+(preset?'„'+esc(preset.name)+'“ mit '+p.e.presetState.strength+' % auf ':'Auf ')+list.length+' weitere ausgewählte Fotos anwenden? '+
+    (preset?'Zuschnitt und Masken bleiben individuell.':'Zuschnitt und Licht bleiben individuell.')+'</p>'+
     '<div class="actions"><button data-act="dismiss">Zurück</button><button class="primary" data-act="apply">Übertragen</button></div>','above');
 }
 

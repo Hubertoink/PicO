@@ -198,7 +198,7 @@ function reviewLook(job){
     '<div class="gradeView"><button data-split="100">Vorher</button><button data-split="50">Vergleich</button><button data-split="0">Nachher</button></div>'+
     '<label class="blend"><span>Stärke</span><output id="mixValue" for="gradeMix"></output><input id="gradeMix" type="range" min="0" max="100" value="100"></label>'+
     '<div class="adjustmentList">'+(filter?'<label class="proposedValue filterRow"><input type="checkbox" checked id="useFilter"><span>Filter · '+esc(filter.name)+'</span><output id="filterAmount"></output></label>':'')+keys.map(k=>gradeRow(k,base,controls)).join('')+'</div>'+
-    '<label class="saveGrade"><input id="keepGrade" type="checkbox">Als eigenen Look speichern</label>'+
+    '<label class="saveGrade"><input id="keepGrade" type="checkbox">Als Preset speichern</label>'+
     '<input id="gradeTitle" aria-label="Name des Looks" hidden maxlength="50" value="'+esc(title)+'">'+
     '<div id="gradeError" role="alert"></div>'+
     '<div class="gradeActions"><button id="discardGrade">Verwerfen</button><button id="applyGrade" class="primary" disabled>'+ic('check',16)+'Übernehmen</button></div></div>';
@@ -278,7 +278,9 @@ function applyGrade(job){
         for(const key of categoryKeys(creativeOwner(k)))edit[key]=job.patch[key]??job.base[key];
       }else deltas[k]=val-job.base[k];
     }
-    session.presets.push({name,deltas,edit});
+    const preset={id:presetId(),name,deltas,edit};
+    session.presets.push(preset);
+    job.patch.presetState=presetState(preset,presetValues(p.e));
   }
   gradeJob=null;session.mode='edit';updateNav();
   group=[...Object.keys(creativeTools),'curve','light','color','mixer','detail','fx'].find(g=>categoryKeys(g).some(k=>k in job.patch))||group;

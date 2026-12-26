@@ -89,7 +89,7 @@ function engineEdit(f,e){
   const faces=e.faces.filter(face=>!face.off).map(project);
   const face_regions=faces.map(face=>[...face.points[0],face.radius*e.face_size/100]);
   const face_contours=faces.map(face=>scaledOutline(face.points,e.face_size/100));
-  const {curve,...values}=e;
+  const {curve,presetState,...values}=e;
   return {...values,curve_lut:curveTable(curve),face_regions,face_contours,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project),mask_layers:maskPrefixes.map(k=>maskLayer(e,k))};
 }
 function scaledOutline(points,scale,x=points[0][0],y=points[0][1]){

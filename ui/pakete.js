@@ -351,7 +351,7 @@ function finishPlacement(cancel=false){
 }
 let importedCollection='',importedTemplatePack='';
 function showImportedLooks(pack){
-  dlg.close();favoritesOnly=false;collection=pack;
+  dlg.close();favoritesOnly=false;collection=pack;presetInspector=null;
   if(mode()==='looks'){panel();drawLooks()}
   else switchMode('looks');
   $('#packs')?.focus();

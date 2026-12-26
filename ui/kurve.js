@@ -180,6 +180,7 @@ function initCurve(){
     const over=hit([x,y]);
     if(over!==hover){hover=over;graph.style.cursor=hover<0?'crosshair':'grab';draw()}
   };
+  graph.redraw=draw;
   graph.onpointerleave=()=>{if(!gesture){hover=-1;draw()}};
   graph.onlostpointercapture=ev=>{
     if(gesture?.id!==ev.pointerId)return;

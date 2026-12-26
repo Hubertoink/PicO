@@ -67,6 +67,48 @@ async function importFiles(p,files){
   await (await chooser).setFiles(files);
   await p.waitForSelector('#packReport strong');
 }
+async function checkDeckMotion(p){
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const second=p.locator('#shelfCards .shelfCard').nth(1);
+  const box=await second.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+  await p.evaluate(()=>{
+    const list=$('#shelfCards'),cards=$$('#shelfCards .shelfCard'),cover=cards[1].querySelector('.shelfImage');
+    const rects=()=>[list,...cards].flatMap(el=>{
+      const {top,height}=el.getBoundingClientRect();
+      return [top,height];
+    }).concat(list.scrollTop,list.scrollHeight);
+    const initial=rects(),width=cover.getBoundingClientRect().width;
+    let drift=0,zoom=1,frames=0;
+    function sample(){
+      drift=Math.max(drift,...rects().map((n,i)=>Math.abs(n-initial[i])));
+      zoom=Math.max(zoom,cover.getBoundingClientRect().width/width);
+      frames++;
+      if(window.endDeckCheck)requestAnimationFrame(sample);
+    }
+    window.endDeckCheck=()=>{
+      delete window.endDeckCheck;
+      return {drift,zoom,frames};
+    };
+    sample();
+  });
+  await p.mouse.move(x,y);
+  await p.waitForTimeout(430);
+  await p.mouse.move(x,y+box.height*.85,{steps:18});
+  for(let i=0;i<3;i++){
+    await p.mouse.move(x,y-box.height*.8,{steps:3});
+    await p.mouse.move(x,y+box.height*.8,{steps:3});
+  }
+  await p.mouse.move(2,2);
+  await p.waitForTimeout(370);
+  const result=await p.evaluate(()=>window.endDeckCheck());
+  console.log('Deck motion',result);
+  assert(result.frames>5&&result.drift<0.1&&result.zoom>1.01);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.mouse.move(x,y);
+  assert(await second.evaluate(b=>b.matches(':hover')&&!b.getAnimations({subtree:true}).length));
+  await p.mouse.move(2,2);
+  await p.emulateMedia({reducedMotion:'no-preference'});
+}
 test('Look shelf / collections only, right-side selection and free space',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/shelf-'));
   fs.mkdirSync(path.join(root,'Fotos'));
@@ -88,6 +130,12 @@ test('Look shelf / collections only, right-side selection and free space',async(
         s.top>box('header').bottom&&$('#shelfCards').scrollWidth<=$('#shelfCards').clientWidth;
     });
     assert(await fits());assert.deepEqual(await rect(),before);
+    await checkDeckMotion(p);
+    assert(await p.evaluate(()=>{
+      const shelf=getComputedStyle($('#lookShelf')),right=getComputedStyle($('#right'));
+      return shelf.backgroundImage!=='none'&&shelf.backgroundImage===right.backgroundImage&&
+        shelf.backdropFilter===right.backdropFilter&&shelf.borderRadius===right.borderRadius;
+    }));
     assert.equal(await p.innerText('#shelfTitle'),'Sammlungen');
     assert.deepEqual(await p.locator('#lookShelf button').evaluateAll(cards=>cards.map(c=>c.dataset.collection)),
       await p.locator('#packs option').evaluateAll(options=>options.map(o=>o.value)));
@@ -126,6 +174,124 @@ test('Look shelf / collections only, right-side selection and free space',async(
     await p.waitForSelector('#lookShelf',{state:'hidden'});
     await p.click('#strip [data-go="0"]');await p.waitForSelector('#lookShelf img');
     await p.click('[data-mode=edit]');assert(await p.isHidden('#lookShelf'));
+  },root);
+});
+test('Global presets / baseline, strength, repeat, history and batch',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/presets-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  for(const id of [1,2])fs.copyFileSync('entwurf/fotos/'+id+'.jpg',path.join(root,'Fotos',id+'.jpg'));
+  const choose=async(p,i)=>{await p.click('#personal [data-act=presets]');await p.click('[data-preset="'+i+'"]')};
+  const strength=(p,n)=>p.fill('#presetStrength',String(n));
+  const values=p=>p.evaluate(()=>[p.e.ev,p.e.contrast,p.e.grain,p.e.sharp,p.e.ratio,p.e.look,p.e.amount]);
+  await run('preset',async p=>{
+    await p.setViewportSize({width:1640,height:940});
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    await p.click('[data-mode=edit]');
+    await p.evaluate(()=>adjust({ev:80,contrast:24,heat:16,grain:32,sharp:36,look:3,amount:60,ratio:1,
+      curve:[[[0,0],[128,148],[255,255]],null,null,null]}));
+    await p.click('[data-act=remember]');await p.fill('#presetName','Abendlicht');await p.press('#presetName','Enter');
+    assert(await p.evaluate(()=>!['ratio','mask','faces','presetState'].some(key=>key in session.presets[0].edit)));
+    await p.evaluate(()=>{
+      actions.reset();adjust({ev:20,ratio:2});project.photos[1].flag=1;project.photos[1].e.ev=10;
+      session.presets.push({name:'Relativ',id:presetId(),deltas:{ev:30,contrast:8},edit:{}});
+    });
+    await p.click('[data-mode=looks]');
+    await choose(p,0);
+    assert.deepEqual(await values(p),[80,24,32,36,2,3,60]);
+    await strength(p,50);
+    assert.deepEqual(await values(p),[50,12,16,18,2,3,30]);
+    assert.equal(await p.evaluate(()=>p.e.curve[0][1][1]),138);
+    assert.equal(await p.inputValue('#control-ev'),'50');
+    await strength(p,0);assert.deepEqual(await values(p),[20,0,0,0,2,0,80]);
+    assert.equal(await p.evaluate(()=>p.e.curve),null);
+    await strength(p,150);assert.deepEqual(await values(p),[110,36,48,54,2,3,90]);
+    await strength(p,75);
+    await p.waitForSelector('#personal .presetPreview img');
+    await shots(p,'Preset-Staerke');
+    await p.fill('#control-contrast','30');
+    await strength(p,100);assert.equal(await p.evaluate(()=>p.e.contrast),40);
+    await choose(p,1);assert.deepEqual(await values(p),[50,8,0,0,2,0,80]);
+    const history=()=>p.evaluate(()=>historyOf(p).past.length);
+    const count=await history();await choose(p,1);await choose(p,1);
+    assert.equal(await history(),count);assert.deepEqual(await values(p),[50,8,0,0,2,0,80]);
+    await strength(p,50);await choose(p,1);assert.deepEqual(await values(p),[35,4,0,0,2,0,80]);
+    await p.keyboard.press('Control+z');assert.equal(await p.inputValue('#presetStrength'),'100');
+    await p.keyboard.press('Control+y');assert.equal(await p.inputValue('#presetStrength'),'50');
+    for(let i=0;i<2;i++){
+      await p.click('[data-act=batch]');await p.click('[data-act=apply]');
+      assert.equal(await p.evaluate(()=>project.photos[1].e.ev),25);
+    }
+    await p.click('#strip [data-go="1"]');await p.waitForSelector('#picture:visible');
+    assert.equal(await p.inputValue('#presetStrength'),'50');
+    await p.click('#strip [data-go="0"]');await p.waitForSelector('#picture:visible');
+    await p.click('[data-mode=edit]');await p.waitForSelector('#control-ev');
+    await strength(p,100);assert.equal(await p.inputValue('#control-ev'),'50');
+    await p.setViewportSize({width:948,height:620});await p.click('[data-mode=looks]');
+    if(!await p.isVisible('#packs'))await p.click('.presetBrowse');
+    await p.click('[data-act=fine]');
+    await p.waitForTimeout(300);
+    await shots(p,'Preset-Kompakt');
+    const dims=await p.evaluate(()=>[$('#right'),...$('#right').children].map(el=>[el.id||el.className,el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight]));
+    assert(dims[0][2]<=dims[0][1]+1&&dims[0][4]<=dims[0][3]+1,JSON.stringify(dims));
+  },root);
+  await run('presetRestore',async p=>{
+    await p.waitForSelector('#picture:visible');await p.click('[data-mode=looks]');
+    await choose(p,1);assert.deepEqual(await values(p),[50,8,0,0,2,0,80]);
+    await p.click('#personal [data-act=presets]');await p.click('[data-act=clearPreset]');
+    assert.deepEqual(await values(p),[20,0,0,0,2,0,80]);
+    assert(await p.isHidden('#presetStrength'));
+  },root);
+});
+test('Collection covers / installed packs and Love Celebration',{skip:!process.env.PICO_LUT_CHECK},async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/covers-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos/1.jpg'));
+  const packs=fs.readdirSync(process.env.PICO_LUT_CHECK).filter(name=>/^(luminarailooks_|luts_streetvibe|preset_cinematiccolorlooks|Love Celebration\.ltc$)/i.test(name));
+  await run('covers',async p=>{
+    p.setDefaultTimeout(120000);
+    await p.setViewportSize({width:1640,height:940});
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    await importFiles(p,packs.map(name=>path.join(process.env.PICO_LUT_CHECK,name)));
+    await p.click('dialog [data-act=close]');await p.click('[data-mode=looks]');
+    await p.waitForSelector('#lookShelf img');
+    assert.equal(await p.locator('#lookShelf .customCover').count(),0);
+    assert.equal(await p.locator('#lookShelf [data-collection="Love Celebration"] .shelfCount').innerText(),'5');
+    assert.equal(await p.locator('#lookShelf [data-recipe]').count(),8);
+    assert.equal(await p.locator('#lookShelf [data-collection]').count(),18);
+    assert.equal(await p.locator('#lookShelf [data-recipe]').filter({hasText:'Love Celebration'}).locator('.shelfCount').innerText(),'10');
+    assert.equal(await p.evaluate(()=>getComputedStyle($('#shelfCards')).scrollbarWidth),'none');
+    await p.evaluate(()=>{setPref('background','blur');applyBackground()});
+    await checkDeckMotion(p);
+    await shots(p,'Sammlungen-Deck');
+    const list=p.locator('#shelfCards'),height=await list.evaluate(el=>el.scrollHeight);
+    await list.hover();
+    const offset=await list.evaluate(el=>el.querySelector('h3').getBoundingClientRect().top-el.getBoundingClientRect().top-135);
+    await p.mouse.wheel(0,offset);
+    await p.waitForFunction(()=>$('#shelfCards').scrollTop>0,null,{timeout:4000});
+    await shots(p,'Sammlungen-Glas');
+    assert.equal(await list.evaluate(el=>el.scrollHeight),height);
+    assert.equal(await p.inputValue('#packs'),'PicO');
+    await p.mouse.wheel(0,-height);
+    await p.waitForFunction(()=>$('#shelfCards').scrollTop===0,null,{timeout:4000});
+    await p.click('#lookShelf [data-collection="Love Celebration"]');
+    await p.waitForSelector('#looks img');
+    assert.equal(await p.inputValue('#packs'),'Love Celebration');
+    assert.equal(await p.locator('#looks [data-look]').count(),5);
+    await shots(p,'Sammlungen-Love');
+    await p.evaluate(()=>adjust({ev:-12,contrast:12,heat:24,vibrance:16,grain:20}));
+    await p.click('[data-act=remember]');await p.fill('#presetName','Abendlicht');await p.press('#presetName','Enter');
+    await p.click('[data-act=reset]');
+    await p.click('#personal [data-act=presets]');await p.click('[data-preset="0"]');
+    await p.fill('#presetStrength','75');
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e)&&$('#toast').hidden);
+    await shots(p,'PicO-Presets');
+    await p.click('#personal [data-act=presets]');await p.click('[data-act=clearPreset]');
+    await p.click('#lookShelf [data-collection="Love Celebration"]');
+    await p.setViewportSize({width:1120,height:900});
+    await p.waitForFunction(()=>$('#lookShelf').clientWidth<236);
+    await shots(p,'Sammlungen-Kompakt');
   },root);
 });
 test('Twilight / mixed Neo kit, grading, export and restore',{skip:!process.env.PICO_TWILIGHT_KIT},async()=>{
@@ -244,6 +410,9 @@ test('Overlay stack / global import, independent edits, order, export and restor
     assert.equal(await p.evaluate(()=>changed(p.e)),false);
     await p.click('[data-mode=looks]');await p.click('#personal [data-act=presets]');await p.click('[data-preset="0"]');
     assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
+    await p.fill('#presetStrength','50');
+    assert.deepEqual(await stack(p),[[1,50,false],[2,25,false]]);
+    await p.fill('#presetStrength','100');
     await p.click('[data-mode=edit]');
     await importFiles(p,Array.from({length:8},(_,i)=>'entwurf/fotos/'+i+'.jpg'));
     await p.click('[data-act=toOverlays]');
@@ -506,7 +675,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.selectOption('#packs',{label:'PicO (8)'});
     await click('[data-look="3"]');
     await click('[data-act=remember]');await p.fill('#presetName','Mein Look');await p.press('#presetName','Enter');
-    assert.equal(await p.innerText('#presetCount'),'Eigene Looks (1)');
+    assert.equal(await p.innerText('#presetCount'),'Eigene Presets (1)');
     await click('#personal [data-act=presets]');
     assert(!(await p.locator('dialog').isVisible()));
     await shots(p,'Eigene-Looks');
@@ -709,10 +878,11 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert(await p.evaluate(()=>Object.entries(templates[0].edit).every(([k,v])=>p.e[k]===v)));
     await p.keyboard.press('Control+z');
     assert.equal(await p.evaluate(()=>JSON.stringify(p.e)),beforeTemplate);
-    assert.equal(await p.innerText('#presetCount'),'Eigene Looks (2)');await p.click('[data-act=presets]');await p.click('[data-preset="1"]');
+    assert.equal(await p.innerText('#presetCount'),'Eigene Presets (2)');await p.click('[data-act=presets]');await p.click('[data-preset="1"]');
     assert.deepEqual(await p.evaluate(()=>[p.e.glow,p.e.ev,p.e.s5,p.e.mask.length,p.e.look]),[40,14,-15,0,0]);
     await p.click('#personal [data-act=presets]');await p.click('[data-drop="0"]');await p.click('[data-drop-confirm="0"]');
-    assert.equal(await p.innerText('#presetCount'),'Eigene Looks (1)');
+    assert.equal(await p.evaluate(()=>session.presets.length),1);
+    assert.equal(await p.innerText('#presetCount'),await p.evaluate(()=>session.presets[0].name));
     await p.keyboard.press('Escape');
     await p.click('#libraryButton');await p.click('#folderList [data-remove="0"]');
     await p.click('dialog .actions [data-act=close]');await p.click('#libraryButton');await p.click('[data-remove="0"]');await p.click('[data-confirm="0"]');

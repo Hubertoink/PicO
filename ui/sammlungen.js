@@ -20,80 +20,71 @@ function lookThumbnail(template,id){
   return template?templateEdit(id):{...p.e,amount:95,look:id,mask:[]};
 }
 
+// The two locally bundled contact sheets have slightly different row heights.
+// Use the central part of each panorama and leave its neighbours clipped out.
+function collectionArt(group){
+  const name=group.name.toLowerCase();
+  const themes=[
+    [/^pico$/,0],[/movie color/,1],[/analog|vintage|retro/,2],[/van gogh/,3],
+    [/neon/,4],[/lightframes/,5],[/cinematic/,6],[/twilight|sunset/,7],
+    [/lightroom|landscape/,8],[/pastel|floral/,9],[/monochrom|black.*white/,10],
+    [/moody|nordic/,11],[/street vibe/,12],[/urban jungle/,13],[/love celebration|wedding/,group.template?15:14]
+  ];
+  const index=themes.find(([pattern])=>pattern.test(name))?.[1];
+  if(index==null)return '<span class="shelfImage customCover"></span>';
+  const extra=index>=12,edges=extra?[0,313,626,940,1254]:[0,180,351,512,683,852,1024];
+  const row=extra?index-12:Math.floor(index/2),height=edges[row+1]-edges[row]-4;
+  const full=edges.at(-1),center=extra?55:(index%2)*50+30;
+  return '<span class="shelfImage"><img alt="" draggable="false" src="'+(extra?'motive':'sammlungen')+'.jpg" '+
+    'style="height:'+full*100/height+'%;top:'+(-100*(edges[row]+2)/height)+'%;transform:translateX(-'+center+'%)"></span>';
+}
+
 const lookShelf=(()=>{
   const shelf=document.getElementById('lookShelf'),list=document.getElementById('shelfCards');
-  const visible=new Set();
-  let structure,photo,base,loading=false;
-  const observer=new IntersectionObserver(entries=>{
-    for(const entry of entries){
-      const card=entry.target;
-      if(!list.contains(card))continue;
-      if(entry.isIntersecting)visible.add(card);
-      else visible.delete(card);
+  let structure,photo;
+  // Unknown imports get a real sample on the current photo instead of a generic cover.
+  async function samples(target){
+    for(const box of list.querySelectorAll('.customCover')){
+      if(!box.isConnected||target!==p)return;
+      const card=box.closest('button');
+      try{
+        const image=await getImage(target,420,lookThumbnail(card.hasAttribute('data-recipe'),+card.dataset.sample));
+        image.alt='';image.draggable=false;
+        if(box.isConnected&&target===p)box.replaceChildren(image);
+      }catch{ /* The collection stays usable even without a preview. */ }
     }
-    render();
-  },{root:list,rootMargin:'100px 0px'});
-
-  // Keep one extra render in flight, even when quickly scrolling through large packs.
-  async function render(){
-    if(loading||shelf.hidden)return;
-    loading=true;
-    try{
-      while(visible.size&&!shelf.hidden){
-        const card=visible.values().next().value;
-        visible.delete(card);
-        const target=p,revision=base,box=card.querySelector('.shelfImage');
-        const edit=lookThumbnail(card.hasAttribute('data-recipe'),+card.dataset.sample);
-        let image;
-        try{image=await getImage(target,420,edit);image.alt=''}catch{image='–'}
-        if(target!==p||revision!==base||!card.isConnected||shelf.hidden)continue;
-        box.replaceChildren(image);
-        observer.unobserve(card);
-        visible.delete(card);
-      }
-    }finally{loading=false}
   }
-
-  function tile(group){
-    // Skip the unfiltered original when choosing a cover for the built-in collection.
-    const item=group.items.find(t=>group.template||t.id!==0)??group.items[0];
+  function tile(group,index,groups){
+    const sample=group.items.find(t=>group.template||t.id!==0)??group.items[0];
     const name=esc(group.name),count=group.items.length;
-    return '<button class="shelfCard" data-collection="'+esc(group.key)+'" data-sample="'+item.id+'"'+
-      (group.template?' data-recipe':'')+' title="'+name+'" aria-pressed="false">'+
-      '<span class="shelfImage"></span><span class="shelfCount">'+count+'</span>'+
-      '<span class="shelfName">'+name+'</span></button>';
+    return '<div class="deckLayer" style="z-index:'+(groups.length-index)+'">'+
+      '<button class="shelfCard" data-collection="'+esc(group.key)+'" data-sample="'+sample.id+'" '+
+      (group.template?'data-recipe ':'')+'title="'+name+' · '+count+'" aria-pressed="false">'+collectionArt(group)+
+      '<span class="shelfName">'+name+'</span><span class="shelfCount">'+count+'</span></button></div>';
   }
   function refresh(){
     if(shelf.hidden)return;
-    const markup=lookShelf.catalog.map(({title,groups})=>
-      '<section><h3>'+esc(title)+'</h3><div>'+groups.map(tile).join('')+'</div></section>').join('');
-    const rebuild=structure!==markup||photo!==p;
-    if(rebuild){
+    const markup=lookShelf.catalog.map(({title,groups},i)=>
+      '<section aria-label="'+esc(title)+'">'+(i?'<h3>'+esc(title)+'</h3>':'')+
+      '<div class="deck">'+groups.map(tile).join('')+'</div></section>').join('');
+    if(structure!==markup||photo!==p){
       structure=markup;photo=p;
       list.innerHTML=markup;
-      list.scrollTop=0;
+      list.scrollTop=0;samples(p);
     }
-    const cards=list.querySelectorAll('.shelfCard');
-    let active;
-    for(const card of cards){
+    for(const card of list.querySelectorAll('.shelfCard')){
       const on=!favoritesOnly&&card.dataset.collection===collection;
-      if(on&&card.getAttribute('aria-pressed')!=='true')active=card;
+      if(on&&card.getAttribute('aria-pressed')!=='true'&&!card.matches(':focus')){
+        const gap=card.getBoundingClientRect().top-list.getBoundingClientRect().top;
+        if(gap<0||gap+card.offsetHeight>list.clientHeight)list.scrollTop+=gap-12;
+      }
       card.setAttribute('aria-pressed',on);
-    }
-    if(active&&!active.matches(':focus')){
-      const gap=active.getBoundingClientRect().top-list.getBoundingClientRect().top;
-      if(gap<0||gap+active.offsetHeight>list.clientHeight)list.scrollTop+=gap-28;
-    }
-    if(rebuild||base!==p.e){
-      base=p.e;observer.disconnect();visible.clear();
-      for(const card of cards)observer.observe(card);
     }
   }
   function hide(){
     if(shelf.hidden)return;
     shelf.hidden=true;
-    observer.disconnect();visible.clear();
-    list.replaceChildren();structure=photo=base=null;
+    list.replaceChildren();structure=photo=null;
   }
   function fit(gap){
     const width=Math.min(292,Math.floor(gap)-20);
@@ -105,6 +96,7 @@ const lookShelf=(()=>{
     const button=ev.target.closest('[data-collection]');
     if(!button||busy)return;
     favoritesOnly=false;
+    presetInspector=null;
     collection=button.dataset.collection;
     panel();drawLooks();
   });

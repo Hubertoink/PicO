@@ -97,7 +97,7 @@ Die vier Symbole oben wechseln zwischen Arbeitstisch, Bearbeiten, Looks und KI a
 
 Links unten am Filmstreifen kannst du mit **A** ein Foto auswählen und mit **X** aussortieren. Beide Kürzel sind anklickbar. **T** öffnet die Tag-Eingabe für das aktuelle Foto. **Enter** fügt den Tag hinzu und lässt das Feld für den nächsten Tag offen. **Esc** schließt die Eingabe. Ein Klick auf die Auflösung öffnet Bildinformationen wie Aufnahmezeit, Kamera, Objektiv, ISO und Belichtungszeit. Für den Ort liest PicO die Stadt aus den XMP-Daten oder zeigt die GPS-Koordinaten des JPEGs. Die Ortsanzeige funktioniert lokal ohne Kartenabfrage.
 
-Rechts zeigen die sechs Tabs die Grundlagen, den Farbmischer, die lokale Maske, den Zuschnitt, Kreativ und die vollständige Werkzeugliste mit Bildanalyse. Unter **Looks** öffnet **Eigene Looks (Anzahl)** eine Liste zum Anwenden, Speichern und Entfernen. Über **Einstellungen → Paket-Import** importierst du Pakete, Vorlagen und einzelne Bilder für alle Arbeitstische.
+Rechts zeigen die sechs Tabs die Grundlagen, den Farbmischer, die lokale Maske, den Zuschnitt, Kreativ und die vollständige Werkzeugliste mit Bildanalyse. In **Bearbeiten** und **Looks** erreichst du rechts oben deine **Eigenen Presets**. Über **Einstellungen → Paket-Import** importierst du Pakete, Vorlagen und einzelne Bilder für alle Arbeitstische.
 
 Für ein einzelnes Foto klickst du im Raster, im Filmstreifen oder auf dem großen Bild mit der rechten Maustaste und wählst **Lokal herunterladen** oder **In Immich importieren**. Der Dateiname im Menü zeigt, welches Foto du exportierst. Deine Markierungen und das im Editor geöffnete Foto bleiben erhalten.
 
@@ -132,7 +132,7 @@ Die Sternschnuppe unter **Bearbeiten → Kreativ** öffnet vier kombinierbare We
 
 Warm Skylight und Bleach Bypass sind eigene PicO-Annäherungen. Für ältere Luminar-Vorlagen das ursprüngliche Paket über **Einstellungen → Paket-Import** erneut öffnen. PicO ergänzt fehlende Regler in den vorhandenen Vorlagen. Bereits bearbeitete Fotos bleiben unverändert. Wähle die Vorlage erneut, um die neuen Effekte anzuwenden.
 
-PicO berechnet zuerst Warm Skylight und Bleach Bypass, dann die sichtbaren Overlays von unten nach oben, die Lichtbrechung, die Alterung und zuletzt den Verlauf. Alle Ebenen lassen sich mit eigenen Looks speichern und übertragen. Die Anpassungen aus den beiden Toolcraft-Projekten liegen in `src-tauri/src/creative.rs`, die Oberfläche in `ui/kreativ.js` und `ui/kreativ.css`. Die [MIT-Lizenz](ui/Toolcraft-LICENSE.txt) liegt bei.
+PicO berechnet zuerst Warm Skylight und Bleach Bypass, dann die sichtbaren Overlays von unten nach oben, die Lichtbrechung, die Alterung und zuletzt den Verlauf. Alle Ebenen lassen sich mit eigenen Presets speichern und übertragen. Die Anpassungen aus den beiden Toolcraft-Projekten liegen in `src-tauri/src/creative.rs`, die Oberfläche in `ui/kreativ.js` und `ui/kreativ.css`. Die [MIT-Lizenz](ui/Toolcraft-LICENSE.txt) liegt bei.
 
 ## Gesichter aufhellen
 
@@ -150,17 +150,25 @@ PicO enthält das unveränderte Modell `face_detection_yunet_2023mar.onnx` als `
 
 ## Farbe, Details und Looks
 
-Wenn neben dem Foto genug Platz ist, zeigt **Looks** links die **Sammlungen** mit einer Vorschau auf deinem aktuellen Foto. Die Zahl auf jeder Kachel gibt an, wie viele Looks enthalten sind. Klicke links auf eine Sammlung und wähle rechts einen Farbfilter oder eine Vorlage aus. Erst diese Auswahl verändert dein Foto. Bei wenig Platz erreichst du alle Sammlungen über die Liste rechts.
+Wenn neben dem Foto genug Platz ist, zeigt **Looks** links die **Sammlungen** als scrollbares Kartendeck. Die Titelbilder zeigen typische Motive der Pakete. Die Zahl auf jeder Karte gibt an, wie viele Looks enthalten sind. Die Vorschau rechts zeigt die Wirkung auf deinem aktuellen Foto. Klicke links auf eine Sammlung und wähle rechts einen Farbfilter oder eine Vorlage aus. Erst diese Auswahl verändert dein Foto. Bei wenig Platz erreichst du alle Sammlungen über die Liste rechts.
 
 Markiere unter **Looks** beim Überfahren einer Filtervorschau das Herz. Das Herz neben der Überschrift zeigt deine Favoriten aus allen Sammlungen. Ein weiterer Klick öffnet wieder die Sammlung. Die Auswahl bleibt lokal nach dem Neustart erhalten. Auch unter **KI anpassen → Looks mitverwenden** kannst du die Favoriten als Sammlung wählen.
 
 Gradationskurve · Farbmischer · Details · LUTs · Lokale Maske
 
-Unter **Bearbeiten → Grundlagen → Gradationskurve** verändert RGB alle drei Farbkanäle gemeinsam. Rot, Grün und Blau lassen sich auch einzeln formen. Links liegen die Schatten, rechts die Lichter. Klicke ins Diagramm, um Punkte hinzuzufügen. Verschiebe sie mit der Maus oder den Pfeiltasten. Umschalt vergrößert die Schrittweite. Doppelklick oder Entf entfernt einen inneren Punkt. Der Pfeil am Kanal setzt nur diesen Kanal zurück, der Pfeil am Abschnitt alle vier. Eigene Looks speichern die Kurven mit.
+Unter **Bearbeiten → Grundlagen → Gradationskurve** verändert RGB alle drei Farbkanäle gemeinsam. Rot, Grün und Blau lassen sich auch einzeln formen. Links liegen die Schatten, rechts die Lichter. Klicke ins Diagramm, um Punkte hinzuzufügen. Verschiebe sie mit der Maus oder den Pfeiltasten. Umschalt vergrößert die Schrittweite. Doppelklick oder Entf entfernt einen inneren Punkt. Der Pfeil am Kanal setzt nur diesen Kanal zurück, der Pfeil am Abschnitt alle vier. Eigene Presets speichern die Kurven mit.
 
 Die KI kann die Kurve bereits ohne Stilwunsch anpassen. **Licht optimieren** nutzt nur die gemeinsame RGB-Kurve und die Lichtregler. Bei der normalen Analyse stehen auch die einzelnen Farbkanäle zur Verfügung. In der Vorschau kannst du den Kurvenvorschlag abwählen oder die Gesamtstärke anpassen.
 
-Die acht Farbbereiche des HSL-Mischers lassen sich unabhängig in Farbton, Sättigung und Helligkeit regeln. Unter **Looks → Feinabstimmung** können Sättigung und Kontrast der LUT verändert sowie Schatten und Lichter geschützt werden. Ein gespeicherter Look übernimmt diese Einstellungen, die globalen Farbregler, den Farbmischer, den Tonwertkontrast und die Effekte. Licht, Details, Ausschnitt und lokale Maske bleiben pro Foto erhalten.
+Die acht Farbbereiche des HSL-Mischers lassen sich unabhängig in Farbton, Sättigung und Helligkeit regeln. Unter **Looks → Feinabstimmung** können Sättigung und Kontrast der LUT verändert sowie Schatten und Lichter geschützt werden. Die Filterstärke wirkt nur auf die LUT.
+
+### Eigene Presets
+
+Klicke in **Bearbeiten** oder **Looks** rechts oben auf **Speichern** und vergib einen Namen. Das Preset ist auf allen Arbeitstischen verfügbar. Es speichert die globalen Werte für Licht, Farben, Kurven, Details, Filter, Effekte und Overlay-Ebenen. Ausschnitt, Masken, Gesichter und Retuschen bleiben beim jeweiligen Foto. Bereits gespeicherte Looks sind weiter verfügbar und ändern nur die darin enthaltenen Einstellungen.
+
+Wähle ein Preset aus der Liste. Mit **Gesamtstärke** stellst du die Wirkung auf dem aktuellen Foto ein. Bei 0 % siehst du den Stand vor der Auswahl, bei 100 % die gespeicherten Werte. Bis 150 % kannst du die Wirkung im Rahmen der einzelnen Regler verstärken. Ein erneuter Klick auf das Preset addiert den Effekt nicht. **Vor dem Preset** kehrt zum Ausgangsstand zurück. In **Looks** kannst du unter **Anpassungen** einzelne Werte ändern. Das gespeicherte Preset bleibt dabei erhalten.
+
+Unter **Looks → Auf Auswahl anwenden** überträgst du das aktive Preset in der gewählten Stärke auf die weiteren markierten Fotos. PicO berechnet die Änderungen für jedes Foto separat. Ohne aktives Preset lässt **Look auf Auswahl** wie bisher Licht und Details der Zielfotos unverändert.
 
 - **Grundlagen → Effekte** regelt die Stärke des Filmkorns. Korngröße und Rauheit verändern die Struktur und Verteilung. Bei Stärke null bleibt das Foto unverändert.
 - **Grundlagen → Licht → Tonwertschutz** dämpft die Wirkung von Belichtung und Kontrast an den hellsten und dunkelsten Stellen. **Tonwertkontrast** bietet eigene Kontrastregler mit verschiebbarem Mittelpunkt für Schatten, Mitteltöne und Lichter. Zusätzlich kannst du Schatten aufhellen oder die Schattierung verändern.
@@ -190,7 +198,7 @@ Mit **Looks mitverwenden** darf die KI einen Farbfilter aus der gewählten Samml
 
 **Licht optimieren** und **Analysieren** senden eine JPEG-Vorschau ohne EXIF (maximal 1.024 Pixel Kantenlänge), gegebenenfalls den Wunsch, Reglerwerte, den Aktivitätsstatus der LUT und Helligkeitsperzentile an die OpenAI Responses API. Die Analyse verwendet `store: false` und [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs). Dateinamen, Tags und LUT-Dateien bleiben lokal. Antworten dürfen nur die freigegebenen Regler beeinflussen. Unbekannte oder doppelte Regler werden abgelehnt, die Änderungen begrenzt. Mit der Option „Leuchten“ unter „Effekte“ können helle Bildteile sanft in ihre Umgebung ausstrahlen.
 
-PicO rendert den Vorschlag lokal und zeigt die Werte vor und nach der Anpassung. Stärke, einzelne Häkchen und der Vorher-nachher-Vergleich benötigen keine weiteren Anfragen. **Übernehmen** ändert das gewählte Foto in einem rückgängig zu machenden Schritt. Ausschnitt und Masken bleiben erhalten. Nur wenn du einen vorgeschlagenen Filter übernimmst, ersetzt er die bisherige LUT samt Feinabstimmung. Die Bildverarbeitung verwendet beim Export die volle Auflösung des Ausschnitts. Bei „Als eigenen Look speichern“ merkt sich PicO den Namen und die tatsächlich übernommenen Änderungen relativ zu den vorherigen Reglerwerten. Ausgewählte Filter und Kreativeffekte speichert PicO mit festen Werten einschließlich Vorlage und Verlaufsfarbe. Über **Looks → Eigene Looks** können diese auch auf anderen Fotos angewendet werden. Die Analyse selbst sowie der Wunschtext werden nicht in die Sitzungsdatenbank geschrieben.
+PicO rendert den Vorschlag lokal und zeigt die Werte vor und nach der Anpassung. Stärke, einzelne Häkchen und der Vorher-nachher-Vergleich benötigen keine weiteren Anfragen. **Übernehmen** ändert das gewählte Foto in einem rückgängig zu machenden Schritt. Ausschnitt und Masken bleiben erhalten. Nur wenn du einen vorgeschlagenen Filter übernimmst, ersetzt er die bisherige LUT samt Feinabstimmung. Die Bildverarbeitung verwendet beim Export die volle Auflösung des Ausschnitts. Bei „Als Preset speichern“ merkt sich PicO den Namen und die tatsächlich übernommenen Änderungen relativ zu den vorherigen Reglerwerten. Ausgewählte Filter und Kreativeffekte speichert PicO mit festen Werten einschließlich Vorlage und Verlaufsfarbe. Über **Looks → Eigene Presets** können diese auch auf anderen Fotos angewendet werden. Die Analyse selbst sowie der Wunschtext werden nicht in die Sitzungsdatenbank geschrieben.
 
 ## Optionale KI-Retusche
 

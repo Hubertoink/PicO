@@ -2,30 +2,45 @@
   position:absolute;z-index:1;left:calc(var(--edge) + 61px);
   top:calc((100% - var(--film)) / 2);translate:0 -50%;
   display:flex;flex-direction:column;max-height:calc(100% - var(--film) - 22px);
-  background:var(--glass);border:var(--rim);border-radius:var(--round);
-  box-shadow:var(--glassShadow);backdrop-filter:blur(28px) saturate(115%);
-  overflow:hidden;container-type:inline-size
+  container-type:inline-size;padding:13px 8px 8px;border-radius:var(--round);border:0;color:#edebed
 }
 #layout.wide #lookShelf,body:not(.editing) #lookShelf{display:none}
 #left[data-view]~#lookShelf{visibility:hidden}
-#shelfTitle{margin:15px 15px 0;font-size:14px;font-weight:600}
-#shelfCards{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff36 transparent;padding:0 15px 15px;scroll-padding-block:14px}
-#shelfCards h3{margin:15px 0 10px;font-size:12px;font-weight:600;line-height:1.35;color:#e3e1e4;overflow-wrap:anywhere}
+#shelfTitle,#shelfCards h3{margin:0 6px 11px;font-size:14px;font-weight:600}
+#shelfCards{overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-block:12px;border-radius:10px}
+#shelfCards::-webkit-scrollbar,.savedList::-webkit-scrollbar{display:none}
 #shelfCards section{border:0}
-#shelfCards section+section{margin-top:15px;border-top:1px solid var(--thin)}
-#shelfCards section>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 12px}
-.shelfCard{position:relative;display:flex;flex-direction:column;justify-content:start;padding:0;gap:7px;min-width:0;color:#e1e0e3}
-.shelfImage{display:grid;place-items:center;overflow:hidden;width:100%;aspect-ratio:1.35;border-radius:9px;background:#17171b8c;box-shadow:0 2px 6px #0002}
-.shelfImage img{display:block;width:100%;height:100%;min-height:0;min-width:0;object-fit:cover;object-position:50% 40%}
-.shelfCount{position:absolute;right:5px;top:5px;padding:2px 6px;min-width:20px;line-height:15px;font-size:11px;font-weight:600;color:white;border-radius:6px;background:#141417bd;backdrop-filter:blur(8px)}
-.shelfName{max-width:100%;font-size:11.5px;font-weight:500;line-height:15px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.shelfCard:enabled:hover{background:none;color:#fff}
-.shelfCard:hover .shelfImage{outline:1px solid #fff9;outline-offset:2px}
-.shelfCard[aria-pressed=true] .shelfImage{outline:2px solid var(--accent);outline-offset:2px}
-.shelfCard[aria-pressed=true] .shelfName{color:var(--accent);font-weight:600}
-@container (max-width:236px){
-  #shelfCards section>div{grid-template-columns:1fr;gap:11px}
-  .shelfCard{flex-direction:row;text-align:left;gap:10px}
-  .shelfImage{width:42%;flex:none}
-  .shelfCount{left:4px;right:auto;top:4px;padding:0 4px;min-width:15px;text-align:center;font-size:10px}
+#shelfCards section+section{margin-top:15px}
+#shelfCards h3{font-size:13px}
+.deck{--cut:8cqw;isolation:isolate;border-radius:10px;overflow:hidden}
+.deckLayer{position:relative;filter:drop-shadow(0 3px 5px #0009);pointer-events:none}
+.deckLayer+.deckLayer{margin-top:calc(-1 * var(--cut))}
+.shelfCard{
+  position:relative;display:flex;width:100%;height:clamp(84px,38cqw,112px);
+  padding:0 4.5cqw;gap:8px;justify-content:space-between;text-align:left;
+  isolation:isolate;border-radius:0;color:white;background:#202023;pointer-events:auto;overflow:hidden;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),0 100%)
+}
+.deckLayer:first-child button{padding-bottom:calc(var(--cut) / 2)}
+.deckLayer:last-child button{clip-path:none;padding-top:calc(var(--cut) / 2)}
+.deckLayer:only-child button{padding:0 4.5cqw}
+.shelfCard:hover:enabled,.shelfCard:focus-visible{background:#202023}
+.shelfImage,.shelfCard::after{position:absolute;inset:0;overflow:hidden;z-index:-1}
+.shelfImage img{position:absolute;left:50%;width:auto;max-width:none;pointer-events:none}
+.customCover img{inset:0;width:100%;height:100%;object-fit:cover}
+.shelfCard::after{content:"";background:linear-gradient(90deg,#090a0d99,#0a0a1045 56%,transparent 90%)}
+.shelfCard:focus-visible::after{box-shadow:inset 4px 0 white}
+.shelfName{font-size:clamp(12.5px,5.25cqw,15px);font-weight:650;line-height:1.22;
+  overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;text-shadow:0 1px 4px #000c;transform:translateY(1.7cqw)}
+.shelfCount{flex:none;padding:3px 6px;min-width:22px;text-align:center;line-height:16px;font-size:12px;
+  font-weight:650;color:white;border-radius:7px;background:#151419cc;transform:translateY(-1.7cqw)}
+.shelfCard[aria-pressed=true] .shelfCount{color:#141416;background:var(--accent)}
+/* Animate only the clipped image. The diagonal hit areas and scroll range stay fixed. */
+@media(prefers-reduced-motion:no-preference){
+  .shelfImage{transition:transform .32s var(--ease);transform-origin:60% 50%}
+  .shelfCard:focus-visible .shelfImage{transform:scale(1.055)}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .shelfCard:hover .shelfImage{transform:scale(1.055);transition-delay:60ms}
 }

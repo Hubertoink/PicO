@@ -112,6 +112,15 @@ fn title(name: &str) -> String {
         .take(100)
         .collect()
 }
+// Luminar packs often put the whole collection in an internal UUID directory.
+fn internal_folder(name: &str) -> bool {
+    name.len() == 36
+        && name.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        })
+}
+
 fn lut_title(z: &mut ZipArchive<Cursor<&[u8]>>, path: &str) -> String {
     if let Some((i, ext)) = [".lmt/", ".lnp/"]
         .iter()
@@ -218,7 +227,9 @@ impl Pack {
                 let name = lut_title(&mut z, &path);
                 let mut group = collection.to_owned();
                 if depth == 0 {
-                    if let Some((prefix, _)) = path.split_once('/') {
+                    if let Some((prefix, _)) = path.split_once('/').filter(|(dir, _)| {
+                        !internal_folder(dir) && !dir.ends_with(".lmt") && !dir.ends_with(".lnp")
+                    }) {
                         group = prefix.chars().take(80).collect()
                     }
                 }
@@ -237,6 +248,7 @@ impl Pack {
                 let mut group = path
                     .split_once('/')
                     .map(|(dir, _)| dir.trim())
+                    .filter(|dir| !internal_folder(dir))
                     .unwrap_or(collection)
                     .to_owned();
                 if let Some((parent, _)) = path.split_once(".lmt/resources/") {
@@ -341,7 +353,34 @@ fn free() -> &'static Vec<(Label, Arc<Cube>)> {
 impl Library {
     fn user_luts(&self) -> Result<Vec<Label>> {
         if let Some(s) = self.get("cube-list")? {
-            return Ok(serde_json::from_str(&s)?);
+            let mut labels: Vec<Label> = serde_json::from_str(&s)?;
+            // Resolve legacy UUID labels from the existing numeric links. Never
+            // renumber LUTs or guess between collections which share a LUT.
+            if labels
+                .iter()
+                .any(|label| internal_folder(&label.collection))
+            {
+                let templates = self.templates()?;
+                for label in &mut labels {
+                    if !internal_folder(&label.collection) {
+                        continue;
+                    }
+                    let mut names = templates
+                        .iter()
+                        .filter(|t| {
+                            t.edit.get("look") == Some(&(label.id as i32))
+                                && !internal_folder(&t.collection)
+                                && !t.collection.is_empty()
+                        })
+                        .map(|t| &t.collection);
+                    if let Some(name) = names.next() {
+                        if names.all(|other| other == name) {
+                            label.collection.clone_from(name);
+                        }
+                    }
+                }
+            }
+            return Ok(labels);
         }
         // Retain every legacy numeric look ID, even when two LUTs were identical.
         let mut entries = vec![];
@@ -494,6 +533,49 @@ mod tests {
             assert_eq!(c.n, 33);
             c.check().unwrap()
         }
+    }
+    #[test]
+    fn package_names_replace_internal_directories_without_changing_links() {
+        use std::io::Write;
+        let id = "12345678-9abc-4def-8901-234567890abc";
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file(
+            format!("{id}/a.lmt/resources/a.cube"),
+            zip::write::FileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1")
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::new(dir.path()).unwrap();
+        let bytes = zip.finish().unwrap().into_inner();
+        let mut labels = lib
+            .add_luts(&bytes, "Love Celebration.ltc")
+            .unwrap()
+            .entries;
+        assert_eq!(labels[0].collection, "Love Celebration");
+        labels[0].collection = id.into();
+        lib.save("cube-list", &serde_json::to_string(&labels).unwrap())
+            .unwrap();
+        let template = serde_json::json!({"digest":"1","name":"A","collection":"Love Celebration","edit":{"look":8}});
+        lib.save(
+            "templates",
+            &serde_json::json!([template, template]).to_string(),
+        )
+        .unwrap();
+        let repaired = lib.all_luts().unwrap();
+        assert_eq!(
+            (repaired[0].id, repaired[0].collection.as_str()),
+            (8, "Love Celebration")
+        );
+        let mut other = template.clone();
+        other["collection"] = "Another pack".into();
+        lib.save(
+            "templates",
+            &serde_json::json!([template, other]).to_string(),
+        )
+        .unwrap();
+        assert_eq!(lib.all_luts().unwrap()[0].collection, id);
     }
     #[test]
     fn import_is_additive() {

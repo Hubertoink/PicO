@@ -26,7 +26,7 @@ body:not(.editing) :is(#nameButton,#editActions,#rail),body.start #share{display
 .brand #nameButton #name{color:#e1dee1ba;font-size:12px;max-width:100%;text-align:left}
 .brand #nameButton .pen{color:var(--accent)}
 .brand #nameButton:hover #name{color:white}
-header nav,#rail,#right,#left,#fly{background:var(--glass);border:var(--rim);box-shadow:var(--glassShadow);backdrop-filter:blur(28px) saturate(115%)}
+header nav,#rail,#right,#left,#fly,#lookShelf{background:var(--glass);border:var(--rim);box-shadow:var(--glassShadow);backdrop-filter:blur(28px) saturate(115%)}
 header nav{border-radius:24px;padding:2px;gap:1px}
 header nav button{width:clamp(54px,5vw,71px);height:36px;border-radius:20px;gap:0;padding:0;color:#d4d1d3}
 header nav::before{inset:2px auto 2px 0;border-radius:22px;border:1px solid #ffab694a;box-shadow:inset 0 0 14px #ff9a4f18,0 1px 5px #0002;background:linear-gradient(135deg,#e8955630,#ff96572b);box-sizing:border-box}
