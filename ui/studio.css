@@ -210,6 +210,7 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 .menuRow.destination{padding:12px 10px;font-size:13px;font-weight:500}
 .menuRow.destination [height="23"],#fly[data-menu=zoom] svg{color:var(--accent)}
 #fly .photoMeta,#fly p{color:#b4b4be;font-size:12px;line-height:1.55;margin:9px 4px 12px}
+#fly .alreadySent{color:var(--accent);font-size:13px}
 #fly .photoMeta{border-top:1px solid var(--thin);padding:11px 6px 0;margin-bottom:4px}
 #fly .deliver{margin-top:6px;width:100%}
 #fly .previews{margin:0 0 13px;scrollbar-width:thin}
@@ -219,6 +220,25 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #fly .row button{min-width:0}
 #fly .row button[data-remove]{flex:none}
 #fly .opt{font-size:12px}
+#fly[data-menu=photoExport]{width:224px;padding:5px;border-radius:11px}
+#fly[data-menu=photoDelivery]{width:264px;padding:7px 11px 11px;border-radius:12px}
+#fly:is([data-menu=photoExport],[data-menu=photoDelivery]) .flyTitle{min-height:24px;padding-right:28px;margin:0 0 3px 7px;font-size:12.5px}
+#fly:is([data-menu=photoExport],[data-menu=photoDelivery]) .flyTitle button[data-act=dismiss]{width:32px;height:28px}
+#fly:is([data-menu=photoExport],[data-menu=photoDelivery]) .flyTitle button svg{width:14px;height:14px}
+#fly:is([data-menu=photoExport],[data-menu=photoDelivery]) strong{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fly[data-menu=photoExport] .flyTitle{color:#c3c3ca}
+#fly[data-menu=photoExport] .menuRow{gap:9px;min-height:28px;padding:5px 8px;font-size:12.5px;font-weight:450;border-radius:6px}
+#fly[data-menu=photoExport] .menuRow>svg:first-child{color:#c6c6ce}
+#fly[data-menu=photoExport] .destination>svg:first-child{color:var(--accent)}
+#fly[data-menu=photoExport] hr{border:0;border-top:1px solid var(--thin);margin:4px 7px}
+#fly[data-menu=photoDelivery] .flyTitle{margin-left:0;font-size:13px}
+#fly[data-menu=photoDelivery] .flyTitle button:first-child{padding:5px;margin-left:-4px}
+#fly .singleSummary{display:grid;grid-template-columns:46px minmax(0,1fr);align-items:center;gap:9px;margin:7px 0}
+#fly .singleSummary .previews{margin:0}
+#fly .singleSummary img{width:46px;height:36px;border-radius:5px}
+#fly .singleSummary span{font-size:11.5px;color:var(--muted)}
+#fly[data-menu=photoDelivery] p{margin:6px 0;line-height:1.4;font-size:12px}
+#fly[data-menu=photoDelivery] .deliver{padding:8px;margin-top:3px}
 #fly .savedList{max-height:36vh;overflow:auto}
 #fly .preset{margin:0;border:0;padding:1px 0;gap:3px}
 #fly .preset button:first-child{font-size:13px}

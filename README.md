@@ -99,7 +99,15 @@ Links unten am Filmstreifen kannst du mit **A** ein Foto auswählen und mit **X*
 
 Rechts zeigen die sechs Tabs die Grundlagen, den Farbmischer, die lokale Maske, den Zuschnitt, Kreativ und die vollständige Werkzeugliste mit Bildanalyse. Unter **Looks** öffnet **Eigene Looks (Anzahl)** eine Liste zum Anwenden, Speichern und Entfernen. Über das Plus neben der LUT-Sammlung importierst du Pakete, Vorlagen und einzelne Bilder.
 
-Der Export zeigt die Anzahl der ausgewählten Fotos und die Ziele. Die Auswahl, die Bestätigung und das Ergebnis erscheinen am selben Button. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
+Für ein einzelnes Foto klickst du im Raster, im Filmstreifen oder auf dem großen Bild mit der rechten Maustaste und wählst **Lokal herunterladen** oder **In Immich importieren**. Der Dateiname im Menü zeigt, welches Foto du exportierst. Deine Markierungen und das im Editor geöffnete Foto bleiben erhalten.
+
+Im selben Menü findest du drei weitere Aktionen.
+
+- **Bild kopieren** legt das Foto mit deinen Bearbeitungen in voller Auflösung in die Zwischenablage. Mit **Strg + V** kannst du es in eine andere App einfügen.
+- **Bildpfad kopieren** kopiert den vollständigen Pfad der Originaldatei. Bei internen KI-Kopien ohne eigene Datei ist der Eintrag deaktiviert.
+- **Teilen …** öffnet unter Windows das Teilen-Menü und unter Linux die App-Auswahl. Du entscheidest, an welche App du die Datei übergibst. PicO verwendet die gleichen Einstellungen wie beim Export und entfernt die temporären Kopien beim Beenden. Unbearbeitete Originale können Standortdaten enthalten.
+
+Der Exportbutton oben rechts gilt weiterhin für die gesamte Auswahl. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
 
 Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt. Der Pfeil am rosa markierten Wert setzt diesen Wert zurück, der Pfeil am Werkzeug den ganzen Bereich. Ein Punkt kennzeichnet Änderungen in geschlossenen Werkzeugen. Bei Tags speichert PicO für jeden Namen einmalig eine zufällig gewählte Pastellfarbe. Die Markierung gilt auch im Raster und in anderen Projekten desselben Benutzerkontos. Immich erhält den Tagtext.
 
@@ -193,6 +201,10 @@ Die Erkennung nutzt [PPHumanSeg aus dem OpenCV Zoo](https://github.com/opencv/op
 Das Modell in `src-tauri/pphumanseg.onnx` ist die unveränderte Datei `human_segmentation_pphumanseg_2023mar.onnx` (SHA-256 `552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24`). [Lizenz und Copyright](ui/PPHumanSeg-LICENSE.txt) sind in der App enthalten. Das Testporträt in `tests/astronaut.png` zeigt Eileen Collins (NASA, gemeinfrei, über [scikit-image](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut)).
 
 ## Rückmeldung zum Export
+
+Bei einem einzelnen Foto zeigt PicO schon vor der Bestätigung an, ob du genau diese Fassung bereits an Immich übertragen hast. Mit **Nur Tags ergänzen** kannst du bei Bedarf fehlende Tags nachtragen. Bei mehreren Fotos überspringt PicO bekannte Fassungen automatisch und nennt sie im Ergebnis.
+
+PicO vergleicht die Prüfsumme der fertigen Datei mit dem lokalen Übertragungsprotokoll für diese Serveradresse und diesen API-Schlüssel. Umbenennen allein ändert die Prüfsumme nicht. Eine andere Bearbeitung oder JPEG-Qualität kann eine neue Datei ergeben. Die Vorabprüfung erfasst nur hier protokollierte Übertragungen. Sie fragt den aktuellen Bestand auf dem Server nicht ab.
 
 Bei lokalem Export und Immich erscheint rechts unten eine kurze Meldung. Öffne **Details** für Ziel und Ergebnis je Foto. Die Meldung bleibt bei Fehlern und angehaltenen Übertragungen stehen. Bei Erfolg verschwindet sie nach fünf Sekunden. Die Zeit pausiert, solange du die Maus darüber hältst, mit der Tastatur in der Meldung navigierst oder die Details geöffnet hast. **Esc** oder das **X** schließt sie sofort. Die Animation berücksichtigt die Einstellung für reduzierte Bewegung.
 

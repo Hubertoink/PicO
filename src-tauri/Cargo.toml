@@ -1,6 +1,6 @@
 [package]
 name = "pico"
-version = "0.13.9"
+version = "0.13.11"
 description = "PicO – der lokale Fotoarbeitstisch"
 edition = "2021"
 build = "build.rs"
@@ -33,10 +33,13 @@ reqwest = {version = "0.12", default-features = false, features = ["json", "mult
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros"] }
 
 [target.'cfg(windows)'.dependencies]
+arboard = "3.7"
+windows-collections = "0.3"
 keyring = { version = "3", features = ["windows-native"] }
-windows = { version = "0.62.2", features = ["Win32_Devices_PortableDevices", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_Storage_FileSystem"] }
+windows = { version = "0.62.2", features = ["Win32_Devices_PortableDevices", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_Storage_FileSystem", "ApplicationModel_DataTransfer", "Storage_Streams"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"] }
 

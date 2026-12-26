@@ -3,11 +3,12 @@
 // The workspace keeps one anchored menu open at a time.
 const fly=document.getElementById('fly');
 let flyAnchor,flyEdge;
+let delivery=null;
 function hideMenu(restore=false){
   if(fly.hidden)return;
   const anchor=flyAnchor;
   anchor?.setAttribute('aria-expanded','false');
-  fly.hidden=true;flyAnchor=null;fly.replaceChildren();
+  fly.hidden=true;flyAnchor=null;delivery=null;fly.replaceChildren();
   if(restore&&anchor?.isConnected)anchor.focus({preventScroll:true});
 }
 function hideLibrary(){
@@ -25,6 +26,11 @@ function placeMenu(){
   const a=flyAnchor.getBoundingClientRect();
   const width=fly.offsetWidth,height=fly.offsetHeight,margin=12;
   let left=a.right-width,top=a.bottom+9;
+  if(typeof flyEdge==='object'){
+    left=a.left+flyEdge.x;
+    top=a.top+flyEdge.y;
+    if(top+height>innerHeight-margin)top-=height;
+  }
   if(flyEdge==='side'){left=(flyAnchor.closest('#left')?.getBoundingClientRect().right??a.right)+12;top=a.top-8}
   if(flyEdge==='left')left=a.left;
   if(flyEdge==='panel')left=$('#right').getBoundingClientRect().right-width-12;
@@ -261,35 +267,98 @@ function applyMany(){
     '<div class="actions"><button data-act="dismiss">Zurück</button><button class="primary" data-act="apply">Übertragen</button></div>','above');
 }
 
-function exportMenu(){
-  const n=selected().length;
-  const title=n?n+(n===1?' Foto ausgewählt':' Fotos ausgewählt'):'Exportieren';
+document.addEventListener('contextmenu',ev=>{
+  const tile=ev.target.closest('#strip .tile,#grid .tile');
+  const anchor=tile?.closest('#grid')?tile.querySelector('[data-go]'):tile||ev.target.closest('#picture');
+  if(!anchor)return;
+  ev.preventDefault();
+  if(busy||dlg.open||drag||stroke||!project)return;
+  const photo=tile?project.photos[anchor.dataset.go]:p;
+  if(!photo)return;
+  const rect=anchor.getBoundingClientRect();
+  const edge=anchor.closest('#strip')?'thumbnail':{x:ev.clientX-rect.left,y:ev.clientY-rect.top};
+  exportMenu({photo,anchor,edge});
+});
+async function photoAction(command){
+  const f=delivery?.single?.photo;
+  if(!f||busy)return;
+  const path=command==='copy_path',share=command==='share_image';
+  const args=path?{id:f.id}:{id:f.id,edit:engineEdit(f,f.e),quality:prefs().quality,suffix:prefs().suffix};
+  hideMenu();
+  busy=true;freezeWorkspace(true);
+  const pending=setTimeout(()=>toast(share?'Teilen wird vorbereitet …':'Wird kopiert …'),350);
+  try{
+    await invoke(command,args);
+    if(share)$('#toast').hidden=true;
+    else toast(path?'Bildpfad kopiert':'Bild kopiert');
+  }finally{
+    clearTimeout(pending);busy=false;freezeWorkspace(false);
+  }
+}
+function exportMenu(single=null){
+  const files=single?[single.photo]:selected(),n=files.length;
+  const title=single?single.photo.name:n?n+(n===1?' Foto ausgewählt':' Fotos ausgewählt'):'Exportieren';
   const disabled=n?'':' disabled';
   const hint=n?'':$('#canvasArea').hidden?'<p>Markiere Fotos im Raster, um sie zu exportieren.</p>':
     '<button class="menuRow newPreset" data-act="includeCurrent">'+ic('heart')+'Aktuelles Foto auswählen</button>';
-  const actions='<button class="menuRow destination" data-act="import"'+disabled+'><img width="23" height="23" alt="" src="immich-logo.svg">In Immich importieren'+ic('right',14)+'</button>'+
-      '<button class="menuRow destination" data-act="export"'+disabled+'>'+ic('download',23)+'Lokal herunterladen'+ic('right',14)+'</button>'+hint;
-  const more=project.photos.filter(f=>!f.flag&&(f.variant||changed(f.e))).length;
-  menu('#share','export',menuTitle(title)+actions+(more?'<button class="menuRow newPreset" data-act="include">'+ic('plus',16)+'Bearbeitete hinzufügen ('+more+')</button>':''));
+  const size=single?17:23;
+  const actions='<button class="menuRow destination" data-act="import"'+disabled+'><img width="'+size+'" height="'+size+'" alt="" src="immich-logo.svg">In Immich importieren'+ic('right',14)+'</button>'+
+      '<button class="menuRow destination" data-act="export"'+disabled+'>'+ic('download',size)+'Lokal herunterladen'+ic('right',14)+'</button>'+hint;
+  const extras=single?'<hr><button class="menuRow" data-act="copyImage">'+ic('copy',size)+'Bild kopieren</button>'+
+    '<button class="menuRow" data-act="copyPath" '+(single.photo.variant?'disabled title="KI-Kopien haben keinen eigenen Dateipfad"':'title="Pfad zur Originaldatei kopieren"')+'>'+ic('path',size)+'Bildpfad kopieren</button>'+
+    '<button class="menuRow" data-act="shareImage" title="App zum Teilen auswählen">'+ic('send',size)+'Teilen …</button>':'';
+  const more=!single&&project.photos.filter(f=>!f.flag&&(f.variant||changed(f.e))).length;
+  menu(single?.anchor||'#share',single?'photoExport':'export',menuTitle(title)+actions+extras+(more?'<button class="menuRow newPreset" data-act="include">'+ic('plus',16)+'Bearbeitete hinzufügen ('+more+')</button>':''),single?.edge);
+  if(single)fly.querySelector('.flyTitle strong').title=title;
+  delivery={single,files};
 }
-function overview(local=false){
-  exportLocal=local;
-  const picks=selected(),n=picks.filter(f=>f.variant||changed(f.e)).length;
+function singleSummary(f){
+  const format=changed(f.e)?'Bearbeitet · JPEG '+prefs().quality+' %':f.variant?'KI-Kopie':'Original';
+  return '<div class="singleSummary"><div class="previews"></div><div><strong title="'+esc(f.name)+'">'+esc(f.name)+'</strong><span>'+format+'</span></div></div>';
+}
+async function overview(local=false){
+  const {single,files:picks}=delivery;
+  const n=picks.filter(f=>f.variant||changed(f.e)).length;
   if(!picks.length){exportMenu();return}
+  delivery.local=local;
+  delivery.tagsOnly=false;
   const tagged=picks.some(f=>f.tags.length);
   const remote=!local&&server;
+  const check=remote&&picks.length===1;
   const confirm=local?'Zielordner wählen':server?'Jetzt importieren':'Immich einrichten';
-  const info=local?'<p>Volle Auflösung. Gleiche Dateinamen erhalten eine Nummer. Tags bleiben in PicO.</p>':
+  const info=local?(single?'<p>Volle Auflösung. Vorhandene Dateien bleiben erhalten.</p>':'<p>Volle Auflösung. Gleiche Dateinamen erhalten eine Nummer. Tags bleiben in PicO.</p>'):
     remote?'<p>Ziel · '+esc(server.base)+'</p>'+
       (tagged?(server.tags?'<label class="opt"><input id="sendTags" type="checkbox"'+(prefs().tags?' checked':'')+'>Tags auch bei vorhandenen Fotos ergänzen</label>':'<p class="note">Die Verbindung erlaubt nur Fotos. Tags bleiben lokal.</p>'):'')+
-      '<p>Originale können Standortdaten enthalten. Bearbeitete Fassungen können in Immich ein zweites Foto ergeben.</p>':
+      (single?'<p>Originale können Standortdaten enthalten.</p>':'<p>Originale können Standortdaten enthalten. PicO überspringt bereits übertragene Fassungen. Eine neue Bearbeitung kann ein weiteres Foto ergeben.</p>'):
       '<p>Verbinde PicO mit Immich. Danach kannst du den Import hier bestätigen.</p>';
-  menu('#share','delivery',menuTitle(local?'Lokal herunterladen':'In Immich importieren','destinations')+
+  const summary=single?singleSummary(single.photo):
     '<div class="previews"></div><strong>'+esc(project.name)+' · '+picks.length+(picks.length===1?' Foto':' Fotos')+'</strong>'+
     '<div class="row">Unveränderte Originale <b>'+(picks.length-n)+'</b></div><div class="row">Bearbeitet oder KI-Kopie <b>'+n+'</b></div>'+
-    (picks.some(f=>changed(f.e))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'')+
-    info+'<button class="primary deliver" data-act="'+(local||remote?'transfer':'settings')+'">'+confirm+'</button>');
+    (picks.some(f=>changed(f.e))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'');
+  menu(single?.anchor||'#share',single?'photoDelivery':'delivery',menuTitle(local?'Lokal herunterladen':'In Immich importieren','destinations')+summary+
+    '<div class="deliveryInfo">'+(check?'<p role="status">PicO prüft frühere Uploads …</p>':info)+'</div>'+
+    '<button class="primary deliver" data-act="'+(local||remote?'transfer':'settings')+'"'+(check?' disabled':'')+'>'+confirm+'</button>',single?.edge);
   thumbList(picks);
+  if(!check)return;
+  const f=picks[0],details=fly.querySelector('.deliveryInfo'),button=fly.querySelector('.deliver');
+  try{
+    const done=await invoke('immich_status',{id:f.id,edit:engineEdit(f,f.e),account:remote.account,quality:prefs().quality});
+    // The user can close this menu or open another photo while the full export renders.
+    if(!details.isConnected)return;
+    if(done===null){
+      details.innerHTML=info;
+    }else{
+      const missing=remote.tags&&f.tags.some(tag=>!done.includes(tag));
+      details.innerHTML='<p>Ziel · '+esc(remote.base)+'</p><p class="alreadySent" role="status">'+
+        'Diese Fassung hast du bereits an Immich übertragen.</p>';
+      delivery.tagsOnly=missing;
+      button.textContent=missing?'Nur Tags ergänzen':'Schließen';
+      if(!missing)button.dataset.act='dismiss';
+    }
+    button.disabled=false;
+  }catch(error){
+    if(details.isConnected)details.textContent=String(error);
+  }
 }
 function freezeWorkspace(locked){
   $('header').inert=locked;

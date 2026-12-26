@@ -15,6 +15,7 @@ mod people;
 mod photo;
 mod rename;
 mod retouch;
+mod sharing;
 mod templates;
 mod updates;
 
@@ -145,12 +146,43 @@ async fn preview(
 async fn export_folder(data: Data<'_>) -> Cmd<Option<String>> {
     let lib = data.inner().clone();
     worker(move || {
-        let dest = pick("Zielordner für die Auswahl", false);
+        let dest = pick("Zielordner für den Export", false);
         let reply = dest.as_ref().map(|p| p.to_string_lossy().to_string());
         *lib.target.lock().unwrap() = dest;
         Ok(reply)
     })
     .await
+}
+async fn render_delivery(
+    lib: Arc<Library>,
+    id: String,
+    edit: Edit,
+    quality: Option<u8>,
+    suffix: Option<bool>,
+) -> Cmd<library::Output> {
+    let permit = lib
+        .slots
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| e.to_string())?;
+    worker(move || {
+        let _p = permit;
+        lib.delivery(&id, &edit, quality.unwrap_or(96), suffix.unwrap_or(true))
+    })
+    .await
+}
+#[tauri::command]
+async fn immich_status(
+    data: Data<'_>,
+    id: String,
+    edit: Edit,
+    account: String,
+    quality: Option<u8>,
+) -> Cmd<Option<Vec<String>>> {
+    let lib = data.inner().clone();
+    let out = render_delivery(lib.clone(), id, edit, quality, Some(false)).await?;
+    worker(move || immich::confirmed_tags(&lib, &account, &out)).await
 }
 #[tauri::command]
 async fn deliver(
@@ -161,22 +193,14 @@ async fn deliver(
     account: Option<String>,
     quality: Option<u8>,
     suffix: Option<bool>,
+    tags_only: Option<bool>,
 ) -> Cmd<String> {
-    let lib = data.inner().clone();
-    let permit = lib
-        .slots
-        .clone()
-        .acquire_owned()
-        .await
-        .map_err(|e| e.to_string())?;
-    let out = worker(move || {
-        let _p = permit;
-        lib.delivery(&id, &edit, quality.unwrap_or(96), suffix.unwrap_or(true))
-    })
-    .await?;
+    let out = render_delivery(data.inner().clone(), id, edit, quality, suffix).await?;
     if let Some(key) = account {
         ensure_tags(&tags).map_err(explain)?;
-        immich::send(&data, out, tags, &key).await.map_err(explain)
+        immich::send(&data, out, tags, &key, tags_only.unwrap_or(false))
+            .await
+            .map_err(explain)
     } else {
         let dest = data
             .target
@@ -238,6 +262,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(grade::Analysis::default())
         .manage(camera::Camera::default())
+        .manage(sharing::Shares::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -276,6 +301,10 @@ fn main() {
             overlay_sample,
             import_luts,
             export_folder,
+            sharing::copy_path,
+            sharing::copy_image,
+            sharing::share_image,
+            immich_status,
             deliver,
             rename::rename_photo,
             connect,
@@ -291,6 +320,11 @@ fn main() {
             retouch::retouch_accept,
             retouch::retouch_discard
         ])
-        .run(tauri::generate_context!())
-        .expect("PicO konnte nicht gestartet werden");
+        .build(tauri::generate_context!())
+        .expect("PicO konnte nicht gestartet werden")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<sharing::Shares>().clear();
+            }
+        });
 }

@@ -652,11 +652,11 @@ function thumbList(files){
   const box=$('.previews');
   for(const f of files){const im=document.createElement('img');im.title=f.name;box.append(im);bindThumb(im,f)}
 }
-let exportLocal=false;
 let cancelled=false;
 async function transfer(){
-  const files=selected(),local=exportLocal,account=local?null:server.account;
-  const attach=!local&&!!$('#sendTags')?.checked;
+  if(busy||!delivery)return;
+  const {files,local,tagsOnly}=delivery,account=local?null:server.account;
+  const attach=tagsOnly||(!local&&!!$('#sendTags')?.checked);
   busy=true;cancelled=false;freezeWorkspace(true);fly.inert=true;
   try{
     const dest=local?await invoke('export_folder'):server.base;
@@ -664,12 +664,13 @@ async function transfer(){
     $('#deliveryToast')?.remove();
     const rows=[];
     fly.inert=false;
-    menu('#share','delivery','<strong>'+(local?'Lokaler Export':'Import nach Immich')+'</strong><p id="progress"></p><progress max="'+files.length+'" value="0"></progress><button class="outline" data-act="stop">Nach diesem Foto anhalten</button>');
+    menu('#share','delivery','<strong>'+(local?'Lokaler Export':tagsOnly?'Tags ergänzen':'Import nach Immich')+'</strong><p id="progress"></p><progress max="'+files.length+'" value="0"></progress>'+
+      (files.length>1?'<button class="outline" data-act="stop">Nach diesem Foto anhalten</button>':''));
     for(const [i,f] of files.entries()){
       if(cancelled)break;
       $('#progress').textContent=(i+1)+' / '+files.length+' · '+f.name;
       try{
-        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix});
+        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly});
         rows.push({f,result,failed:false});
       }catch(e){rows.push({f,result:String(e),failed:true})}
       $('progress').value=i+1;
@@ -754,7 +755,8 @@ const actions={
   invert:()=>adjust({invert:!p.e.invert}),
   blur:()=>adjust({local:-Math.abs(p.e.local||45)}),focus:()=>adjust({local:Math.abs(p.e.local||45)}),
   clearMask:()=>{displayMask=true;adjust({mask:[],invert:false})},
-  remember,presets,library,more:moreActions,background:backgroundMenu,share:exportMenu,destinations:exportMenu,
+  remember,presets,library,more:moreActions,background:backgroundMenu,share:exportMenu,destinations:()=>exportMenu(delivery.single),
+  copyImage:()=>photoAction('copy_image'),copyPath:()=>photoAction('copy_path'),shareImage:()=>photoAction('share_image'),
   dismiss:()=>hideMenu(true),
   closeDelivery:()=>closeDeliveryToast(),
   includeCurrent:()=>{flag(p,1);exportMenu()},

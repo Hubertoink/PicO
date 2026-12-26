@@ -520,6 +520,11 @@ test('AI copy / Delete and menu confirm only the chosen local variant',async()=>
     await p.click('[data-act=generate]');
     await p.click('[data-act=acceptCopy]');
     await p.waitForSelector('#strip .active .variantLabel');
+    await p.click('#strip .active',{button:'right'});
+    assert(await p.isDisabled('#fly [data-act=copyPath]'));
+    assert(await p.isEnabled('#fly [data-act=copyImage]'));
+    assert(await p.isEnabled('#fly [data-act=shareImage]'));
+    await p.keyboard.press('Escape');
     await p.click('[data-act=pick]');
     await p.keyboard.press('Delete');
     await p.waitForSelector('#confirmTrash');
@@ -729,25 +734,30 @@ async function assertCorner(p,frame,button){
   assert(Math.abs(a.x+a.width-b.x-b.width)<=1.01&&Math.abs(a.y-b.y)<=1.01);
   assert.equal(await p.locator(button).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(232, 17, 35)');
 }
-async function testImmich(p){
+async function mockImmich(root){
   const seen=[],sentTags=[];
   const api=createServer(async (req,res)=>{
     const data=[];for await(const chunk of req)data.push(chunk);
     const body=Buffer.concat(data);
     const url=req.url;
-    if(url==='/api/tags')sentTags.push(...JSON.parse(body).tags);
+    const tags=url==='/api/tags'?JSON.parse(body).tags:[];
+    sentTags.push(...tags);
     seen.push([req.method,url,req.headers['x-api-key']==='fixture-pico',body.length]);
     const responses={
       '/api/server/version':{major:3,minor:0,patch:0},
-      '/api/api-keys/me':{id:'pico-qa-'+path.basename(files),permissions:['asset.upload','tag.create','tag.asset']},
+      '/api/api-keys/me':{id:'pico-qa-'+path.basename(root),permissions:['asset.upload','tag.create','tag.asset']},
       '/api/assets':{id:'photo-'+seen.length,status:'created'},
-      '/api/tags':sentTags.map((tag,i)=>({id:'tag'+i,name:tag})),
+      '/api/tags':tags.map((tag,i)=>({id:'tag'+i,name:tag})),
       '/api/tags/assets':{count:1}
     };
     if(!responses[url])res.statusCode=404;
     res.setHeader('content-type','application/json');res.end(JSON.stringify(responses[url]));
   });
   await new Promise(resolve=>api.listen(0,'127.0.0.1',resolve));
+  return {api,seen,sentTags};
+}
+async function testImmich(p){
+  const {api,seen,sentTags}=await mockImmich(files);
   try{
     await p.click('[data-act=settings]');
     await p.fill('#address','http://127.0.0.1:'+api.address().port);
@@ -1273,6 +1283,141 @@ async function testWindowButtons(p){
   await p.setViewportSize(viewport);
   await p.mouse.move(300,100);
 }
+
+test('Single photo export, Immich history and tags without changing the selection',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/single-'));
+  const dir=path.join(root,'Fotos'),dest=path.join(root,'Export');
+  fs.cpSync('entwurf/fotos',dir,{recursive:true});
+  fs.mkdirSync(dest);
+  const {api,seen,sentTags}=await mockImmich(root);
+  const uploads=()=>seen.filter(([,url])=>url==='/api/assets').length;
+  const sharePath=()=>fs.readFileSync(path.join(root,'Share.txt'),'utf8');
+  try{
+    await run('single',async p=>{
+      const right=selector=>p.click(selector,{button:'right'});
+      const flags=()=>p.evaluate(()=>selected().map(f=>f.name));
+      const confirm=async()=>{
+        await p.click('#fly [data-act=transfer]');
+        await p.waitForSelector('#deliveryToast.success');
+        await closeNotice(p);
+      };
+      await p.click('#welcome [data-act=open]');
+      await right('#grid [data-go="1"] img');
+      await p.click('#fly [data-act=export]');
+      await confirm();
+      assert.deepEqual(fs.readdirSync(dest),['1.jpg']);
+      assert.deepEqual(await flags(),[]);
+      await p.click('#grid [data-flag="1"][data-idx="0"]');
+      await p.click('#grid [data-flag="1"][data-idx="1"]');
+      await p.click('#grid [data-go="2"]');
+      await p.waitForSelector('#picture:visible');
+      const tile='#strip [data-go="3"]';
+      await right(tile);
+      await shots(p,'Einzelexport');
+      assert.equal(await p.innerText('#fly .flyTitle strong'),'3.jpg');
+      const menu=await p.locator('#fly').boundingBox();
+      assert(menu.width<=230&&menu.height<200);
+      assert.equal(await p.locator('#fly .menuRow').count(),5);
+      await p.click('#fly [data-act=copyPath]');
+      await p.waitForFunction(()=>!busy);
+      assert.equal(fs.readFileSync(path.join(root,'Clipboard.txt'),'utf8'),path.join(dir,'3.jpg'));
+      await right(tile);
+      await p.click('#fly [data-act=shareImage]');
+      await p.waitForFunction(()=>!busy);
+      const original=sharePath();
+      assert.equal(path.basename(original),'3.jpg');
+      assert.notEqual(original,path.join(dir,'3.jpg'));
+      assert.deepEqual(fs.readFileSync(original),fs.readFileSync(path.join(dir,'3.jpg')));
+      await right(tile);
+      await p.click('#fly [data-act=import]');
+      assert.equal(await p.innerText('#fly .deliver'),'Immich einrichten');
+      await p.click('#fly [data-act=destinations]');
+      await p.click('#fly [data-act=export]');
+      assert.deepEqual(await p.locator('#fly .previews img').evaluateAll(imgs=>imgs.map(im=>im.title)),['3.jpg']);
+      await confirm();
+      assert.deepEqual(fs.readdirSync(dest),['1.jpg','3.jpg']);
+      assert.equal(await p.evaluate(()=>p.name),'2.jpg');
+      assert.deepEqual(await flags(),['0.jpg','1.jpg']);
+      await p.click('#share');
+      await p.click('#fly [data-act=export]');
+      assert.equal(await p.locator('#fly .previews img').count(),2);
+      await p.keyboard.press('Escape');
+      await p.click('header [data-act=settings]');
+      await p.fill('#address','http://127.0.0.1:'+api.address().port);
+      await p.fill('#secret','fixture-pico');await p.check('#http');
+      await p.click('#credentials .primary');await p.waitForSelector('dialog',{state:'hidden'});
+      await right(tile);
+      await p.click('#fly [data-act=import]');
+      await p.waitForSelector('#fly .deliver:enabled');
+      assert.equal(uploads(),0);
+      await confirm();
+      assert.equal(uploads(),1);
+      await p.click(tile);
+      await right('#photo');
+      await p.click('#fly [data-act=import]');
+      await p.waitForSelector('.alreadySent');
+      assert.equal(await p.locator('#fly [data-act=transfer]').count(),0);
+      await shots(p,'Immich-Bereits-uebertragen');
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('t');
+      await p.fill('#tag','Meer');await p.press('#tag','Enter');
+      await p.keyboard.press('Escape');
+      await right('#photo');
+      await p.click('#fly [data-act=import]');
+      await p.waitForSelector('.alreadySent');
+      assert.equal(await p.innerText('#fly .deliver'),'Nur Tags ergänzen');
+      await confirm();
+      assert.deepEqual(sentTags,['Meer']);
+      assert.equal(uploads(),1);
+      await p.evaluate(()=>adjust({ev:45}));
+      await right('#photo');
+      await p.click('#fly [data-act=import]');
+      await p.waitForSelector('#fly .deliver:enabled');
+      assert.equal(await p.innerText('#fly .deliver'),'Jetzt importieren');
+      await confirm();
+      assert.equal(uploads(),2);
+      await right(tile);
+      await p.click('#fly [data-act=import]');
+      await p.waitForSelector('.alreadySent');
+      assert.equal(uploads(),2);
+      assert.deepEqual(await flags(),['0.jpg','1.jpg']);
+      await p.keyboard.press('Escape');
+      await p.evaluate(()=>adjust({turn:1}));
+      await p.click('#strip [data-go="2"]');
+      await right(tile);
+      await p.click('#fly [data-act=copyImage]');
+      await p.waitForFunction(()=>!busy);
+      const png=fs.readFileSync(path.join(root,'Clipboard.png'));
+      assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],await p.evaluate(()=>[project.photos[3].h,project.photos[3].w]));
+      await right(tile);
+      await p.click('#fly [data-act=shareImage]');
+      await p.waitForFunction(()=>!busy);
+      assert.equal(path.basename(sharePath()),'3-PicO.jpg');
+      await right(tile);
+      await p.click('#fly [data-act=export]');
+      await confirm();
+      assert.deepEqual(fs.readFileSync(sharePath()),fs.readFileSync(path.join(dest,'3-PicO.jpg')));
+      assert.deepEqual(fs.readFileSync(original),fs.readFileSync(path.join(dir,'3.jpg')));
+      assert.equal(await p.evaluate(()=>p.name),'2.jpg');
+      assert.deepEqual(await flags(),['0.jpg','1.jpg']);
+      await p.click(tile);
+      await p.keyboard.press('Control+z');
+      assert.equal(await p.evaluate(()=>p.e.turn),0);
+    },root);
+    assert(!fs.existsSync(sharePath()));
+    await run('single-reopen',async p=>{
+      await p.click('#photo',{button:'right'});
+      await p.click('#fly [data-act=import]');
+      await p.waitForSelector('.alreadySent');
+      assert.equal(await p.locator('#fly [data-act=transfer]').count(),0);
+      assert.equal(uploads(),2);
+      await p.keyboard.press('Escape');
+      await p.click('header [data-act=settings]');
+      await p.click('[data-act=disconnect]');
+      await p.waitForSelector('[data-act=disconnect]',{state:'detached'});
+    },root);
+  }finally{api.close();api.closeAllConnections()}
+});
 
 test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/strip-'));

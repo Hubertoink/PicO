@@ -154,7 +154,33 @@ pub async fn connect(lib: &Library, input: &str, key: &str, accept_http: bool) -
     }
     Ok(s)
 }
-pub async fn send(lib: &Library, out: Output, tags: Vec<String>, account: &str) -> Result<String> {
+fn previous(lib: &Library, account: &str, checksum: &str) -> Result<Option<(String, String)>> {
+    Ok(lib
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT asset,tags FROM deliveries WHERE account=?1 AND checksum=?2",
+            params![account, checksum],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+// None means a new file. An empty list means the photo is known without tags.
+pub fn confirmed_tags(lib: &Library, account: &str, out: &Output) -> Result<Option<Vec<String>>> {
+    previous(lib, account, &hash(&out.bytes))?
+        .map(|(_, tags)| serde_json::from_str(&tags).map_err(Into::into))
+        .transpose()
+}
+
+pub async fn send(
+    lib: &Library,
+    out: Output,
+    tags: Vec<String>,
+    account: &str,
+    tags_only: bool,
+) -> Result<String> {
     let s = server(lib)?.context("Zuerst mit Immich verbinden")?;
     ensure!(
         account == s.account,
@@ -163,7 +189,7 @@ pub async fn send(lib: &Library, out: Output, tags: Vec<String>, account: &str) 
     let key = entry(&s.account)?
         .get_password()
         .context("API-Schlüssel fehlt. Bitte Immich erneut verbinden.")?;
-    transmit(lib, &s, &client(&key)?, out, tags).await
+    transmit(lib, &s, &client(&key)?, out, tags, tags_only).await
 }
 async fn transmit(
     lib: &Library,
@@ -171,26 +197,22 @@ async fn transmit(
     c: &Client,
     out: Output,
     mut tags: Vec<String>,
+    tags_only: bool,
 ) -> Result<String> {
     ensure!(
         tags.is_empty() || s.tags,
         "Tag-Rechte fehlen. Bitte Verbindung prüfen."
     );
     let checksum = hash(&out.bytes);
-    let known: Option<(String, String)> = lib
-        .db
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT asset,tags FROM deliveries WHERE account=?1 AND checksum=?2",
-            params![s.account, checksum],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
+    let known = previous(lib, &s.account, &checksum)?;
     let base = &s.base;
     let (asset, prior, status) = if let Some((asset, prior)) = known {
         (asset, prior, "schon übertragen")
     } else {
+        ensure!(
+            !tags_only,
+            "Diese Fassung ist unbekannt. Bitte erneut prüfen."
+        );
         let part = Part::bytes(out.bytes)
             .file_name(out.name)
             .mime_str(&out.mime)?;
@@ -346,9 +368,31 @@ mod tests {
             created: "2026-01-01".into(),
             modified: "2026-01-01".into(),
         };
-        let send = || transmit(&lib, &s, &c, out(), vec!["Reise".to_owned()]);
+        let send = || transmit(&lib, &s, &c, out(), vec!["Reise".to_owned()], false);
+        assert_eq!(confirmed_tags(&lib, &s.account, &out()).unwrap(), None);
+        assert!(transmit(&lib, &s, &c, out(), vec!["Reise".into()], true)
+            .await
+            .is_err());
         assert!(send().await.is_err());
-        assert_eq!(send().await.unwrap(), "schon übertragen · Tags ergänzt");
+        assert_eq!(
+            confirmed_tags(&lib, &s.account, &out()).unwrap(),
+            Some(vec![])
+        );
+        assert_eq!(
+            transmit(&lib, &s, &c, out(), vec!["Reise".into()], true)
+                .await
+                .unwrap(),
+            "schon übertragen · Tags ergänzt"
+        );
+        let mut copy = out();
+        copy.name = "anders.jpg".into();
+        assert_eq!(
+            confirmed_tags(&lib, &s.account, &copy).unwrap(),
+            Some(vec!["Reise".to_owned()])
+        );
+        assert_eq!(confirmed_tags(&lib, "other", &copy).unwrap(), None);
+        copy.bytes.push(3);
+        assert_eq!(confirmed_tags(&lib, &s.account, &copy).unwrap(), None);
         assert_eq!(send().await.unwrap(), "schon übertragen");
         thread.join().unwrap();
     }

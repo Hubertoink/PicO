@@ -20,6 +20,7 @@ const names = {
   download:'download', pencil:'pencil-line', date:'calendar-dots', time:'clock', number:'hash',
   ai:'open-ai-logo', key:'key', letters:'text-aa', cleaner:'broom',
   share:'export',image:'image',heart:'heart',more:'dots-three',stars:'sparkle',
+  copy:'copy',path:'link-simple',send:'share-network',
   mask:'intersect-three',trash:'trash',back:'arrow-left',eye:'eye',eyeOff:'eye-slash',minus:'minus'
 };
 const icons = {};
