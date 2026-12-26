@@ -78,3 +78,13 @@
 .section{padding:13px 0}
 @media (max-width:1120px){.segments button,.maskopts button{font-size:10px}}
 @media(max-height:780px){.section{padding:11px 0}.ptitle{height:43px}#looks{max-height:28vh}#right{padding-bottom:14px}}
+
+.toneTitle{font-size:12px;font-weight:600;margin:14px 0 7px;padding-top:10px;border-top:1px solid #ffffff17}
+.toneTitle:first-child{margin-top:0;padding:0;border:0}
+.slider input[data-k$=hue]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#f36b64,#f2d954,#6bd573,#50d1e4,#6c76ff,#d469ea,#f36b64)}
+.slider input[data-k=split_balance]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#18181b,#86868b,#eee)}
+.slider input[data-k^=cb_][data-k$=r]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#54cedb,#777,#f86b65)}
+.slider input[data-k^=cb_][data-k$=g]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#dd69cb,#777,#65ca8b)}
+.slider input[data-k^=cb_][data-k$=b]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#e9d158,#777,#678afa)}
+.slider input[data-k=dusk_temp]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#7898ec,#777,#f5b86b)}
+.slider input[data-k=dusk_tint]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#6ebb83,#c26db2)}

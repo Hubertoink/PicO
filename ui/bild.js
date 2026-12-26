@@ -3,6 +3,23 @@ const bands=['Rot','Orange','Gelb','Grün','Türkis','Blau','Violett','Magenta']
 const tones=['#f25c54','#f49d48','#dfcc50','#76c97a','#49ccbf','#5d95ef','#a082eb','#e278b3'];
 const mixKeys=bands.flatMap((_,i)=>['h','s','l'].map(axis=>axis+i));
 const lutKeys=['lut_sat','lut_contrast','protect_dark','protect_light'];
+const toneTools={
+  dusk:['Dämmerung',['dusk_amount','Stärke',0],['dusk_density','Dichte'],['dusk_temp','Temperatur'],['dusk_tint','Tönung'],
+    ['dusk_glow','Abendlicht',0],['dusk_horizon','Horizont',0],['dusk_water','Spiegelung',0]],
+  zones:['Tonwertkontrast',
+    ['shadow_repair','Schatten aufhellen',0],['shadow_shade','Schattierung'],
+    ['zones_shadows','Kontrast',0],['pivot_shadows','Mittelpunkt'],
+    ['zones_mids','Kontrast',0],['pivot_mids','Mittelpunkt'],
+    ['zones_lights','Kontrast',0],['pivot_lights','Mittelpunkt']],
+  split:['Split Toning',['split_amount','Stärke',0],['split_balance','Balance'],
+    ['split_shue','Farbton',0,360],['split_ssat','Sättigung',0],
+    ['split_hhue','Farbton',0,360],['split_hsat','Sättigung',0]],
+  balance:['Farbbalance',...['s','m','h'].flatMap(zone=>[
+    ['cb_'+zone+'r','Cyan – Rot'],['cb_'+zone+'g','Magenta – Grün'],['cb_'+zone+'b','Gelb – Blau']
+  ])]
+};
+const toneKeys=Object.values(toneTools).flatMap(rows=>rows.slice(1).map(([k])=>k));
+const toneOptions=toneKeys.filter(k=>k.startsWith('split_')||k.startsWith('pivot_')||k.startsWith('dusk_'));
 const maskPrefixes=['local','bg_local'];
 const maskDefaults=Object.fromEntries(maskPrefixes.flatMap(k=>[
   [k,0],[k+'_ev',0],[k+'_contrast',0],[k+'_sat',0],[k+'_off',false]
@@ -22,18 +39,19 @@ function restoreEdit(saved){
   return e;
 }
 const neutral=()=>({
-  ...overlayDefaults,
+  ...overlayDefaults,overlay_below:[],overlay_above:[],
   ...creativeDefaults,
+  ...Object.fromEntries(toneKeys.map(k=>[k,0])),split_amount:50,dusk_amount:70,dusk_horizon:65,dusk_water:50,grain_size:0,grain_roughness:0,
   curve:null,
   faces:[],face_light:0,face_size:100,
-  look:0,amount:80,ev:0,contrast:0,lights:0,darks:0,whites:0,blacks:0,
+  look:0,amount:80,tone_protect:0,ev:0,contrast:0,lights:0,darks:0,whites:0,blacks:0,
   heat:0,tint:0,sat:0,vibrance:0,fade:0,glow:0,vignette:0,grain:0,ratio:0,turn:0,angle:0,zoom:100,x:.5,y:.5,
   sharp:0,radius:14,threshold:2,clarity:0,mask:[],invert:false,feather:28,...maskDefaults,
   ...Object.fromEntries([...mixKeys,...lutKeys].map(k=>[k,0]))
 });
 const defaults=neutral();
-const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','amount','look','radius','threshold',...maskKeys,'faces','face_size','face_light',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
-const changed=e=>adjustmentKeys.some(k=>e[k]!==defaults[k]) || !!(e.look&&e.amount) || !!(e.mask?.length&&maskPrefixes.some(k=>Object.values(maskLayer(e,k)).some(Boolean))) || !!(e.overlay&&e.overlay_opacity) || !!(e.face_light&&e.faces?.some(f=>!f.off));
+const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','amount','look','radius','threshold','tone_protect','grain_size','grain_roughness',...toneOptions,...maskKeys,'faces','face_size','face_light',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
+const changed=e=>adjustmentKeys.some(k=>e[k]!==defaults[k]) || !!(e.dusk_amount&&(e.dusk_density||e.dusk_temp||e.dusk_tint||e.dusk_glow)) || !!(e.split_amount&&(e.split_ssat||e.split_hsat)) || !!(e.look&&e.amount) || !!(e.mask?.length&&maskPrefixes.some(k=>Object.values(maskLayer(e,k)).some(Boolean))) || hasOverlay(e) || !!(e.face_light&&e.faces?.some(f=>!f.off));
 const looks=['Original','Amalfi','Portra','Nordlicht','Salz','Terrakotta','Silber','Nacht'];
 const ratios=['Original','1:1','4:5','3:2','16:9','9:16'];
 const factors=[0,1,.8,1.5,16/9,9/16];

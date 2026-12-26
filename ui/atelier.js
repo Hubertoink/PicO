@@ -23,7 +23,7 @@ function categoryKeys(name){
   return ui[name].slice(1).map(row=>row[0]);
 }
 function nonDefault(k){
-  return k==='mask'||k==='faces'?p.e[k].length>0:p.e[k]!==defaults[k];
+  return Array.isArray(defaults[k])?p.e[k].length>0:p.e[k]!==defaults[k];
 }
 function categoryDefaults(name){
   const values=neutral();

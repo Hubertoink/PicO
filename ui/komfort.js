@@ -63,6 +63,7 @@ const prefPages={
   export:['Export',ic('download',20),exportPage],
   names:['Dateinamen',ic('pencil',20),namesPage],
   background:['Darstellung',ic('sliders',20),backgroundPage],
+  packs:['Paket-Import',ic('stack',20),packPage],
   updates:['Updates',ic('rotate',20),updatesPage]
 };
 function settings(page='immich'){
@@ -71,7 +72,7 @@ function settings(page='immich'){
   dialog('Einstellungen','<div class="preferences"><div class="prefRail" role="group" aria-label="Einstellungen">'+
     '<div class="title">Verbindungen</div>'+items.slice(0,2).join('')+
     '<div class="title">Vorgaben</div>'+items.slice(2,5).join('')+
-    '<div class="title">PicO</div>'+items[5]+
+    '<div class="title">PicO</div>'+items.slice(5).join('')+
     '</div><div id="prefPanel"></div></div>');
   function select(key){
     for(const btn of $$('.prefRail button'))btn.setAttribute('aria-pressed',String(btn.dataset.page===key));

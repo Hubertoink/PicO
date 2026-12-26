@@ -7,10 +7,10 @@ const ui={
   curve:['Gradationskurve'],
   faces:['Gesichter'],
   overlays:['Overlays'],
-  ...creativeTools,
-  light:['Licht',['ev','Belichtung',-200,200],['contrast','Kontrast'],['lights','Lichter'],['darks','Schatten'],['whites','Weiß'],['blacks','Schwarz']],
+  ...creativeTools,...toneTools,
+  light:['Licht',['ev','Belichtung',-200,200],['contrast','Kontrast'],['lights','Lichter'],['darks','Schatten'],['whites','Weiß'],['blacks','Schwarz'],['tone_protect','Tonwertschutz',0]],
   color:['Farbe',['heat','Temperatur'],['tint','Tönung'],['vibrance','Dynamik'],['sat','Sättigung']],
-  fx:['Effekte',['glow','Leuchten',0],['grain','Körnung',0],['fade','Verblassen',0],['vignette','Vignette',0]],
+  fx:['Effekte',['glow','Leuchten',0],['grain','Filmkorn',0],['grain_size','Korngröße',0],['grain_roughness','Rauheit',0],['fade','Verblassen',0],['vignette','Vignette',0]],
   mixer:['Farbmischer'],local:['Lokale Maske'],
   detail:['Details',['sharp','Schärfe',0,150],['radius','Radius',5,50],['threshold','Schwelle',0,30],['clarity','Klarheit']],
   crop:['Zuschneiden'], analysis:['Bildanalyse']
@@ -218,6 +218,8 @@ function flag(f,v){
   save();
 }
 function display(k,val){
+  if(k==='split_shue'||k==='split_hhue')return val+'°';
+  if(['dusk_horizon','dusk_amount','dusk_water','dusk_glow','tone_protect','grain','grain_size','grain_roughness','split_amount','split_ssat','split_hsat'].includes(k))return val+' %';
   if(k==='overlay_angle')return val.toLocaleString('de-DE',{maximumFractionDigits:1})+'°';
   if(k.startsWith('face_'))return val+' %';
   if(k.startsWith('overlay_'))return k==='overlay_fade'&&!val?'Aus':val.toLocaleString('de-DE',{maximumFractionDigits:1})+' %';
@@ -234,7 +236,19 @@ function display(k,val){
 function slider([k,s,min=-100,max=100]){
   return '<div class="slider"><label for="control-'+k+'">'+s+'</label><div class="value"><button data-reset-key="'+k+'" title="'+s+' zurücksetzen" aria-label="'+s+' zurücksetzen">'+ic('reset',13)+'</button><output for="control-'+k+'" id="v'+k+'">'+display(k,p.e[k])+'</output></div><input id="control-'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+(maskPrefixes.includes(k)?Math.abs(p.e[k]):p.e[k])+'" data-k="'+k+'" title="Doppelklick zum Zurücksetzen"></div>';
 }
+function toneForm(key){
+  const sections={
+    dusk_horizon:'Verlauf',shadow_repair:'Schatten',zones_mids:'Mitteltöne',zones_lights:'Lichter',
+    split_shue:'Schatten',split_hhue:'Lichter',cb_sr:'Schatten',cb_mr:'Mitteltöne',cb_hr:'Lichter'
+  };
+  return ui[key].slice(1).map(row=>{
+    const k=row[0],title=sections[k];
+    const heading=title?'<h4 class="toneTitle">'+title+'</h4>':'';
+    return heading+slider(row);
+  }).join('')+(key==='dusk'?'<p>Der Horizont wird von oben gemessen. Ohne Wasser kannst du die Spiegelung auf 0 % setzen.</p>':'');
+}
 function contents(key){
+  if(Object.hasOwn(toneTools,key))return toneForm(key);
   if(key==='curve')return curveForm();
   if(key==='faces')return faceForm();
   if(key==='overlays')return overlayForm();
@@ -246,9 +260,11 @@ function contents(key){
   return ui[key].slice(1).map(slider).join('');
 }
 function panel(){
+  if(mode()!=='edit'||group!=='overlays'||addOverlayTo!==p.e)addOverlayTo=null;
   discardRetouch();
   const right=$('#right');
   const layerScroll=$('#textures')?.scrollTop||0,placement=$('#placement')?.open;
+  const stackScroll=$('#overlayStack')?.scrollTop||0;
   const previousPack=$('#looks')?.dataset.collection,scroll=$('#looks')?.scrollTop||0;
   const fineScroll=$('#fineControls')?.scrollTop||0;
   right.classList.toggle('looksPanel',mode()==='looks');
@@ -265,6 +281,15 @@ function panel(){
     if(control){control.step='0.1';control.value=p.e[k]}
   }
   if($('#textures'))$('#textures').scrollTop=layerScroll;
+  const stack=$('#overlayStack');
+  if(stack){
+    stack.scrollTop=stackScroll;
+    const active=stack.querySelector('[aria-pressed=true]');
+    if(active){
+      const gap=active.getBoundingClientRect().top-stack.getBoundingClientRect().top;
+      if(gap<0||gap+active.offsetHeight>stack.clientHeight)stack.scrollTop+=gap-3;
+    }
+  }
   if($('#fineControls'))$('#fineControls').scrollTop=fineScroll;
   if($('#placement')&&placement)$('#placement').open=true;
   const gallery=$('#looks');
@@ -362,8 +387,7 @@ function lookPanel(){
   const gallery=pack!=null?templates.map((t,i)=>t.collection!==pack?'':'<button data-template="'+i+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(lastTemplate?.index===i)+'"><span></span><small>'+esc(t.name)+'</small></button>').join(''):all.filter(l=>favoritesOnly?session.favorites.includes(l.id):l.collection===collection).map(lookCard).join('');
   const detail=slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]);
   return '<div id="personal"><button data-act="presets" aria-haspopup="true"><span id="presetCount">Eigene Looks ('+session.presets.length+')</span>'+ic('down',14)+'</button><button data-act="remember" title="Aktuellen Look speichern" aria-label="Look speichern">'+ic('save',18)+'</button></div>'+
-    (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select><button data-act="cube" title="LUTs, Vorlagen und Overlays importieren">'+ic('plus')+'</button></div>')+
-    (pack!=null?'<p class="templateNote">Vorlagen ändern Regler und teils den Farbfilter. Strg+Z macht den Schritt rückgängig.</p>':'')+
+    (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
     '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
     (pack!=null&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
     slider(['amount',pack!=null?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
@@ -624,6 +648,7 @@ $('#right').addEventListener('input',ev=>{
     }
   }
   if(k.startsWith('overlay_'))positionLayerBox();
+  if(k==='overlay_opacity')$('#overlayStack [aria-pressed=true] small').textContent=display(k,p.e[k]);
   activateCreative(k);$('#v'+k).textContent=display(k,p.e[k]);indicateChanges();requestPaint();
 });
 $('#right').addEventListener('change',ev=>{
@@ -701,7 +726,7 @@ function drawFolders(){
 function help(){
   dialog('PicO · '+appInfo.version,'<p>Ein Klick im Raster öffnet das Foto. Die Bearbeitung bleibt auf diesem Rechner. Zum Aktualisieren eines Ordners einfach denselben Ordner erneut öffnen.</p>'+
     '<p>Über „Kamera abgleichen“ kopierst du neue Fotos auf den Rechner. Mit X sortierst du aus. Mit Entf kannst du einzelne Kameraimporte und KI-Kopien nach Rückfrage in den Papierkorb legen. Die Kamera bleibt unverändert.</p>'+
-    '<p>Das Plus unter „Looks“ oder „Kreativ → Overlays“ liest ZIP-Pakete, LUTs, Vorlagen und Bilddateien ein. Importierte Vorlagen übertragen die unterstützten Regler als Annäherung.</p>'+
+    '<p>Über „Einstellungen → Paket-Import“ liest du ZIP-Pakete, LUTs, Vorlagen und Bilddateien für alle Arbeitstische ein.</p>'+
     '<p>Halte das Auge neben einem geänderten Werkzeug gedrückt, um das Foto ohne diesen Bereich zu sehen. Ein kurzer Klick schaltet die Vorschau um. Erneut klicken oder Esc beendet den Vergleich.</p>'+
     '<p>Unter „Kreativ“ findest du Bildalterung, Aura und einen Farbverlauf. Mit dem Würfel verteilst du die Alterungsspuren neu. Die Pfeile zeigen, in welche Richtung der Verlauf ausblendet.</p>'+
     [['← →','Blättern'],['A','Auswahl umschalten'],['X','Aussortieren oder zurücklegen'],['T','Tag hinzufügen'],['Strg + Mausrad','Am Mauszeiger zoomen'],['Leertaste halten','Original ansehen'],['Strg + Z / Y','Bearbeitung zurück / vor'],['Esc','Zum Arbeitstisch']].map(([k,v])=>'<div class="row"><b>'+k+'</b>'+v+'</div>').join('')+
@@ -738,7 +763,7 @@ async function transfer(){
     showDeliveryToast(local,dest,rows,files.length-rows.length);
   }finally{busy=false;freezeWorkspace(false);fly.inert=false}
 }
-const lookKeys=['look','amount','curve','heat','tint','vibrance','sat','fade','glow','vignette','grain',...mixKeys,...lutKeys,...creativeKeys,...overlayKeys];
+const lookKeys=['look','amount','curve','heat','tint','vibrance','sat','fade','glow','vignette','grain','grain_size','grain_roughness',...toneKeys,...mixKeys,...lutKeys,...creativeKeys,...overlayKeys];
 function batch(){
   for(const f of selected()){
     if(f===p)continue;
@@ -806,8 +831,10 @@ function selectDetail(sign){
   adjust({[k]:Math.sign(old)===sign?0:sign*Math.abs(old||45)});
 }
 const actions={
+  packSettings:()=>settings('packs'),
+  toLuts:()=>showImportedLooks(importedCollection),
   toOverlays:()=>{dlg.close();goToOverlays()},
-  toTemplates:()=>{dlg.close();favoritesOnly=false;switchMode('looks');collection='@template:0';panel();drawLooks();$('#packs')?.focus()},
+  toTemplates:()=>showImportedLooks(importedTemplatePack),
   retouch:retouchPanel,generate:generateRetouch,acceptCopy:acceptRetouch,
   gradeForm:()=>{if(!busy&&gradeJob){discardRetouch();gradeForm(gradeJob);paint()}},
   bandreset:()=>adjust({['h'+band]:0,['s'+band]:0,['l'+band]:0}),
@@ -848,6 +875,7 @@ document.addEventListener('click',async ev=>{
   if(d.act){try{await actions[d.act]?.()}catch(err){problem(err)}return}
   if(!project)return;
   if(d.tab){changeTab(d.tab);return}
+  if(d.layerAction){layerAction(d.layerAction,+d.index);return}
   if(d.texture!=null){useOverlay(+d.texture);return}
   if(d.placement==='turn'){adjust({overlay_rotate:(p.e.overlay_rotate+1)%4});return}
   if(d.placement==='flip'){adjust({overlay_flip:!p.e.overlay_flip});return}
@@ -960,7 +988,12 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
     session.favorites??=[];
     session.presets??=[];
     for(const preset of session.presets){
-      if(preset.edit?.overlay!=null)preset.edit.overlay_free??=false;
+      if(preset.edit?.overlay!=null){
+        preset.edit.overlay_free??=false;
+        preset.edit.overlay_hidden??=false;
+        preset.edit.overlay_below??=[];
+        preset.edit.overlay_above??=[];
+      }
     }
     server=await invoke('server_info');
     applyAccent();applyBackground();

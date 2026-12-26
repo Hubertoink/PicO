@@ -17,6 +17,7 @@ mod rename;
 mod retouch;
 mod sharing;
 mod templates;
+mod toning;
 mod updates;
 
 use anyhow::{ensure, Result};

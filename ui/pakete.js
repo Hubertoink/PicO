@@ -1,7 +1,50 @@
 'use strict';
-// Imported packs live in the local database. A photo only stores its overlay ID and controls.
-const overlayDefaults={overlay:0,overlay_opacity:60,overlay_mode:1,overlay_scale:100,overlay_x:50,overlay_y:50,overlay_free:false,overlay_rotate:0,overlay_angle:0,overlay_flip:false,overlay_fade:0};
-const overlayKeys=Object.keys(overlayDefaults);
+// The active layer keeps the original slider keys. Its neighbours are immutable,
+// ordered bottom to top, so undo, saved looks and batch edits can share them.
+const overlayDefaults={overlay:0,overlay_hidden:false,overlay_opacity:60,overlay_mode:1,overlay_scale:100,overlay_x:50,overlay_y:50,overlay_free:false,overlay_rotate:0,overlay_angle:0,overlay_flip:false,overlay_fade:0};
+const layerKeys=Object.keys(overlayDefaults);
+const overlayKeys=[...layerKeys,'overlay_below','overlay_above'];
+const visibleOverlay=e=>!!(e.overlay&&e.overlay_opacity&&!e.overlay_hidden);
+function hasOverlay(e){
+  return visibleOverlay(e)||e.overlay_below.some(visibleOverlay)||e.overlay_above.some(visibleOverlay);
+}
+function overlayStack(e){
+  if(!e.overlay)return [];
+  const active=Object.fromEntries(layerKeys.map(k=>[k,e[k]]));
+  return [...e.overlay_below,active,...e.overlay_above];
+}
+function selectOverlay(layers,index){
+  if(!layers.length)return categoryDefaults('overlays');
+  return {...layers[index],overlay_below:layers.slice(0,index),overlay_above:layers.slice(index+1)};
+}
+let addOverlayTo=null;
+function layerAction(action,index){
+  const layers=overlayStack(p.e);
+  let active=p.e.overlay_below.length;
+  if(action==='add'){
+    addOverlayTo=addOverlayTo===p.e?null:p.e;
+    panel();return;
+  }
+  addOverlayTo=null;
+  if(action==='select'){
+    // Selecting a layer changes neither the image nor the undo history.
+    p.e={...p.e,...selectOverlay(layers,index)};
+    browsePhoto=null;panel();save();return;
+  }
+  if(action==='toggle'){
+    layers[index]={...layers[index],overlay_hidden:!layers[index].overlay_hidden};
+  }else if(action==='remove'){
+    layers.splice(index,1);
+    if(index<active||active===layers.length)active--;
+  }else if(action==='up'||action==='down'){
+    const next=active+(action==='up'?1:-1);
+    if(!layers[next])return;
+    [layers[active],layers[next]]=[layers[next],layers[active]];
+    active=next;
+  }
+  browsePhoto=null;
+  adjust(selectOverlay(layers,active));
+}
 const blendModes=['Normal','Negativ multiplizieren','Weiches Licht','Ineinanderkopieren','Multiplizieren'];
 let textures=[],templates=[],browsePack='',browsePhoto=null;
 let lastTemplate=null;
@@ -41,15 +84,44 @@ function overlayRecipe(item){
 }
 function useOverlay(id){
   const item=textures.find(t=>t.id===id);
-  if(!item||p.e.overlay===id)return;
+  if(!item)return;
   browsePack=item.collection;browsePhoto=p;
+  if(addOverlayTo===p.e){
+    addOverlayTo=null;
+    const layers=overlayStack(p.e);
+    layers.push(overlayRecipe(item));
+    adjust(selectOverlay(layers,layers.length-1));return;
+  }
+  if(p.e.overlay===id)return;
   const previous=textures.find(t=>t.id===p.e.overlay);
-  if(previous?.collection===item.collection)adjust({overlay:id});
+  if(previous?.collection===item.collection)adjust({overlay:id,overlay_hidden:false});
   else adjust(overlayRecipe(item));
 }
+function overlayList(adding){
+  const layers=overlayStack(p.e),active=p.e.overlay_below.length;
+  if(!layers.length)return '';
+  const button=(action,label,icon,i=active,disabled=false)=>
+    '<button data-layer-action="'+action+'" data-index="'+i+'" title="'+esc(label)+'" aria-label="'+esc(label)+'"'+(disabled?' disabled':'')+'>'+ic(icon,15)+'</button>';
+  const rows=layers.map((layer,i)=>{
+    const item=textures.find(t=>t.id===layer.overlay),name=item?.name||'Overlay fehlt';
+    const label='Ebene '+(i+1)+' · '+name;
+    return '<div class="overlayRow'+(layer.overlay_hidden?' hiddenLayer':'')+'">'+
+      '<button data-layer-action="select" data-index="'+i+'" title="'+esc(label)+'" aria-pressed="'+(i===active&&!adding)+'">'+
+      (item?'<img alt="" src="data:image/jpeg;base64,'+item.thumb+'">':ic('image',18))+
+      '<span>'+esc(name)+'</span><small>'+layer.overlay_opacity+' %</small></button>'+
+      button('toggle',label+(layer.overlay_hidden?' einblenden':' ausblenden'),layer.overlay_hidden?'eyeOff':'eye',i)+
+      button('remove',label+' entfernen','trash',i)+'</div>';
+  }).reverse().join('');
+  return '<div class="overlayToolbar"><button data-layer-action="add" aria-pressed="'+adding+'">'+
+    ic(adding?'cross':'plus',15)+(adding?'Abbrechen':'Ebene hinzufügen')+'</button>'+
+    button('up','Ebene nach oben','direction',active,adding||active===layers.length-1)+
+    button('down','Ebene nach unten','direction',active,adding||active===0)+'</div>'+
+    '<div id="overlayStack" role="group" aria-label="Overlay-Ebenen">'+rows+'</div>';
+}
 function overlayForm(){
-  if(!textures.length)return '<p>Importiere Filmkorn, Lichtreflexe oder eigene Bilder als Overlay.</p>'+
-    '<button class="outline" data-act="cube">'+ic('plus',15)+'Paket oder Bild öffnen</button>';
+  if(!textures.length)return '<p>Importiere Filmkorn, Lichtreflexe oder eigene Bilder über die Einstellungen.</p>'+
+    '<button class="outline" data-act="packSettings">'+ic('gear',15)+'Paket-Import öffnen</button>';
+  const adding=addOverlayTo===p.e;
   const selected=textures.find(t=>t.id===p.e.overlay);
   const groups=[...new Set(textures.map(t=>t.collection))];
   if(browsePhoto!==p||!groups.includes(browsePack))browsePack=selected?.collection||groups[0];
@@ -57,9 +129,11 @@ function overlayForm(){
   const choices=textures.filter(t=>t.collection===browsePack);
   const pack='<div class="collection textureChoice"><select id="texturePack" aria-label="Overlay-Sammlung">'+
     groups.map(name=>'<option '+(name===browsePack?'selected':'')+' value="'+esc(name)+'">'+esc(name)+' ('+textures.filter(t=>t.collection===name).length+')</option>').join('')+
-    '</select><button data-act="cube" title="Paket oder Overlay importieren">'+ic('plus',17)+'</button></div>';
-  const list='<div id="textures">'+choices.map(t=>'<button data-texture="'+t.id+'" aria-pressed="'+(t.id===p.e.overlay)+'" title="'+esc(t.name)+'" aria-label="'+esc(t.name)+'"><img alt="" src="data:image/jpeg;base64,'+t.thumb+'"></button>').join('')+'</div>';
-  if(!selected)return pack+list+'<p>Wähle ein Overlay für das aktuelle Foto.</p>';
+    '</select></div>';
+  const list='<div id="textures">'+choices.map(t=>'<button data-texture="'+t.id+'" aria-pressed="'+(!adding&&t.id===p.e.overlay)+'" title="'+esc(t.name)+'" aria-label="'+esc(t.name)+'"><img alt="" src="data:image/jpeg;base64,'+t.thumb+'"></button>').join('')+'</div>';
+  const picker=overlayList(adding)+(adding?'<p class="addHint">Wähle ein Overlay für die neue oberste Ebene.</p>':'')+pack+list;
+  if(adding)return picker;
+  if(!selected)return picker+'<p>Wähle ein Overlay für das aktuelle Foto.</p>';
   const tools='<div class="textureActions"><span title="'+esc(selected.name)+'">'+esc(selected.name)+'</span>'+
     '<button data-placement="turn" title="Overlay um 90° drehen">'+ic('rotate',16)+'</button>'+
     '<button data-placement="flip" aria-pressed="'+p.e.overlay_flip+'" title="Overlay spiegeln">'+ic('flip',16)+'</button></div>'+
@@ -68,10 +142,12 @@ function overlayForm(){
   const pos='<details id="placement"><summary>Position, Größe und Drehung'+ic('down',14)+'</summary>'+
     slider(['overlay_angle','Drehung',-180,180])+slider(['overlay_scale','Größe',5,300])+slider(['overlay_x','Horizontal',0])+slider(['overlay_y','Vertikal',0])+
     slider(['overlay_fade','Nach unten ausblenden',0])+'<p>Am Eckgriff skalieren, daneben drehen. Umschalt rastet in 15°-Schritten ein.</p></details>';
-  return pack+list+tools+pos;
+  return picker+tools+pos;
 }
 function goToOverlays(){
-  session.toolTab='creative';group='overlays';switchMode('edit');panel();save();
+  session.toolTab='creative';group='overlays';
+  if(mode()==='edit'){compare=false;panel();paint();save()}
+  else switchMode('edit');
   $('#right [data-group=overlays]')?.parentElement.parentElement.scrollIntoView({block:'nearest'});
 }
 
@@ -112,7 +188,8 @@ function preparePlacement(item){
       await img.decode();sample.image=img;
     }).catch(err=>{if(sample===layerSample)toast(String(err))});
   }
-  if(p.e.aging||p.e.aura||p.e.gradient){layerBase=null;return}
+  // A layer above the selection needs to blend against its new position.
+  if(p.e.aging||p.e.aura||p.e.gradient||p.e.overlay_above.some(visibleOverlay)){layerBase=null;return}
   const edit={...p.e,...overlayDefaults},key=JSON.stringify(edit);
   if(layerBase?.photo===p&&layerBase.key===key)return;
   const base=layerBase={photo:p,key};
@@ -156,7 +233,7 @@ function drawPlacement(){
 }
 function positionLayerBox(){
   const box=$('#layerBox');
-  const item=mode()==='edit'&&group==='overlays'&&currentImage&&!compare&&!mutedTool&&p.e.overlay_opacity&&textures.find(t=>t.id===p.e.overlay);
+  const item=mode()==='edit'&&group==='overlays'&&currentImage&&!compare&&!mutedTool&&addOverlayTo!==p.e&&visibleOverlay(p.e)&&textures.find(t=>t.id===p.e.overlay);
   if(!item){box.hidden=true;layerBase=null;return}
   if(!drag?.layer)preparePlacement(item);
   if(!item.dimensions){box.hidden=true;return}
@@ -272,9 +349,26 @@ function finishPlacement(cancel=false){
   if(cancel){p.e=d.e;panel()}else commit(d.e);
   positionLayerBox();paint();
 }
+let importedCollection='',importedTemplatePack='';
+function showImportedLooks(pack){
+  dlg.close();favoritesOnly=false;collection=pack;
+  if(mode()==='looks'){panel();drawLooks()}
+  else switchMode('looks');
+  $('#packs')?.focus();
+}
+function packPage(panel){
+  const counts=[['LUTs',session.custom.length],['Vorlagen',templates.length],['Overlays',textures.length]];
+  panel.innerHTML='<h3>Paket-Import</h3>'+
+    '<p>Importiere LUTs, Vorlagen und Overlays für alle Arbeitstische. Auch gemischte ZIP-Pakete, etwa von Luminar, kannst du direkt öffnen.</p>'+
+    '<div class="packPicker"><button class="primary" data-act="cube">'+ic('folderPlus',19)+'Dateien auswählen</button>'+
+    '<small>Mehrfachauswahl · bis 64 MiB pro Datei</small></div>'+
+    '<div id="packReport" role="status"></div>'+
+    '<div class="prefBlock"><h4>Auf diesem Gerät</h4>'+counts.map(([name,n])=>'<div class="row">'+name+'<b>'+n+'</b></div>').join('')+
+    '<small>Farbfilter und Vorlagen findest du unter „Looks“, Bilder unter „Kreativ → Overlays“.</small></div>'+
+    '<div class="prefNote">'+ic('info',17)+'<span>ZIP, CUBE, LNPC, LMPS, LTC, SALPK, SAL, LMP, XMP, JPEG, PNG und WebP. PicO überspringt Duplikate. Deine Fotos bleiben beim Import unverändert.</span></div>';
+}
 async function importPacks(files){
   if(!files.length)return;
-  const fromLayers=mode()==='edit'&&group==='overlays';
   busy=true;
   const entries=[],assets=[],failures=[];
   let dupe=0,skip=0,presets=0,updated=0,unsupported=0;
@@ -295,31 +389,34 @@ async function importPacks(files){
     }
     dlg.close();
     session.custom.push(...entries);
+    const previousTemplates=templates;
     if(assets.length||presets)await loadPacks();
-    const single=files.length===1&&!failures.length;
-    if(single&&assets.length&&!entries.length&&!presets){
+    const editing=!!p&&!$('#canvasArea').hidden;
+    importedCollection=entries[0]?.collection||'';
+    if(presets){
+      const first=templates.find((t,i)=>!previousTemplates[i]||JSON.stringify(t.edit)!==JSON.stringify(previousTemplates[i].edit));
+      const packs=[...new Set(templates.map(t=>t.collection))];
+      importedTemplatePack='@template:'+Math.max(0,packs.indexOf(first?.collection));
+    }
+    if(editing&&assets.length){
       browsePack=textures.find(t=>t.id===assets[0]).collection;
-      browsePhoto=p;goToOverlays();
-      if(assets.length===1)useOverlay(assets[0]);
-      $('#textures').scrollTop=0;
-    }else if(single&&entries.length&&!presets&&!assets.length&&!fromLayers){
-      collection=entries[0].collection;
-      adjust({...categoryDefaults('look'),look:entries[0].id,amount:100});
-    }else if(presets||assets||entries.length){panel();drawLooks()}
+      browsePhoto=p;
+    }
+    if(editing&&(mode()==='looks'||mode()==='edit'&&group==='overlays')){
+      panel();drawLooks();
+      if(assets.length&&$('#textures'))$('#textures').scrollTop=0;
+    }
     const count=entries.length+assets.length+presets-updated;
     const summary=count+' neu · '+(updated?updated+' aktualisiert · ':'')+dupe+' bereits vorhanden · '+(skip+unsupported)+' übersprungen';
-    if(failures.length||skip||unsupported||presets||files.length>1){
-      const rows=[[entries.length,'Farbtabellen'],[presets,'Vorlagen mit Reglern'],[assets.length,'Overlays']]
-        .filter(([n])=>n).map(([n,name])=>'<div class="row">'+name+'<b>'+n+'</b></div>').join('');
-      dialog('Paket-Import','<h3>'+summary+'</h3>'+rows+
-        failures.map(msg=>'<p class="note">'+esc(msg)+'</p>').join('')+
-        (presets?'<p>Unter „Looks → Vorlagen mit Reglern“ findest du die passenden Regler und enthaltenen LUTs. Die Wirkung ist angenähert. KI-Funktionen, Masken und Himmelaustausch bleiben außen vor.</p>':'')+
-        (assets.length?'<p>Die Bilddateien findest du unter „Kreativ → Overlays“.</p>':'')+
-        (unsupported?'<p class="note">'+unsupported+' Vorlagen oder Profile ohne übertragbare Regler.</p>':'')+
-        (skip?'<p class="note">'+skip+' Dateien konnten nicht gelesen werden.</p>':'')+
-        '<div class="actions">'+(presets?'<button data-act="toTemplates">Vorlagen</button>':'')+
-        (assets.length?'<button data-act="toOverlays">Overlays</button>':'')+'<button class="outline" data-act="close">Schließen</button></div>');
-    }else toast(summary);
+    settings('packs');
+    const rows=[[entries.length,'LUTs','toLuts'],[presets,'Vorlagen','toTemplates'],[assets.length,'Overlays','toOverlays']]
+      .filter(([n])=>n).map(([n,name,action])=>'<div class="row">'+name+' · '+n+
+        (editing?'<button data-act="'+action+'">'+name+' anzeigen'+ic('right',13)+'</button>':'')+'</div>').join('');
+    $('#packReport').innerHTML='<strong>'+summary+'</strong>'+rows+
+      failures.map(msg=>'<p class="note">'+esc(msg)+'</p>').join('')+
+      (presets?'<small>Vorlagen werden angenähert. KI-Funktionen, Masken und Himmelaustausch bleiben außen vor.</small>':'')+
+      (unsupported?'<p class="note">'+unsupported+' Vorlagen oder Profile ohne übertragbare Regler.</p>':'')+
+      (skip?'<p class="note">'+skip+' Dateien konnten nicht gelesen werden.</p>':'');
   }finally{busy=false}
 }
 

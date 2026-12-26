@@ -14,7 +14,7 @@ function gradeControls(){
   const controls={};
   for(const name of ['light','color','detail','fx',...Object.keys(creativeTools)]){
     for(const [key,title,lo=-100,hi=100] of ui[name].slice(1)){
-      if(!['radius','threshold'].includes(key))controls[key]={title,lo,hi};
+      if(!['radius','threshold','tone_protect','grain_size','grain_roughness'].includes(key))controls[key]={title,lo,hi};
     }
   }
   for(const [i,band] of bands.entries()){

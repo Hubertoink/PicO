@@ -13,9 +13,13 @@ pub struct Edit {
     #[serde(flatten)]
     develop: crate::develop::Develop,
     #[serde(flatten)]
+    toning: crate::toning::Toning,
+    #[serde(flatten)]
     creative: crate::creative::Creative,
     #[serde(flatten)]
     pub layer: crate::overlay::Layer,
+    overlay_below: Vec<crate::overlay::Layer>,
+    overlay_above: Vec<crate::overlay::Layer>,
     pub look: usize,
     // The editor samples its editable spline once per render for all output sizes.
     curve_lut: Vec<[u8; 3]>,
@@ -25,6 +29,7 @@ pub struct Edit {
     amount: f32,
     ev: f32,
     contrast: f32,
+    tone_protect: f32,
     lights: f32,
     darks: f32,
     heat: f32,
@@ -32,6 +37,8 @@ pub struct Edit {
     fade: f32,
     vignette: f32,
     grain: f32,
+    grain_size: f32,
+    grain_roughness: f32,
     ratio: usize,
     turn: u8,
     angle: f64,
@@ -43,8 +50,11 @@ impl Default for Edit {
     fn default() -> Self {
         Self {
             develop: Default::default(),
+            toning: Default::default(),
             creative: Default::default(),
             layer: Default::default(),
+            overlay_below: vec![],
+            overlay_above: vec![],
             look: 0,
             curve_lut: Vec::new(),
             face_regions: Vec::new(),
@@ -53,6 +63,7 @@ impl Default for Edit {
             amount: 80.,
             ev: 0.,
             contrast: 0.,
+            tone_protect: 0.,
             lights: 0.,
             darks: 0.,
             heat: 0.,
@@ -60,6 +71,8 @@ impl Default for Edit {
             fade: 0.,
             vignette: 0.,
             grain: 0.,
+            grain_size: 0.,
+            grain_roughness: 0.,
             ratio: 0,
             turn: 0,
             angle: 0.,
@@ -70,12 +83,23 @@ impl Default for Edit {
     }
 }
 impl Edit {
+    // Both lists are stored bottom first. Old edits only have the middle layer.
+    fn layers(&self) -> impl Iterator<Item = &crate::overlay::Layer> {
+        self.overlay_below
+            .iter()
+            .chain([&self.layer])
+            .chain(&self.overlay_above)
+            .filter(|layer| layer.active())
+    }
+
     pub fn changed(&self) -> bool {
         self.look != 0 && self.amount != 0.
             || !self.curve_lut.is_empty()
             || self.develop.changed()
+            || self.toning.active()
+            || self.toning.dusk().is_some()
             || self.creative.changed()
-            || self.layer.active()
+            || self.layers().next().is_some()
             || self.face_light > 0 && !self.face_regions.is_empty()
             || self.ratio != 0
             || self.turn != 0
@@ -228,6 +252,52 @@ fn film_grain(x: u32, y: u32, strength: f32) -> f32 {
     (sum - 510) as f32 * strength * 0.001
 }
 
+// Interpolate the same seeded field at crop-relative spacing. Normalize the
+// weights to avoid a visible grid of quieter pixels between the samples.
+fn grain_field(x: f32, y: f32) -> f32 {
+    let (u, v) = (x as u32, y as u32);
+    let (a, b) = (x.fract(), y.fract());
+    let row = |j| film_grain(u, j, 1.) * (1. - a) + film_grain(u + 1, j, 1.) * a;
+    let norm = |t: f32| (1. - t) * (1. - t) + t * t;
+    (row(v) * (1. - b) + row(v + 1) * b) / (norm(a) * norm(b)).sqrt()
+}
+struct Grain {
+    strength: f32,
+    coarse: f32,
+    frequency: f32,
+    rough: f32,
+}
+impl Grain {
+    fn new(e: &Edit, side: u32) -> Self {
+        let size = e.grain_size.clamp(0., 100.) / 100.;
+        let spacing = (side as f32 / 2400.) * (1. + size * 5.);
+        Self {
+            strength: e.grain * (1. + 0.6 * size),
+            coarse: size.powf(0.38),
+            frequency: 1. / spacing.max(1.05),
+            rough: e.grain_roughness.clamp(0., 100.) / 100.,
+        }
+    }
+    fn sample(&self, x: u32, y: u32) -> f32 {
+        if self.strength == 0. {
+            return 0.;
+        }
+        let fine = film_grain(x, y, self.strength);
+        if self.coarse == 0. && self.rough == 0. {
+            return fine;
+        }
+        let (u, v) = (x as f32 * self.frequency, y as f32 * self.frequency);
+        let coarse = grain_field(u + 137., v + 271.) * self.strength;
+        let noise = fine * (1. - self.coarse * self.coarse).sqrt() + coarse * self.coarse;
+        if self.rough == 0. {
+            return noise;
+        }
+        // Roughness varies the local density in clumps larger than a grain.
+        let density = (grain_field(u * 0.36, v * 0.36) * 4.).clamp(-0.9, 1.8);
+        noise * (1. + density * self.rough)
+    }
+}
+
 #[cfg(test)]
 pub fn render(bytes: Vec<u8>, e: &Edit, cube: Option<&Cube>) -> Result<Vec<u8>> {
     render_quality(bytes, e, cube, None, 96)
@@ -236,7 +306,7 @@ pub fn render_quality(
     bytes: Vec<u8>,
     e: &Edit,
     cube: Option<&Cube>,
-    overlay: Option<&image::RgbaImage>,
+    overlay: Option<&crate::overlay::ImageSource<'_>>,
     quality: u8,
 ) -> Result<Vec<u8>> {
     ensure!(
@@ -282,30 +352,46 @@ pub fn render_quality(
     let mut rgb = img.into_rgb8();
     let gain = (e.ev / 100.).exp2();
     let contrast = 1. + e.contrast / 110.;
+    let protect = (e.tone_protect / 100.).clamp(0., 1.);
     let c = contrast * (1. + e.sat / 100.) * gain;
     let fade = e.fade * 0.0028;
     let a = e.amount / 100.;
     let d = &e.develop;
     let mixed = d.mixed();
+    let grade = e.toning.prepare();
+    let dusk = e.toning.dusk();
+    let grain = Grain::new(e, width.max(height));
     rgb.as_mut()
         .par_chunks_mut(width as usize * 3)
         .enumerate()
         .for_each(|(iy, row)| {
             let vy = (iy as f32 / height as f32 - 0.5).powi(2);
+            let dusk_row = dusk.map(|d| d.row((iy as f32 + 0.5) / height as f32));
             for (ix, p) in row.chunks_exact_mut(3).enumerate() {
                 let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
                 let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
                 let y = l / 255.;
                 let v = 1. - e.vignette * 0.016 * ((ix as f32 / width as f32 - 0.5).powi(2) + vy);
-                let base = 128.
-                    + d.blacks * 0.68 * (1. - y).powi(4)
-                    + d.whites * 0.68 * y.powi(4)
-                    + contrast * (l * gain - 128.)
-                    + e.lights * y * y * 0.95
-                    + e.darks * (1. - y).powi(2) * 0.95;
-                let r = (base + (r - l) * c + e.heat * 0.48) * v * (1. - fade) + fade * 140.;
-                let g = (base + (g - l) * c + e.heat * 0.065) * v * (1. - fade) + fade * 144.;
-                let b = (base + (b - l) * c - e.heat * 0.48) * v * (1. - fade) + fade * 155.;
+                let endpoints = d.blacks * 0.68 * (1. - y).powi(4) + d.whites * 0.68 * y.powi(4);
+                let range = e.lights * y * y * 0.95 + e.darks * (1. - y).powi(2) * 0.95;
+                let mut base = 128. + endpoints + contrast * (l * gain - 128.) + range;
+                let mut warmth = e.heat;
+                let mut chroma = c;
+                if protect > 0. {
+                    // Roll exposure into the white point and taper the tonal
+                    // controls towards both ends before applying zone contrast.
+                    let room = 4. * y * (1. - y);
+                    let exposed = l * gain / (1. + y * (gain - 1.));
+                    let soft = exposed
+                        + room * ((contrast - 1.) * (exposed - 128.) * 0.8 + range * 0.55)
+                        + endpoints;
+                    base += protect * (soft - base);
+                    warmth *= 1. - protect * (1. - room * 0.7);
+                    chroma += protect * ((1. + e.sat / 100.) - c);
+                }
+                let r = (base + (r - l) * chroma + warmth * 0.48) * v * (1. - fade) + fade * 140.;
+                let g = (base + (g - l) * chroma + warmth * 0.065) * v * (1. - fade) + fade * 144.;
+                let b = (base + (b - l) * chroma - warmth * 0.48) * v * (1. - fade) + fade * 155.;
                 let src = [r + d.tint * 0.22, g - d.tint * 0.31, b + d.tint * 0.22];
                 let src = if mixed || d.vibrance != 0. {
                     d.color(src, mixed)
@@ -345,19 +431,23 @@ pub fn render_quality(
                         * (1. - d.protect_light * 0.01 * (2. * tone - 1.).max(0.))
                 };
                 let luma = 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2];
-                let noise = film_grain(ix as u32, iy as u32, e.grain);
-                for k in 0..3 {
+                let noise = grain.sample(ix as u32, iy as u32);
+                let mapped = [0, 1, 2].map(|k| {
                     let adjusted = 128.
                         + (out[k] + d.lut_sat * 0.01 * (out[k] - luma) - 128.)
                             * (1. + d.lut_contrast * 0.01);
                     let value = (src[k] + (adjusted - src[k]) * blend)
                         .round()
                         .clamp(0., 255.);
-                    let mapped = if e.curve_lut.is_empty() {
+                    if e.curve_lut.is_empty() {
                         value
                     } else {
                         e.curve_lut[value as usize][k] as f32
-                    };
+                    }
+                });
+                let toned = grade.as_ref().map_or(mapped, |g| g.apply(mapped));
+                let toned = dusk_row.as_ref().map_or(toned, |d| d.apply(toned));
+                for (k, mapped) in toned.into_iter().enumerate() {
                     p[k] = (mapped + noise).round() as u8
                 }
             }
@@ -365,7 +455,11 @@ pub fn render_quality(
     d.details(&mut rgb)?;
     crate::faces::brighten(&mut rgb, &e.face_regions, &e.face_contours, e.face_light)?;
     e.creative.grade(&mut rgb)?;
-    e.layer.apply(&mut rgb, overlay)?;
+    for layer in e.layers() {
+        let load = overlay.context("Overlay-Quelle fehlt")?;
+        let image = load(layer.overlay)?;
+        layer.apply(&mut rgb, Some(&image))?;
+    }
     e.creative.render(&mut rgb)?;
     jpeg(&rgb, quality, meta.encode(width, height), icc)
 }
@@ -373,6 +467,50 @@ pub fn render_quality(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn protection_preserves_shadow_detail_in_stacked_adjustments() {
+        let gradient = RgbImage::from_fn(256, 32, |x, _| image::Rgb([x as u8; 3]));
+        let bytes = jpeg(&gradient, 100, vec![], vec![]).unwrap();
+        let mut edit: Edit = serde_json::from_str(
+            r#"{"tone_protect":100,"pivot_shadows":45,"split_shue":220,"split_amount":50}"#,
+        )
+        .unwrap();
+        assert!(!edit.changed());
+        edit.ev = -20.;
+        edit.contrast = 35.;
+        edit.darks = -15.;
+        let result = render(bytes, &edit, None).unwrap();
+        let img = decode(&result).unwrap().0.to_rgb8();
+        let shadow = |x| img[(x, 16)].0[0];
+        assert!(shadow(30) > shadow(10) + 5 && shadow(50) > shadow(30) + 5);
+    }
+
+    #[test]
+    fn grain_size_and_roughness_change_the_texture() {
+        let mut e = Edit {
+            grain: 60.,
+            ..Default::default()
+        };
+        let fine = Grain::new(&e, 1800);
+        assert_eq!(fine.sample(56, 83), film_grain(56, 83, 60.));
+        e.grain_size = 100.;
+        let coarse = Grain::new(&e, 1800);
+        // Compare spatial variation at equal amplitude. Coarser grain has
+        // extra gain to keep it visible when downsampling for display.
+        let diff = |g: &Grain| {
+            (0..256)
+                .map(|x| (g.sample(x, 20) - g.sample(x + 1, 20)).abs())
+                .sum::<f32>()
+                / g.strength
+        };
+        assert!(diff(&coarse) < diff(&fine) * 0.45);
+        e.grain_roughness = 80.;
+        let rough = Grain::new(&e, 1800);
+        assert_ne!(rough.sample(56, 83), coarse.sample(56, 83));
+        assert_eq!(rough.sample(56, 83), Grain::new(&e, 3600).sample(112, 166));
+        e.grain = 0.;
+        assert!(!e.changed());
+    }
     #[test]
     fn grain_has_no_streaks_at_high_strength() {
         assert_eq!(film_grain(25, 30, 0.), 0.);

@@ -113,9 +113,13 @@ fn title(name: &str) -> String {
         .collect()
 }
 fn lut_title(z: &mut ZipArchive<Cursor<&[u8]>>, path: &str) -> String {
-    if let Some((folder, _)) = path.split_once(".lmt/") {
+    if let Some((i, ext)) = [".lmt/", ".lnp/"]
+        .iter()
+        .find_map(|ext| path.find(ext).map(|i| (i, ext)))
+    {
+        let folder = &path[..i + ext.len()];
         for lang in ["de", "en"] {
-            let filename = format!("{folder}.lmt/localizations/{lang}.strings");
+            let filename = format!("{folder}localizations/{lang}.strings");
             if let Ok(f) = z.by_name(&filename) {
                 let mut text = String::new();
                 if f.take(4096).read_to_string(&mut text).is_ok() {
@@ -173,6 +177,8 @@ impl Pack {
                     ext.as_str(),
                     "cube"
                         | "ltc"
+                        | "lnpc"
+                        | "lmps"
                         | "zip"
                         | "salpk"
                         | "sal"
@@ -243,12 +249,12 @@ impl Pack {
                 if self.assets.len() == before {
                     local_assets.retain(|(_, idx)| *idx != before);
                 }
-            } else if matches!(ext.as_str(), "sal" | "lmp" | "xmp") {
+            } else if matches!(ext.as_str(), "sal" | "lmp" | "lmps" | "xmp") {
                 ensure!(
                     recipes.len() + self.recipes.len() < 300,
                     "Zu viele Vorlagen in einem Paket"
                 );
-                let name = if ext == "lmp" {
+                let name = if matches!(ext.as_str(), "lmp" | "lmps") {
                     lut_title(&mut z, &path)
                 } else {
                     title(&path)
@@ -258,7 +264,7 @@ impl Pack {
                     Err(_) => self.unsupported += 1,
                 }
             } else if buf.starts_with(b"PK") {
-                let group = if matches!(ext.as_str(), "ltc" | "salpk")
+                let group = if matches!(ext.as_str(), "ltc" | "lnpc" | "salpk")
                     || path.ends_with("LightroomPresets.zip")
                 {
                     title(&path)
@@ -293,7 +299,7 @@ impl Pack {
             "jpg" | "jpeg" | "webp" | "png" => {
                 pack.image(data.to_vec(), title(filename), "Eigene Overlays".into())?
             }
-            "xmp" | "lmp" | "sal" => pack.recipes.push(Draft::parse(
+            "xmp" | "lmp" | "lmps" | "sal" => pack.recipes.push(Draft::parse(
                 data,
                 title(filename),
                 "Importierte Vorlagen".into(),

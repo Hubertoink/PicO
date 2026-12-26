@@ -201,12 +201,12 @@ function updateSurround(image){
 }
 
 const toolTabs={
-  basic:{name:'Grundlagen',icon:'light',groups:['light','curve','faces','color','fx','detail']},
-  tones:{name:'Farbe und Farbmischer',icon:'color',groups:['mixer','color']},
+  basic:{name:'Grundlagen',icon:'light',groups:['light','zones','curve','faces','color','fx','detail']},
+  tones:{name:'Farbe und Farbmischer',icon:'color',groups:['mixer','color','split','balance','dusk']},
   mask:{name:'Lokale Maske',icon:'mask',groups:['local']},
   crop:{name:'Zuschneiden',icon:'crop',groups:['crop']},
   creative:{name:'Kreativ',icon:'creative',groups:[...Object.keys(creativeTools),'overlays']},
-  all:{name:'Alle Werkzeuge',icon:'sliders',groups:['crop','light','curve','faces','color','mixer','detail','local','fx',...Object.keys(creativeTools),'overlays','analysis']}
+  all:{name:'Alle Werkzeuge',icon:'sliders',groups:['crop','light','zones','curve','faces','color','mixer','split','balance','dusk','detail','local','fx',...Object.keys(creativeTools),'overlays','analysis']}
 };
 function activeTab(){
   const key=session.toolTab;
@@ -228,7 +228,7 @@ function toolsPanel(){
   if(active==='creative')html+='<h3 class="creativeTitle">Kreativ</h3>';
   if(group!=='curve'&&!['mask','crop','creative'].includes(active))html+='<canvas id="hist" width="510" height="144" aria-label="RGB-Histogramm"></canvas>';
   for(const k of toolTabs[active].groups){
-    html+='<section><div class="heading"><button class="section" data-group="'+k+'" aria-expanded="'+(group===k)+'">'+ic(k,17)+ui[k][0]+
+    html+='<section><div class="heading"><button class="section" data-group="'+k+'" aria-expanded="'+(group===k)+'">'+ic(({zones:'light',dusk:'light',split:'color',balance:'sliders'})[k]||k,17)+ui[k][0]+
       '<i class="dot" aria-hidden="true"></i>'+ic('down',14)+'</button><button class="revert" data-reset-group="'+k+'" title="'+ui[k][0]+' zurücksetzen" aria-label="'+ui[k][0]+' zurücksetzen">'+ic('reset',16)+'</button>'+
       (k==='analysis'?'':toolEye(k))+'</div>'+
       (group===k?'<div class="controls">'+contents(k)+'</div>':'')+'</section>';

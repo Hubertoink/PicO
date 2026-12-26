@@ -10,10 +10,13 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{io::Cursor, sync::Arc};
 
+pub type ImageSource<'a> = dyn Fn(i64) -> Result<Arc<RgbaImage>> + 'a;
+
 #[derive(Default, Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct Layer {
     pub overlay: i64,
+    overlay_hidden: bool,
     overlay_opacity: u8,
     overlay_mode: u8,
     overlay_scale: f32,
@@ -56,7 +59,7 @@ impl Layer {
     }
 
     pub fn active(&self) -> bool {
-        self.overlay != 0 && self.overlay_opacity != 0
+        self.overlay != 0 && self.overlay_opacity != 0 && !self.overlay_hidden
     }
 
     pub fn apply(&self, photo: &mut RgbImage, layer: Option<&RgbaImage>) -> Result<()> {
@@ -245,11 +248,12 @@ impl Library {
     }
 
     fn overlay_image(&self, id: i64) -> Result<Arc<RgbaImage>> {
-        let mut cache = self.last_overlay.lock().unwrap();
-        if let Some((key, image)) = &*cache {
-            if *key == id {
-                return Ok(image.clone());
-            }
+        let mut cache = self.overlay_cache.lock().unwrap();
+        if let Some(index) = cache.iter().position(|(key, _)| *key == id) {
+            let entry = cache.remove(index).unwrap();
+            let image = entry.1.clone();
+            cache.push_back(entry);
+            return Ok(image);
         }
         let bytes: Vec<u8> = self
             .db
@@ -259,19 +263,32 @@ impl Library {
                 row.get(0)
             })
             .context("Overlay nicht gefunden")?;
-        *cache = None;
+        // Bound decoded texture memory even when a photo contains many layers.
+        const BUDGET: usize = 160 * 1024 * 1024;
+        let mut used = cache.iter().map(|(_, image)| image.len()).sum::<usize>();
+        let (w, h) = ImageReader::new(Cursor::new(&bytes))
+            .with_guessed_format()?
+            .into_dimensions()?;
+        let size = (w as usize).saturating_mul(h as usize).saturating_mul(4);
+        while used.saturating_add(size) > BUDGET {
+            let Some((_, old)) = cache.pop_front() else {
+                break;
+            };
+            used -= old.len();
+        }
         let result = Arc::new(decode(&bytes)?.into_rgba8());
-        *cache = Some((id, result.clone()));
+        cache.push_back((id, result.clone()));
         Ok(result)
     }
     pub fn render_photo(&self, data: Vec<u8>, edit: &photo::Edit, quality: u8) -> Result<Vec<u8>> {
         let lut = self.load_lut(edit.look)?;
-        let layer = if edit.layer.active() {
-            Some(self.overlay_image(edit.layer.overlay)?)
-        } else {
-            None
-        };
-        photo::render_quality(data, edit, lut.as_deref(), layer.as_deref(), quality)
+        photo::render_quality(
+            data,
+            edit,
+            lut.as_deref(),
+            Some(&|id| self.overlay_image(id)),
+            quality,
+        )
     }
 }
 
@@ -279,6 +296,40 @@ impl Library {
 mod tests {
     use super::*;
     use image::{Rgb, Rgba};
+    #[test]
+    fn layers_blend_bottom_first_and_skip_hidden_images() {
+        let input = photo::jpeg(&RgbImage::new(8, 8), 96, vec![], vec![]).unwrap();
+        let red = serde_json::json!({"overlay":1,"overlay_opacity":100,"overlay_scale":100});
+        let blue = serde_json::json!({"overlay":2,"overlay_opacity":50,"overlay_scale":100});
+        let hidden = serde_json::json!({"overlay":3,"overlay_opacity":100,"overlay_hidden":true});
+        let render = |data| {
+            let edit = serde_json::from_value(data).unwrap();
+            let load = |id| {
+                let color = match id {
+                    1 => [255, 0, 0, 255],
+                    2 => [0, 0, 255, 255],
+                    _ => panic!("hidden layer requested"),
+                };
+                Ok(Arc::new(RgbaImage::from_pixel(2, 2, Rgba(color))))
+            };
+            let result =
+                photo::render_quality(input.clone(), &edit, None, Some(&load), 96).unwrap();
+            photo::decode(&result).unwrap().0.to_rgb8()[(4, 4)].0
+        };
+        let both = render(
+            serde_json::json!({"overlay_below":[red],"overlay":3,"overlay_hidden":true,
+            "overlay_opacity":100,"overlay_above":[blue]}),
+        );
+        assert!(both[0].abs_diff(128) < 3 && both[2].abs_diff(128) < 3);
+        let reversed =
+            render(serde_json::json!({"overlay_below":[blue,hidden],"overlay_above":[red]}));
+        assert_eq!(reversed, render(red));
+        assert!(reversed[0] > 250 && reversed[2] < 3);
+        let off: photo::Edit =
+            serde_json::from_value(serde_json::json!({"overlay_above":[hidden]})).unwrap();
+        assert!(!off.changed());
+    }
+
     #[test]
     fn free_placement_preserves_old_alignments_and_scales_with_the_crop() {
         let mut layer:Layer = serde_json::from_str(r#"{"overlay":7,"overlay_scale":100,"overlay_opacity":100,"overlay_x":75,"overlay_y":50}"#).unwrap();

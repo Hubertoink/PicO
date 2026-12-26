@@ -22,7 +22,7 @@ pub fn hash(data: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 pub struct Library {
-    pub last_overlay: Mutex<Option<(i64, Arc<image::RgbaImage>)>>,
+    pub overlay_cache: Mutex<std::collections::VecDeque<(i64, Arc<image::RgbaImage>)>>,
     pub cubes: Mutex<std::collections::HashMap<usize, Arc<Cube>>>,
     pub import_guard: Mutex<()>,
     pub db: Mutex<Connection>,
@@ -101,7 +101,7 @@ impl Library {
                 name TEXT NOT NULL,collection TEXT NOT NULL,data BLOB NOT NULL,thumb BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS deliveries(account TEXT NOT NULL,checksum TEXT NOT NULL,asset TEXT NOT NULL,tags TEXT NOT NULL,PRIMARY KEY(account,checksum));")?;
         Ok(Self {
-            last_overlay: Mutex::default(),
+            overlay_cache: Mutex::default(),
             cubes: Mutex::default(),
             import_guard: Mutex::new(()),
             db: Mutex::new(db),

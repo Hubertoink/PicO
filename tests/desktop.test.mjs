@@ -59,6 +59,161 @@ async function run(pass,perform,root=files){
     await browser?.close().catch(()=>{});
   }
 }
+async function importFiles(p,files){
+  await p.click('header [data-act=settings]');
+  await p.click('[data-page=packs]');
+  const chooser=p.waitForEvent('filechooser');
+  await p.click('[data-act=cube]');
+  await (await chooser).setFiles(files);
+  await p.waitForSelector('#packReport strong');
+}
+test('Twilight / mixed Neo kit, grading, export and restore',{skip:!process.env.PICO_TWILIGHT_KIT},async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/twilight-'));
+  fs.mkdirSync(path.join(root,'Export'));fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/3.jpg',path.join(root,'Fotos','Landscape.jpg'));
+  const values=p=>p.evaluate(()=>[p.e.grain,p.e.grain_size,p.e.grain_roughness,p.e.split_shue,p.e.cb_sb,p.e.zones_shadows]);
+  await run('kit',async p=>{
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    p.setDefaultTimeout(45000);
+    const before=await p.evaluate(()=>session.custom.length);
+    await importFiles(p,process.env.PICO_TWILIGHT_KIT);
+    assert.match(await p.innerText('#packReport'),/20 neu/);
+    assert.deepEqual(await p.evaluate(()=>[session.custom.length,templates.length,textures.length,changed(p.e)]),[before+5,5,10,false]);
+    assert(await p.evaluate(()=>templates.every(({edit:e})=>e.grain===26&&e.grain_size===41&&e.grain_roughness===16&&!e.look)));
+    await p.click('[data-act=toTemplates]');
+    assert.equal(await p.locator('#right .templateNote').count(),0);
+    const index=await p.evaluate(()=>templates.findIndex(t=>t.name==='Honigfarbene Schatten'));
+    assert(index>=0);
+    await p.click('[data-template="'+index+'"]');
+    assert.deepEqual(await values(p),[26,41,16,208,0,25]);
+    assert.deepEqual(await p.evaluate(()=>[p.e.split_amount,p.e.split_ssat,p.e.split_hhue,p.e.split_hsat,p.e.split_balance,
+      p.e.pivot_shadows,p.e.shadow_shade,p.e.darks,p.e.lights,p.e.contrast]),[50,92,48,5,88,53,14,6,-21,31]);
+    await p.click('[data-mode=edit]');await p.click('[data-tab=tones]');await p.click('[data-group=split]');
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    await shots(p,'Twilight-Split');
+    await p.click('[data-group=balance]');
+    assert.equal(await p.locator('[data-k^=cb_]').count(),9);
+    await p.fill('#control-cb_sb','40');
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    await shots(p,'Twilight-Balance');
+    await p.click('[data-group=dusk]');
+    assert.deepEqual(await p.evaluate(()=>[p.e.dusk_amount,p.e.dusk_temp,p.e.dusk_tint,p.e.dusk_water]),[73,49,-28,48]);
+    await p.fill('#control-dusk_horizon','55');
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    await shots(p,'Twilight-Daemmerung');
+    await p.click('[data-tab=basic]');await p.click('[data-group=zones]');
+    await p.fill('#control-zones_shadows','35');
+    await p.click('[data-group=fx]');await p.fill('#control-grain_size','65');
+    await p.fill('#control-grain_roughness','50');
+    assert.deepEqual(await values(p),[26,65,50,208,40,35]);
+    await p.click('#picture',{button:'right'});await p.click('#fly [data-act=export]');await p.click('#fly [data-act=transfer]');
+    await p.waitForSelector('#deliveryToast.success');
+    assert.equal(fs.readdirSync(path.join(root,'Export')).length,1);
+  },root);
+  await run('restore',async p=>{
+    await p.waitForSelector('#picture:visible');
+    assert.deepEqual(await values(p),[26,65,50,208,40,35]);
+    assert.equal(await p.evaluate(()=>p.e.dusk_horizon),55);
+    await p.click('[data-tab=tones]');await p.click('[data-group=balance]');await p.click('[data-reset-group=balance]');
+    assert.deepEqual(await values(p),[26,65,50,208,0,35]);
+    await p.keyboard.press('Control+z');
+    assert.deepEqual(await values(p),[26,65,50,208,40,35]);
+  },root);
+});
+test('Overlay stack / global import, independent edits, order, export and restore',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/overlays-'));
+  const dest=path.join(root,'Export');
+  fs.mkdirSync(dest);fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('tests/astronaut.png',path.join(root,'Fotos','astronaut.png'));
+  const stack=p=>p.evaluate(()=>overlayStack(p.e).map(e=>[e.overlay,e.overlay_opacity,e.overlay_hidden]));
+  await run('layers',async p=>{
+    const images=await p.evaluate(()=>['red','blue'].map(color=>{
+      const c=surface(80,80),ctx=c.getContext('2d');
+      ctx.fillStyle=color;ctx.fillRect(0,0,80,80);
+      return c.toDataURL().split(',')[1];
+    }));
+    await importFiles(p,images.map((img,i)=>({name:i?'Blau.png':'Rot.png',mimeType:'image/png',buffer:Buffer.from(img,'base64')})));
+    assert.match(await p.innerText('#packReport'),/2 neu/);
+    assert.equal(await p.locator('[data-act=toOverlays]').count(),0);
+    await shots(p,'Paketimport');
+    await p.click('dialog [data-act=close]');
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    await p.click('[data-tab=creative]');await p.click('[data-group=overlays]');
+    const action=name=>p.click('[data-layer-action='+name+']');
+    const row=(name,index)=>p.click('[data-layer-action='+name+'][data-index="'+index+'"]');
+    const setOpacity=value=>p.locator('[data-k=overlay_opacity]').fill(String(value));
+    await p.click('[data-texture="1"]');await setOpacity(100);
+    await action('add');await p.click('[data-texture="2"]');await setOpacity(50);
+    assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    const sample=()=>p.evaluate(()=>Array.from($('#photo').getContext('2d').getImageData(80,80,1,1).data));
+    const mixed=await sample();
+    assert(Math.abs(mixed[0]-128)<4&&Math.abs(mixed[2]-128)<4);
+    await shots(p,'Overlayebenen');
+    await action('down');
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    assert((await sample())[0]>250);
+    await row('toggle',1);
+    assert.deepEqual(await stack(p),[[2,50,false],[1,100,true]]);
+    await action('up');await row('select',0);await row('toggle',0);
+    await setOpacity(70);await row('remove',1);
+    assert.deepEqual(await stack(p),[[1,70,false]]);
+    await p.keyboard.press('Control+z');await p.keyboard.press('Control+z');
+    assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
+    await p.click('#picture',{button:'right'});await p.click('#fly [data-act=export]');await p.click('#fly [data-act=transfer]');
+    await p.waitForSelector('#deliveryToast.success');
+    const jpeg=fs.readFileSync(path.join(dest,fs.readdirSync(dest)[0]),'base64');
+    const exported=await p.evaluate(async bytes=>{
+      const img=new Image();img.src='data:image/jpeg;base64,'+bytes;await img.decode();
+      const g=surface(100,100).getContext('2d');g.drawImage(img,0,0);
+      return Array.from(g.getImageData(80,80,1,1).data);
+    },jpeg);
+    assert.deepEqual(exported,mixed);
+  },root);
+  await run('restore',async p=>{
+    await p.waitForSelector('#picture:visible');
+    assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
+    await p.click('[data-mode=looks]');
+    await p.click('[data-act=remember]');await p.fill('#presetName','Zwei Ebenen');await p.press('#presetName','Enter');
+    await p.click('[data-mode=edit]');
+    await p.click('[data-reset-group=overlays]');
+    assert.deepEqual(await stack(p),[]);
+    assert.equal(await p.evaluate(()=>changed(p.e)),false);
+    await p.click('[data-mode=looks]');await p.click('#personal [data-act=presets]');await p.click('[data-preset="0"]');
+    assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
+    await p.click('[data-mode=edit]');
+    await importFiles(p,Array.from({length:8},(_,i)=>'entwurf/fotos/'+i+'.jpg'));
+    await p.click('[data-act=toOverlays]');
+    assert.equal(await p.locator('#textures button').count(),10);
+    await p.locator('[data-k=overlay_opacity]').fill('8');
+    await p.click('[data-layer-action=select][data-index="1"]');
+    await p.locator('[data-k=overlay_opacity]').fill('6');
+    await p.click('[data-layer-action=add]');await p.click('[data-texture="4"]');
+    await p.selectOption('#blendMode','2');await p.locator('[data-k=overlay_opacity]').fill('25');
+    assert.deepEqual(await stack(p),[[1,8,false],[2,6,false],[4,25,false]]);
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    await shots(p,'Overlay-Stapel');
+    await p.setViewportSize({width:948,height:620});
+    assert(await p.evaluate(()=>$$('#overlayStack,.overlayRow,#right').every(el=>el.scrollWidth<=el.clientWidth+1)));
+    await p.click('[data-layer-action=select][data-index="0"]');
+    await p.click('[data-placement=flip]');
+    assert.deepEqual(await p.evaluate(()=>overlayStack(p.e).map(x=>x.overlay_flip)),[true,false,false]);
+    await p.click('[data-mode=looks]');await p.click('#personal [data-act=presets]');await p.click('[data-preset="0"]');
+    assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
+    await importFiles(p,{name:'Schatten.xmp',mimeType:'application/xml',buffer:Buffer.from('<rdf:Description crs:PresetType="Normal" crs:Shadows2012="35" crs:GrainAmount="18"/>')});
+    await p.click('[data-act=toTemplates]');
+    await p.click('[data-template="0"]');
+    assert.deepEqual(await p.evaluate(()=>[p.e.darks,p.e.grain]),[35,18]);
+    await p.click('[data-mode=edit]');
+    await importFiles(p,{name:'Test.cube',mimeType:'text/plain',buffer:Buffer.from('LUT_3D_SIZE 2\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1')});
+    await p.click('[data-act=toLuts]');
+    await p.waitForSelector('[data-look="8"]');
+    assert.equal(await p.evaluate(()=>p.e.look),0);
+    assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
+  },root);
+});
 test('Windows desktop / project, previews, crop, LUT, export and restore',async()=>{
   console.log('Fixture directory',files);
   let pillColor,placement;
@@ -257,8 +412,9 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.waitForSelector('#looks img');
     await p.mouse.move(900,600);
     await shots(p,'Lightframes');
-    await p.setInputFiles('#cube','src-tauri/lightframes-cc0.zip');
-    await p.waitForFunction(()=>document.querySelector('#toast').textContent.includes('8 bereits vorhanden'),null,{polling:100});
+    await importFiles(p,'src-tauri/lightframes-cc0.zip');
+    assert.match(await p.innerText('#packReport'),/8 bereits vorhanden/);
+    await click('dialog [data-act=close]');
     await click('[data-mode=edit]');
     await click('[data-tab=mask]');
     await p.waitForSelector('#picture.paint');
@@ -296,8 +452,10 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await click('[data-drop="0"]');await click('#fly [data-act=presets]');
     await p.keyboard.press('Escape');
     const cube='TITLE "Swap"\nLUT_3D_SIZE 2\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1';
-    await p.setInputFiles('#cube',{name:'Test.cube',mimeType:'text/plain',buffer:Buffer.from(cube)});
-    await p.waitForSelector('[data-look="8"]');
+    await importFiles(p,{name:'Test.cube',mimeType:'text/plain',buffer:Buffer.from(cube)});
+    assert.equal(await p.evaluate(()=>p.e.look),3);
+    await click('[data-act=toLuts]');
+    await click('[data-look="8"]');
     await p.keyboard.press('Control+z');
     await p.waitForSelector('[data-look="3"][aria-pressed=true]');
     await shots(p,'Looks');
@@ -450,7 +608,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.click('#share');await p.click('[data-act=export]');await p.click('[data-act=transfer]');await p.waitForSelector('#deliveryToast.success');
     assert(fs.statSync(path.join(target,'3-KI-Version.jpg')).size>50000);
     await closeNotice(p);
-    await p.setInputFiles('#cube',[
+    await importFiles(p,[
       {name:'Test.xmp',mimeType:'application/xml',buffer:Buffer.from('<rdf:Description crs:PresetType="Normal" crs:Saturation="20"/>')},
       {name:'Texture.jpg',mimeType:'image/jpeg',buffer:fs.readFileSync(path.join(photos,'2.jpg'))}
     ]);
