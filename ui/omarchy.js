@@ -3,7 +3,9 @@
 // Keep PicO's manual accent and the photo surround independent of the desktop.
 const omarchy=(()=>{
   const root=document.documentElement;
-  let detected=false,current=null,reading=false;
+  let current=null,reading=false;
+  // Keep the control available while Omarchy is starting or swapping themes.
+  const available=()=>appInfo.system==='linux'||!!current;
   const follows=()=>prefs().omarchy!==false;
   const rgb=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16));
   function mix(a,b,t){
@@ -27,7 +29,7 @@ const omarchy=(()=>{
     const palette=follows()&&current?.palette;
     if(!palette){
       delete root.dataset.omarchy;
-      for(const key of [...root.style])if(key.startsWith('--om-'))root.style.removeProperty(key);
+      for(const key of Array.from(root.style))if(key.startsWith('--om-'))root.style.removeProperty(key);
       applyAccent();
     }else{
       const {background,foreground,accent,color5}=palette;
@@ -51,37 +53,36 @@ const omarchy=(()=>{
     $('#manualAccent').hidden=!!palette;
     $('#omarchyName').textContent=palette?
       (current.name?.replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase())||'Aktives Theme')+' · wechselt automatisch':
-      follows()?'Palette nicht verfügbar · PicO-Farbe aktiv':'Eigene PicO-Farbe aktiv';
+      !follows()?'Eigene PicO-Farbe aktiv':current?'Palette nicht lesbar · PicO-Farbe aktiv':'Kein Theme gefunden · PicO-Farbe aktiv';
     $('#omarchyColors').hidden=!palette;
   }
   async function refresh(){
-    if(reading||detected&&(!follows()||document.hidden))return;
+    if(reading||available()&&(!follows()||document.hidden))return;
     reading=true;
     try{
       // Omarchy replaces current/theme wholesale, so always reopen by name.
       const next=await invoke('omarchy_theme');
       if(JSON.stringify(current)===JSON.stringify(next))return;
       current=next;
-      if(next)detected=true;
       apply();
     }catch{ /* A temporarily unavailable theme must never block the editor. */ }
     finally{reading=false}
   }
   async function start(){
     await refresh();
-    if(!detected)return;
+    if(!available())return;
     setInterval(refresh,2000);
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('focus',refresh);
   }
   function controls(){
-    if(!detected)return '';
+    if(!available())return '';
     return '<label id="omarchySetting" class="opt"><input type="checkbox" id="followOmarchy">'+
       '<span>Omarchy-Theme übernehmen<small id="omarchyName"></small></span>'+
       '<span id="omarchyColors" aria-hidden="true"><i></i><i></i><i></i></span></label>';
   }
   function bind(){
-    if(!detected)return;
+    if(!available())return;
     $('#followOmarchy').onchange=ev=>{
       setPref('omarchy',ev.target.checked);
       apply();refresh();

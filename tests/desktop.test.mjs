@@ -126,9 +126,27 @@ async function checkDeckMotion(p){
   await p.mouse.move(2,2);
   await p.emulateMedia({reducedMotion:'no-preference'});
 }
+test('Omarchy / Linux setting remains accessible when theme arrives after startup',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/omarchy-late-'));
+  await run('late',async p=>{
+    // Exercise the Linux startup path in the isolated Windows WebView fixture.
+    await p.evaluate(async()=>{
+      if(appInfo.system!=='linux'){appInfo.system='linux';await omarchy.start()}
+      settings('background');
+    });
+    assert(await p.isVisible('#followOmarchy'));
+    assert.match(await p.innerText('#omarchyName'),/Kein Theme gefunden/);
+    const dir=path.join(root,'.local','state','omarchy','current','theme');
+    fs.mkdirSync(dir,{recursive:true});
+    fs.writeFileSync(path.join(dir,'colors.toml'),'background="#282828"\nforeground="#d4be98"\nblue="#7daea3"\nmagenta="#d3869b"');
+    await p.waitForSelector('html[data-omarchy=dark]');
+    assert(await p.isHidden('#manualAccent'));
+    assert.equal(await p.evaluate(()=>document.documentElement.style.getPropertyValue('--om-fill')),'#7daea3');
+  },root);
+});
 test('Omarchy / live palette swap, invalid file, manual override and unchanged photo',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/omarchy-'));
-  const current=path.join(root,'.config','omarchy','current'),dir=path.join(current,'theme');
+  const current=path.join(root,'.local','state','omarchy','current'),dir=path.join(current,'theme');
   fs.mkdirSync(dir,{recursive:true});
   fs.mkdirSync(path.join(root,'Fotos'));
   fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));

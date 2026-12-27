@@ -1,16 +1,12 @@
 //! Read only the active Omarchy palette. No shell, user hooks or writes to the theme.
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{fs::File, io::Read, path::Path};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 struct Palette {
     background: String,
     foreground: String,
-    #[serde(default)]
-    accent: Option<String>,
-    #[serde(skip_serializing)]
-    color4: Option<String>,
-    #[serde(default)]
+    accent: String,
     color5: Option<String>,
 }
 
@@ -42,21 +38,27 @@ fn color(value: &str) -> bool {
 
 fn palette(current: &Path) -> Option<Palette> {
     let data = read(&current.join("theme/colors.toml"), 32768)?;
-    let mut p: Palette = toml::from_str(&data).ok()?;
-    if !color(&p.background) || !color(&p.foreground) {
-        return None;
-    }
-    p.accent = Some(
-        p.accent
-            .filter(|v| color(v))
-            .or_else(|| p.color4.take().filter(|v| color(v)))?,
-    );
-    p.color5 = p.color5.filter(|v| color(v));
-    Some(p)
+    let table: toml::Table = toml::from_str(&data).ok()?;
+    // Modern themes use semantic names. Older themes use numbered ANSI keys.
+    let pick = |keys: &[&str]| {
+        keys.iter().find_map(|k| {
+            table
+                .get(*k)?
+                .as_str()
+                .filter(|s| color(s))
+                .map(str::to_owned)
+        })
+    };
+    Some(Palette {
+        background: pick(&["background", "bg", "color0"])?,
+        foreground: pick(&["foreground", "fg", "color7"])?,
+        accent: pick(&["accent", "blue", "color4"])?,
+        color5: pick(&["magenta", "purple", "color5"]),
+    })
 }
 
-fn theme(config: &Path) -> Option<Theme> {
-    let current = config.join("omarchy/current");
+fn theme(base: &Path) -> Option<Theme> {
+    let current = base.join("omarchy/current");
     if !current.is_dir() {
         return None;
     }
@@ -69,23 +71,46 @@ fn theme(config: &Path) -> Option<Theme> {
     })
 }
 
+fn find_theme(home: Option<&Path>, state: Option<&Path>, config: Option<&Path>) -> Option<Theme> {
+    // Omarchy 4 keeps the generated theme in state. An upgrade can leave a
+    // stale copy in config. Prefer a working state palette over that copy.
+    let roots = [
+        home.map(|h| h.join(".local/state")),
+        state.filter(|p| p.is_absolute()).map(Path::to_owned),
+        home.map(|h| h.join(".config")),
+        config.filter(|p| p.is_absolute()).map(Path::to_owned),
+    ];
+    let mut fallback = None;
+    for base in roots.into_iter().flatten() {
+        if let Some(found) = theme(&base) {
+            if found.palette.is_some() {
+                return Some(found);
+            }
+            fallback.get_or_insert(found);
+        }
+    }
+    fallback
+}
+
 #[tauri::command]
 pub fn omarchy_theme() -> Option<Theme> {
     #[cfg(feature = "fixtures")]
-    return theme(&std::path::PathBuf::from(std::env::var_os("PICO_TEST")?).join(".config"));
+    return find_theme(
+        std::env::var_os("PICO_TEST").as_deref().map(Path::new),
+        None,
+        None,
+    );
     #[cfg(not(feature = "fixtures"))]
     {
         if !cfg!(target_os = "linux") {
             return None;
         }
-        let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
-        theme(&home.join(".config")).or_else(|| {
-            let config = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME")?);
-            if !config.is_absolute() {
-                return None;
-            }
-            theme(&config)
-        })
+        let path = |key| std::env::var_os(key).map(std::path::PathBuf::from);
+        find_theme(
+            path("HOME").as_deref(),
+            path("XDG_STATE_HOME").as_deref(),
+            path("XDG_CONFIG_HOME").as_deref(),
+        )
     }
 }
 
@@ -93,6 +118,38 @@ pub fn omarchy_theme() -> Option<Theme> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn current_state_wins_over_stale_config_and_supports_custom_xdg_roots() -> anyhow::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let home = temp.path();
+        let config = home.join(".config");
+        let state = home.join(".local/state");
+        let custom = home.join("custom");
+        for (root, accent) in [
+            (&config, "#111111"),
+            (&state, "#222222"),
+            (&custom, "#333333"),
+        ] {
+            let dir = root.join("omarchy/current/theme");
+            fs::create_dir_all(&dir)?;
+            fs::write(
+                dir.join("colors.toml"),
+                format!(
+                    "mode='dark'\nbg='#121212'\nfg='#ffffff'\nblue='{accent}'\nmagenta='#d3869b'\n"
+                ),
+            )?;
+        }
+        let read = |home, state, config| find_theme(home, state, config).unwrap().palette.unwrap();
+        let p = read(Some(home), None, None);
+        assert_eq!(p.accent, "#222222");
+        assert_eq!(p.color5.as_deref(), Some("#d3869b"));
+        assert_eq!(read(None, None, Some(&config)).accent, "#111111");
+        fs::remove_file(state.join("omarchy/current/theme/colors.toml"))?;
+        assert_eq!(read(Some(home), Some(&custom), None).accent, "#333333");
+        assert_eq!(read(Some(home), None, None).accent, "#111111");
+        Ok(())
+    }
 
     #[test]
     fn reads_current_theme_after_directory_swap_and_rejects_invalid_colors() -> anyhow::Result<()> {
@@ -111,15 +168,12 @@ mod tests {
         )?;
         let first = theme(config).unwrap();
         assert_eq!(first.name.as_deref(), Some("tokyo-night"));
-        assert_eq!(first.palette.unwrap().accent.as_deref(), Some("#7aa2f7"));
+        assert_eq!(first.palette.unwrap().accent, "#7aa2f7");
         fs::rename(&dir, current.join("previous"))?;
         assert!(theme(config).unwrap().palette.is_none());
         fs::create_dir(&dir)?;
         fs::write(&file, format!("{base}color4='#7DAEA3'"))?;
-        assert_eq!(
-            palette(&current).unwrap().accent.as_deref(),
-            Some("#7DAEA3")
-        );
+        assert_eq!(palette(&current).unwrap().accent, "#7DAEA3");
         for bad in [
             "accent='url(x)'",
             "accent='#xyz123'",

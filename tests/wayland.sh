@@ -20,10 +20,13 @@ export WAYLAND_DISPLAY="${socket:?Wayland socket missing}"
 export GDK_BACKEND=wayland WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
 # Isolate the simulated Omarchy home even if this test is run outside CI.
 theme_home="$XDG_RUNTIME_DIR/home"
-current="$theme_home/.config/omarchy/current"
+current="$theme_home/.local/state/omarchy/current"
+legacy="$theme_home/.config/omarchy/current/theme"
+mkdir -p "$legacy"
+printf 'background = "#282828"\nforeground = "#d4be98"\naccent = "#7daea3"\n' > "$legacy/colors.toml"
 mkdir -p "$current/theme"
-printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' > "$current/theme/colors.toml"
-HOME="$theme_home" XDG_CONFIG_HOME="$theme_home/.config" "$HOME/.local/opt/pico/PicO.AppImage" &
+printf 'mode = "dark"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\nmagenta = "#ad8ee6"\n' > "$current/theme/colors.toml"
+HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" XDG_CONFIG_HOME="$theme_home/.config" "$HOME/.local/opt/pico/PicO.AppImage" &
 app=$!
 for n in {1..50}; do
   kill -0 "$app"
