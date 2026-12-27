@@ -54,11 +54,12 @@ function save(){
   }).catch(err=>{saveError=String(err);el.textContent='Nicht gesichert';toast('Speichern fehlgeschlagen · '+saveError)});
   return waitSave;
 }
+function canOpenProject(folder){return !folder.remote||folder.remote===server?.account}
 function activate(id){
   hideFloating();
   lookShelf.hide();
   ++sequence;thumbs.clear();edits.clear();currentImage=null;
-  project=session.projects.find(x=>x.id===id);
+  project=session.projects.find(x=>x.id===id&&canOpenProject(x));
   session.active=project?.id??null;
   document.body.classList.toggle('start',!project);
   if(!project)document.body.classList.remove('editing');
@@ -817,10 +818,11 @@ function drawFolders(){
   const list=$('#folderList');
   const previous=list.scrollTop;
   list.innerHTML=session.projects.map((folder,i)=>{
+    if(!canOpenProject(folder))return '';
     const label=esc(folder.name),active=folder===project;
     return '<div class="folderRow"><button data-project="'+i+'" aria-current="'+active+'" title="'+esc(folder.path)+'">'+
-      ic('folder',18)+'<span>'+label+'</span><small>'+folder.photos.length+'</small></button>'+
-      '<button data-remove="'+i+'" title="Arbeitstisch entfernen" aria-label="Arbeitstisch '+label+' entfernen">'+ic('cross',14)+'</button></div>';
+      (folder.remote?'<img src="immich-logo.svg" alt="Immich">':ic('folder',18))+'<span>'+label+'</span><small>'+folder.photos.length+'</small></button>'+
+      '<button data-remove="'+i+'" title="Arbeitstisch entfernen" aria-haspopup="dialog" aria-expanded="false" aria-controls="fly" aria-label="Arbeitstisch '+label+' entfernen">'+ic('cross',14)+'</button></div>';
   }).join('');
   list.scrollTop=previous;
 }
@@ -842,6 +844,9 @@ async function transfer(){
   if(busy||!delivery)return;
   const {files,local,tagsOnly}=delivery,account=local?null:server.account;
   const tiff=local&&!!$('#exportTiff')?.checked;
+  const version=!local&&$('#immSaveMode')?.value==='version';
+  const albums=version&&!!$('#immAlbums')?.checked;
+  const sourceTags=version&&!!$('#immSourceTags')?.checked;
   const attach=tagsOnly||(!local&&!!$('#sendTags')?.checked);
   busy=true;cancelled=false;freezeWorkspace(true);fly.inert=true;
   try{
@@ -856,7 +861,7 @@ async function transfer(){
       if(cancelled)break;
       $('#progress').textContent=(i+1)+' / '+files.length+' · '+f.name;
       try{
-        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly,tiff});
+        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly,tiff,version,albums,sourceTags});
         rows.push({f,result,failed:false});
       }catch(e){rows.push({f,result:String(e),failed:true})}
       $('progress').value=i+1;
@@ -963,7 +968,7 @@ const actions={
   camera:()=>cameraMenu('detect'),trashBatch:()=>confirmTrash(true),trashPhoto:()=>confirmTrash(false),
   shotInfo:shotMenu,shotPick:()=>flag(p,1),shotReject:()=>flag(p,2),
   include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||changed(f.e)))f.flag=1;show();save();exportMenu()},
-  open:openFolder,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
+  browseImmich,open:openFolder,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
   import:()=>overview(false),export:()=>overview(true),stop:()=>{cancelled=true},similar:scanSimilar,
   pick:()=>flag(p,1),reject:()=>flag(p,2),prev:()=>step(-1),next:()=>step(1),
   reset:()=>adjust({...neutral(),presetState:null}),undo:()=>undo(false),redo:()=>undo(true),
@@ -1024,11 +1029,15 @@ document.addEventListener('click',async ev=>{
     return;
   }
   if(d.remove!=null){
-    dialog('Arbeitstisch entfernen?','<p>Die lokalen Vorschauen, die Auswahl, lokale KI-Kopien und alle Bearbeitungen für „'+esc(session.projects[d.remove].name)+'“ werden aus PicO entfernt. Deine Originaldateien bleiben erhalten.</p><div class="actions"><button data-act="close">Zurück</button><button class="primary" data-confirm="'+d.remove+'">Entfernen</button></div>');
+    confirmWorkspaceRemoval(b,session.projects[d.remove]);
+    return;
   }
   if(d.confirm!=null){
-    const removed=session.projects.splice(+d.confirm,1)[0];dlg.close();
-    if(removed===project)await activate(session.projects[0]?.id);else {drawFolders();await save()}
+    const index=session.projects.findIndex(folder=>folder.id===d.confirm);
+    hideMenu();
+    if(index<0)return;
+    const removed=session.projects.splice(index,1)[0];
+    if(removed===project)await activate(session.projects.find(canOpenProject)?.id);else {drawFolders();await save()}
     if(!saveError)await invoke('forget_folder',{folder:removed.id});
     return;
   }

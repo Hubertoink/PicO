@@ -44,6 +44,8 @@ const filmUploads=(()=>{
   }
   function bind(tile,f){
     if(!server||f.missing)return;
+    if(f.remote&&f.remote!==server.account)return;
+    if(f.remote&&!changed(f.e)){display(tile,f,true);return}
     const saved=cache.get(f);
     if(saved&&saved.version===key(f))display(tile,f,saved.sent);
     else visible.observe(tile);

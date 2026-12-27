@@ -262,6 +262,22 @@ PicO vergleicht die Prüfsumme der fertigen Datei mit dem lokalen Übertragungsp
 
 Bei lokalem Export und Immich erscheint rechts unten eine kurze Meldung. Öffne **Details** für Ziel und Ergebnis je Foto. Die Meldung bleibt bei Fehlern und angehaltenen Übertragungen stehen. Bei Erfolg verschwindet sie nach fünf Sekunden. Die Zeit pausiert, solange du die Maus darüber hältst, mit der Tastatur in der Meldung navigierst oder die Details geöffnet hast. **Esc** oder das **X** schließt sie sofort. Die Animation berücksichtigt die Einstellung für reduzierte Bewegung.
 
+## Fotos aus Immich bearbeiten
+
+1. Öffne **Immich** auf dem Startbildschirm oder **Immich durchsuchen** unter dem Kameraabgleich. Ohne Verbindung öffnet PicO zunächst die Einstellungen.
+2. Der Kalender zeigt zuerst den aktuellen Monat. Die Zahlen beziehen sich auf Medien, einschließlich Videos. Klicke auf einen Aufnahmetag. Das funktioniert auch ohne Tageszahlen. Alternativ kannst du ein Schlagwort, ein Album, eine Person, Favoriten oder die Uploads der letzten 30 Tage öffnen und nach Aufnahmetag eingrenzen. **Alle Fotos** ist eine eigene Auswahl.
+3. Markiere die gewünschten Vorschauen und klicke auf **Am Arbeitstisch öffnen**. **Weitere Fotos laden** erweitert die Liste. **Alle geladenen auswählen** gilt nur für die bisher geladenen Treffer. Pro Arbeitstisch sind bis zu 2.000 Fotos möglich. PicO zeigt unterstützte Fotoformate aus der normalen Zeitleiste an. Videos, HEIC, gesperrte, archivierte und gelöschte Dateien bleiben außen vor.
+4. Zum Bearbeiten lädt PicO das Original aus Immich. Ein in Immich gesetzter Zuschnitt wird dabei nicht übernommen. Die Bearbeitung und Auswahl bleiben lokal, bis du einen Export bestätigst. Du kannst einen Arbeitstisch entfernen, ohne dabei auf dem Server Fotos zu löschen.
+
+### In Immich speichern
+
+Klicke mit der rechten Maustaste auf ein bearbeitetes Immich-Foto und wähle **In Immich speichern**. Der Exportbutton oben rechts funktioniert auch für mehrere ausgewählte Fotos. Wenn alle gewählten Fotos bearbeitete Immich-Originale sind, kannst du zwischen zwei Varianten wählen.
+
+- **Als Hauptbild stapeln** lädt die fertige JPEG-Fassung hoch und stellt sie im Stapel vor das Original. Bei einem vorhandenen Stapel wird die neue Fassung zum Titelbild. Alben (auch geteilte) und Immich-Tags übernimmst du bei Bedarf über die entsprechenden Häkchen. Freigabelinks werden nicht kopiert.
+- **Als Kopie speichern** verwendet den normalen Immich-Upload. Identische Dateien kann Immich als Duplikate erkennen. Für eine Datei auf deinem Rechner wählst du **Lokal herunterladen**.
+
+PicO lädt nach Bedarf Vorschauen und Originale bis 256 MiB. Unter **Einstellungen → Immich** kannst du den lokalen Cache begrenzen, leeren oder abschalten. Die Voreinstellung ist 1 GiB. PicO entfernt zuerst die am längsten ungenutzten Downloads. Bearbeitungen bleiben beim Leeren erhalten. Die Arbeitstische sind an die Verbindung und die ID des API-Schlüssels gebunden. Beim Trennen werden sie ausgeblendet. Trennen löscht den lokalen Cache nicht.
+
 ## Immich-Verbindung
 
 Im Seitenmenü des Zahnrads wählst du **Immich**. Die Zugangsdaten kommen aus dem Konto der Fotografin. Der Schlüssel liegt im Systemschlüsselbund. Die Serveradresse und ein lokales Übertragungsprotokoll liegen in der SQLite-Datenbank. PicO folgt beim Senden keinen HTTP-Weiterleitungen.
@@ -269,6 +285,8 @@ Im Seitenmenü des Zahnrads wählst du **Immich**. Die Zugangsdaten kommen aus d
 Die HTTP-Freigabe gilt für die gespeicherte Adresse einschließlich Port und API-Pfad. Beim erneuten Öffnen ist das Häkchen auch für bestehende Verbindungen sichtbar. Mit **Verbindung prüfen** verwendest du den hinterlegten Schlüssel, ohne ihn neu einzugeben. **Trennen** entfernt die Verbindung und ihre Freigabe. Bei einem anderen HTTP-Ziel sind Schlüssel und Zustimmung erneut erforderlich. PicO prüft dabei nicht, mit welchem WLAN der Rechner verbunden ist.
 
 Der Client fragt `/api/server/version` und `/api/api-keys/me` ab. Upload über `POST /api/assets`, optionale Tags über `PUT /api/tags` und `PUT /api/tags/assets`. Die Implementierung berücksichtigt die Pflichtfelder älterer 2.x-Server. Erforderlich sind `asset.upload`, für Tags zusätzlich `tag.create` und `tag.asset`. Siehe [Immich-API](https://docs.immich.app/api/) und [Upload-Anleitung](https://docs.immich.app/guides/python-file-upload/).
+
+Zusätzlich zum Upload benötigt der Schlüssel für den Arbeitstisch `asset.read`, `asset.view` und `asset.download`. Je nach Funktion sind weitere Rechte nötig. Die Tageszahlen setzen eine passende Immich-Version und `user.read` voraus. Für die Listen brauchst du jeweils `album.read`, `person.read` oder `tag.read`. Für Stapel wird `stack.create` benötigt, für die Albumübernahme `asset.copy`. Ändere die Berechtigungen möglichst am bestehenden Schlüssel.
 
 ## Entwicklung
 

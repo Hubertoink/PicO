@@ -24,6 +24,7 @@ pub fn hash(data: impl AsRef<[u8]>) -> String {
 }
 pub struct Library {
     raw_frame: Mutex<Option<raw::Frame>>,
+    pub remote_cache: crate::immich::browse::Cache,
     pub overlay_cache: Mutex<std::collections::VecDeque<(i64, Arc<image::RgbaImage>)>>,
     pub cubes: Mutex<std::collections::HashMap<usize, Arc<Cube>>>,
     pub import_guard: Mutex<()>,
@@ -89,6 +90,8 @@ impl Library {
         let db = Connection::open(home.join("pico.sqlite3"))?;
         db.execute_batch("PRAGMA journal_mode=WAL;
             PRAGMA synchronous=FULL;
+            CREATE TABLE IF NOT EXISTS immich_sources(id TEXT PRIMARY KEY,folder TEXT NOT NULL,source TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS immich_versions(account TEXT,asset TEXT,digest TEXT,target TEXT,PRIMARY KEY(account,asset,digest));
             CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,folder TEXT NOT NULL,path TEXT NOT NULL,stamp TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS byfolder ON files(folder);
             CREATE TABLE IF NOT EXISTS camera_history(source TEXT PRIMARY KEY,digest TEXT NOT NULL);
@@ -106,6 +109,7 @@ impl Library {
             CREATE TABLE IF NOT EXISTS film_checksums(id TEXT PRIMARY KEY,recipe TEXT NOT NULL,checksum TEXT NOT NULL);")?;
         Ok(Self {
             raw_frame: Mutex::default(),
+            remote_cache: crate::immich::browse::Cache::new(&cache)?,
             overlay_cache: Mutex::default(),
             cubes: Mutex::default(),
             import_guard: Mutex::new(()),
@@ -304,6 +308,7 @@ impl Library {
                 .query_map([folder], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(q);
+            tx.execute("DELETE FROM immich_sources WHERE folder=?1", [folder])?;
             tx.execute("DELETE FROM files WHERE folder=?1", [folder])?;
             tx.execute("DELETE FROM ai_copies WHERE folder=?1", [folder])?;
             tx.commit()?;
@@ -337,6 +342,9 @@ impl Library {
     }
     fn source(&self, id: &str) -> Result<(Vec<u8>, PathBuf, DateTime<Utc>)> {
         ensure!(valid_id(id), "Ungültige Bildkennung");
+        if let Some(src) = crate::immich::browse::lookup(self, id)? {
+            return src.original(self);
+        }
         let copy: Option<(Vec<u8>, String, String)> = self
             .db
             .lock()
@@ -370,6 +378,14 @@ impl Library {
         Ok((data, PathBuf::from(path), md.modified()?.into()))
     }
     pub fn shot_info(&self, id: &str) -> Result<serde_json::Value> {
+        if let Some(src) = crate::immich::browse::lookup(self, id)? {
+            let (bytes, path, _) = src.original(self)?;
+            if raw::is_raw(&path) {
+                let info = raw::inspect(raw::source(&path, bytes))?;
+                return Ok(meta::shot_fields(&info.meta, &[], None));
+            }
+            return Ok(meta::shot(&bytes));
+        }
         let (path, expected): (String, String) = self.db.lock().unwrap().query_row(
             "SELECT path,stamp FROM files WHERE id=?1",
             [id],
@@ -446,6 +462,10 @@ impl Library {
             matches!(size, 420 | 1800 | 3600 | 8192),
             "Ungültige Vorschau"
         );
+        if crate::immich::browse::lookup(self, id)?.is_some_and(|s| s.photo.raw) {
+            let (img, _) = self.develop_raw(id, Some(size), edit, None)?;
+            return photo::jpeg(&img.into_rgb8(), 96, vec![], vec![]);
+        }
         let record: Option<(String, String)> = self
             .db
             .lock()
@@ -469,9 +489,16 @@ impl Library {
             valid_id(id) && matches!(size, 420 | 1800 | 3600 | 8192),
             "Ungültige Vorschau"
         );
+        let remote = crate::immich::browse::lookup(self, id)?;
+        if let Some(src) = &remote {
+            if size == 420 {
+                return src.bytes(self, true);
+            }
+        }
         let detail = size > 1800;
+        let transient = detail || remote.is_some();
         let path = self.cache.join(format!("{id}-{size}.jpg"));
-        if !detail {
+        if !transient {
             if let Ok(bytes) = fs::read(&path) {
                 return Ok(bytes);
             }
@@ -512,7 +539,7 @@ impl Library {
             _ => 97,
         };
         let jpg = photo::jpeg(&resized.into_rgb8(), quality, vec![], icc)?;
-        if detail {
+        if transient {
             return Ok(jpg);
         }
         if let Ok(mut tmp) = NamedTempFile::new_in(&self.cache) {
@@ -590,7 +617,7 @@ impl Library {
         let taken = info.taken().unwrap_or(stamp).to_rfc3339();
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        let folder:String=tx.query_row("SELECT folder FROM files WHERE id=?1 UNION ALL SELECT folder FROM ai_copies WHERE id=?1",[parent],|r|r.get(0))?;
+        let folder:String=tx.query_row("SELECT folder FROM files WHERE id=?1 UNION ALL SELECT folder FROM ai_copies WHERE id=?1 UNION ALL SELECT folder FROM immich_sources WHERE id=?1",[parent],|r|r.get(0))?;
         let mut suffix: i64 = tx.query_row(
             "SELECT count(*)+1 FROM ai_copies WHERE folder=?1",
             [&folder],

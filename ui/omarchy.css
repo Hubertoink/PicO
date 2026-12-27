@@ -26,13 +26,13 @@
 [data-omarchy] .brand>svg g{stroke:var(--om-ink)}
 
 /* Use the original desktop surfaces for the start screen, library and settings. */
-[data-omarchy] :is(body:not(.editing)>header,#welcome,#layout.wide,dialog:has(.preferences)){
+[data-omarchy] :is(body:not(.editing)>header,#welcome,#layout.wide,dialog:has(.preferences,#immBrowser)){
   --bg:var(--om-bg);--fg:var(--om-fg);--accent:var(--om-link);--orange:var(--accent);
   --side:color-mix(in srgb,var(--bg) 94%,var(--fg));--muted:color-mix(in srgb,var(--fg) 85%,var(--bg));
   --line:color-mix(in srgb,var(--fg) 12%,transparent);--thin:color-mix(in srgb,var(--fg) 19%,transparent);
   --tint:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--fg)
 }
-[data-omarchy=light] :is(body:not(.editing)>header,#welcome,#layout.wide,dialog:has(.preferences)){color-scheme:light}
+[data-omarchy=light] :is(body:not(.editing)>header,#welcome,#layout.wide,dialog:has(.preferences,#immBrowser)){color-scheme:light}
 [data-omarchy] body.start #welcome{background:radial-gradient(ellipse at 68% 50%,var(--tint),transparent 70%)}
 [data-omarchy] :is(#welcome,#overview) h1{color:var(--fg)}
 [data-omarchy] #welcome :is(p,small,figcaption,figcaption span){color:var(--muted)}

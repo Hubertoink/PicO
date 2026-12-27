@@ -1,3 +1,4 @@
+pub mod browse;
 use crate::library::{hash, Library, Output};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use reqwest::{
@@ -240,7 +241,7 @@ async fn transmit(
     s: &Server,
     c: &Client,
     out: Output,
-    mut tags: Vec<String>,
+    tags: Vec<String>,
     tags_only: bool,
 ) -> Result<String> {
     ensure!(
@@ -250,8 +251,8 @@ async fn transmit(
     let checksum = hash(&out.bytes);
     let known = previous(lib, &s.account, &checksum)?;
     let base = &s.base;
-    let (asset, prior, status) = if let Some((asset, prior)) = known {
-        (asset, prior, "schon übertragen")
+    let (asset, status) = if let Some((asset, _)) = known {
+        (asset, "schon übertragen")
     } else {
         ensure!(
             !tags_only,
@@ -290,7 +291,6 @@ async fn transmit(
         )?;
         (
             asset,
-            String::from("[]"),
             if dup {
                 "schon vorhanden"
             } else {
@@ -298,10 +298,31 @@ async fn transmit(
             },
         )
     };
+    if tags.is_empty() {
+        return Ok(status.into());
+    }
+    let added = attach_tags(lib, s, c, &checksum, &asset, tags).await?;
+    Ok(if added {
+        format!("{status} · Tags ergänzt")
+    } else {
+        status.into()
+    })
+}
+async fn attach_tags(
+    lib: &Library,
+    s: &Server,
+    c: &Client,
+    checksum: &str,
+    asset: &str,
+    mut tags: Vec<String>,
+) -> Result<bool> {
+    ensure!(s.tags, "Tag-Rechte fehlen");
+    let base = &s.base;
+    let (_, prior) = previous(lib, &s.account, checksum)?.context("Upload fehlt")?;
     let mut done: Vec<String> = serde_json::from_str(&prior)?;
     tags.retain(|t| !done.contains(t));
     if tags.is_empty() {
-        return Ok(status.into());
+        return Ok(false);
     }
     let apply = async {
         let reply = answer(c.put(format!("{base}/tags")).json(&json!({"tags":tags}))).await?;
@@ -330,7 +351,7 @@ async fn transmit(
         "UPDATE deliveries SET tags=?3 WHERE account=?1 AND checksum=?2",
         params![s.account, checksum, serde_json::to_string(&done)?],
     )?;
-    Ok(format!("{status} · Tags ergänzt"))
+    Ok(true)
 }
 
 #[cfg(test)]

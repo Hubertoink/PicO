@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="kurve.css">
 <link rel="stylesheet" href="sammlungen.css">
 <link rel="stylesheet" href="presets.css">
+<link rel="stylesheet" href="immich.css">
 <link rel="stylesheet" href="omarchy.css">
 </head>
 <body class="start">
@@ -63,10 +64,11 @@
 <div id="welcome">
     <article>
       <h1>Arbeitstisch</h1>
-      <p>Öffne einen Fotoordner oder hole neue Aufnahmen von deiner Kamera. Deine Auswahl und Bearbeitungen werden automatisch gesichert.</p>
+      <p>Öffne einen Fotoordner oder hole neue Aufnahmen von deiner Kamera oder aus Immich. Deine Auswahl und Bearbeitungen werden automatisch gesichert.</p>
       <div class="startSources">
       <button class="primary" data-i="folderPlus" data-act="open">Ordner öffnen</button>
       <button class="outline" id="startCamera" data-i="camera" data-act="camera" aria-haspopup="true">Kamera</button>
+      <button class="outline" id="startImmich" data-act="browseImmich" aria-haspopup="dialog"><img src="immich-logo.svg" alt="">Immich</button>
       </div>
       <small>RAW · JPG · PNG · WEBP</small>
     </article>
@@ -85,6 +87,7 @@
       <div class="title">Ordner <button data-act="open" title="Ordner öffnen" data-i="plus"></button></div>
       <div id="folderList" role="group" aria-label="Ordner"></div>
       <button id="sideCamera" data-i="camera" data-act="camera" aria-haspopup="true">Kamera abgleichen</button>
+      <button id="sideImmich" data-act="browseImmich" aria-haspopup="dialog"><img src="immich-logo.svg" alt="">Immich durchsuchen</button>
       <div id="filters"></div>
       <button data-act="similar" data-i="stack" id="similar">Ähnliche Fotos</button>
       <hr>
@@ -173,6 +176,7 @@
 <script src="film.js"></script>
 <script src="sammlungen.js"></script>
 <script src="presets.js"></script>
+<script src="immich.js"></script>
 <script src="pico.js"></script>
 </body>
 </html>

@@ -1,0 +1,68 @@
+#sideCamera{margin-bottom:0}
+#sideImmich{justify-content:flex-start;padding:10px;font-size:13px;gap:10px;color:var(--fg);margin-bottom:8px}
+#sideImmich:hover:enabled,#startImmich:hover:enabled{color:var(--accent);background:var(--tint)}
+#welcome #startImmich{width:auto;padding:12px 15px;font-size:14px}
+#welcome #startImmich img,.folderRow img,#sideImmich img{width:18px;height:18px;box-shadow:none;border-radius:0;flex:none}
+#welcome .startSources{gap:7px}
+@media(max-width:1390px){#welcome .startSources button,#welcome #startImmich{padding:11px 9px;font-size:13px;gap:6px}}
+@media(max-width:1190px){#welcome .startSources .primary{flex-basis:100%}#welcome .startSources .outline{flex:1}}
+@media(max-width:1100px){#sideImmich{padding:9px 5px;font-size:12px;gap:7px}}
+dialog:has(#immBrowser){padding:0;width:min(960px,94vw);height:min(675px,89vh);overflow:hidden;background:var(--side);border-radius:16px}
+dialog:has(#immBrowser) .modal{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+dialog:has(#immBrowser) .dialogtitle{margin:0;padding:19px 24px;border-bottom:1px solid var(--thin)}
+dialog:has(#immBrowser) h2{display:flex;align-items:center;gap:11px}
+#immBrowser{display:grid;grid-template-columns:198px minmax(0,1fr);min-height:0;font-size:13px}
+.immRail{display:flex;flex-direction:column;gap:4px;padding:24px 12px 12px;background:var(--bg);border-right:1px solid var(--line);overflow:auto}
+.immRail small{color:var(--muted);font-size:10px;font-weight:650;letter-spacing:1.2px;text-transform:uppercase;margin:0 12px 8px}
+.immRail button{padding:12px;justify-content:start;gap:10px;font-weight:550;border-radius:9px;white-space:nowrap}
+.immRail .immSettings{margin-top:auto;color:var(--muted)}
+.immRail button[aria-pressed=true]:enabled,#immBrowser button:not(.primary):hover:enabled{color:var(--accent);background:var(--tint)}
+#immPage{display:flex;flex-direction:column;min-height:0;padding:20px 24px 16px;min-width:0}
+.immHead,.immMonth,.immFoot,.immHead label,.immMonth label{display:flex;align-items:center;gap:10px}
+.immHead{min-height:40px;margin-bottom:12px}
+.immHead h3{margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px;font-weight:600;letter-spacing:-.3px}
+.immHead label{white-space:nowrap;font-size:12px;color:var(--muted)}
+.immHead input{background:var(--bg);border:1px solid var(--thin);padding:8px 11px;border-radius:8px;color:var(--fg);font-size:13px}
+.immMonth{justify-content:space-between;margin-bottom:16px}
+.immMonth label{position:relative;font-size:17px;font-weight:600;cursor:pointer}
+.immMonth input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.immMonth input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.immMonth label:focus-within{outline:2px solid var(--accent)}
+.immMonth button,#immToday,#immMore,.immFoot button:not(.primary){border:1px solid var(--thin);padding:8px 12px}
+.immCalendar{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:24px repeat(var(--weeks),minmax(37px,1fr));gap:5px;min-height:0;overflow:auto}
+.immCalendar small{color:var(--muted);text-align:center;font-weight:600}
+.immCalendar button{background:color-mix(in srgb,var(--fg) 3%,transparent);flex-direction:column;gap:2px;padding:3px;border-radius:9px;color:var(--muted)}
+.immCalendar button.hasMedia{background:var(--tint);color:var(--fg)}
+.immCalendar b{font-size:15px;font-weight:550}
+.immCalendar span{font-size:12px;color:var(--accent)}
+.immCalendar button[aria-current=date]{box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+.immCalendar button:hover:enabled{box-shadow:inset 0 0 0 2px var(--accent)}
+#immStatus{font-size:12px;color:var(--muted);line-height:1.5;margin:12px 0 0;overflow-wrap:anywhere;max-height:72px;overflow:auto}
+.immScroll{flex:1;overflow:auto;min-height:0;padding:4px;scrollbar-width:thin}
+#immList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#immList button{padding:15px 12px;justify-content:start;border:1px solid var(--thin);background:color-mix(in srgb,var(--fg) 3%,transparent)}
+#immList button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#immList button small{margin-left:auto;color:var(--muted)}
+#immGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:14px 10px}
+#immGrid button{min-width:0;padding:0;display:block;position:relative;text-align:left;background:transparent}
+#immGrid img{width:100%;display:block;aspect-ratio:1.24;object-fit:cover;border-radius:9px;background:var(--bg)}
+#immGrid button span{display:block;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:7px 2px 2px}
+#immGrid button i,#immGrid button small{position:absolute;top:7px;display:grid;place-items:center}
+#immGrid button small{left:7px;background:#121214ad;color:white;padding:3px 4px;font-size:10px;border-radius:4px}
+#immGrid button i{border-radius:50%;width:21px;height:21px;right:7px;background:#1114;border:1px solid #fff9}
+#immGrid button[aria-pressed=false] svg{visibility:hidden}
+#immGrid button[aria-pressed=true] img{outline:2px solid var(--accent);outline-offset:1px}
+#immGrid button[aria-pressed=true] i{background:var(--accent);color:var(--bg);border:none}
+#immGrid button[aria-pressed=true] span{color:var(--accent)}
+#immMore{display:flex;margin:16px auto}
+.immFoot{padding-top:14px;margin-top:12px;border-top:1px solid var(--line)}
+#immCount{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+.immFoot .primary{padding:11px 17px}
+#immCache{margin-top:22px;border-top:1px solid var(--thin);padding-top:20px}
+#immCache>div{display:flex;gap:10px;margin:10px 0}
+#immCache button,#immCache select{width:auto;flex:1}
+#nameButton:disabled{opacity:1}
+#nameButton:disabled .pen{display:none}
+#fly .immSave{display:grid;gap:8px;margin:10px 0 4px}
+#fly .immSave select{width:100%;padding:8px;font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--thin);border-radius:7px}
+#fly .immSave p{margin:0}

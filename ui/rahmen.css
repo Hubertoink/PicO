@@ -50,7 +50,17 @@ header .topActions{margin-right:calc(3 * var(--caption) + 2px);min-width:max-con
 .folderRow small{margin-left:auto;font-size:11px;color:#bdbdc4;font-weight:400}
 .folderRow [data-remove]{opacity:0;padding:6px;margin:0 2px}
 .folderRow:is(:hover,:focus-within) [data-remove]{opacity:.85}
-.folderRow [data-remove]:hover{background:#ff617d26;color:#ffb6bf}
+.folderRow [data-remove]:is(:hover,[aria-expanded=true]){opacity:1;background:#ff617d26;color:#ffb6bf}
+#fly[data-menu=removeWorkspace]{width:268px;padding:12px 13px 11px;border-radius:12px}
+#removeTitle{display:flex;font-size:13px;font-weight:600;white-space:nowrap}
+#removeTitle span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#fly #removeInfo{margin:5px 0 10px;line-height:1.4;color:var(--muted)}
+#fly[data-menu=removeWorkspace] .actions{gap:6px;margin:0}
+#fly[data-menu=removeWorkspace] button{font-size:12px;font-weight:550;padding:7px 11px}
+#fly[data-menu=removeWorkspace] [data-confirm]{color:#fff;background:#c83242}
+#fly[data-menu=removeWorkspace] [data-confirm]:hover{background:#db3546}
+#fly[data-menu=removeWorkspace] [data-confirm]:active{background:#ab2533}
+#fly[data-menu=removeWorkspace] [data-confirm]:focus-visible{outline-color:white}
 @media(hover:none){.folderRow [data-remove]{opacity:1}}
 .localHint{display:block;color:var(--muted);font-size:11px;text-align:center;margin:5px 0 12px}
 

@@ -1356,7 +1356,8 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert.equal(await p.innerText('#presetCount'),await p.evaluate(()=>session.presets[0].name));
     await p.keyboard.press('Escape');
     await p.click('#libraryButton');await p.click('#folderList [data-remove="0"]');
-    await p.click('dialog .actions [data-act=close]');await p.click('#libraryButton');await p.click('[data-remove="0"]');await p.click('[data-confirm="0"]');
+    await p.click('#fly[data-menu=removeWorkspace] [data-act=dismiss]');
+    await p.click('#folderList [data-remove="0"]');await p.click('#fly [data-confirm]');
     await p.waitForSelector('#welcome:visible');
   });
 });
@@ -2552,6 +2553,197 @@ test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
   await run('film2',async p=>{
     assert.equal(await p.locator('#grid .tile').count(),13);
     assert.equal(await p.evaluate(()=>selected()[0].name),'07.jpg');
+  },root);
+});
+
+
+test('Immich browser / opt-in day, tag, lazy originals, stacking and cache',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/immich-browser-'));
+  const day=new Date().toLocaleDateString('sv-SE').slice(0,7)+'-12';
+  const base={name:'Test',type:'IMAGE',visibility:'timeline',fileCreatedAt:day+'T05:30:00.000Z',localDateTime:day+'T07:30:00.000Z',width:1600,height:1067,exifInfo:{model:'X-M5'},tags:[{value:'Reise'}]};
+  const photos=Array.from({length:8},(_,i)=>({...base,id:'a'+i,checksum:'hash'+i,originalFileName:'DSCF00'+(20+i)+'.jpg'}));
+  const history=[],searches=[],stacks=[],copies=[],receivedTags=[];
+  let uploads=0,originals=0,dayStats=true;
+  const api=createServer(async(req,res)=>{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const bytes=Buffer.concat(chunks),url=new URL(req.url,'http://127.0.0.1'),route=url.pathname;
+    history.push([req.method,route]);
+    function json(data){res.setHeader('content-type','application/json');res.end(JSON.stringify(data))}
+    if(req.headers['x-api-key']!=='fixture-browser'){res.statusCode=401;return json({})}
+    if(route==='/api/server/version')return json({major:4,minor:0});
+    if(route==='/api/api-keys/me')return json({id:path.basename(root),permissions:['all']});
+    if(route==='/api/users/me/calendar-heatmap'){
+      if(!dayStats){res.statusCode=403;return json({})}
+      return json({series:[{date:day,count:8},{date:day.slice(0,8)+'05',count:24},{date:day.slice(0,8)+'19',count:16}]});
+    }
+    if(route==='/api/tags'&&req.method==='PUT')return json(JSON.parse(bytes).tags.map(value=>({value,id:'tag-a'})));
+    if(route==='/api/tags/assets'){receivedTags.push(JSON.parse(bytes));return json({count:1})}
+    if(route==='/api/tags')return json([{id:'tag-a',value:'Reise'},{id:'tag-b',value:'Porträts'}]);
+    if(route==='/api/albums')return json([{id:'album-a',albumName:'Sommer',assetCount:3}]);
+    if(route==='/api/people')return json({people:[{id:'p-a',name:'Max'}]});
+    if(route==='/api/search/metadata'){
+      const q=JSON.parse(bytes);searches.push(q);
+      const older={...photos[0],id:'older',localDateTime:day.slice(0,8)+'11T23:30:00Z'};
+      if(q.filter.takenAt&&!q.cursor)return json({assets:{items:[older],nextCursor:'page2'}});
+      return json({assets:{items:q.filter.tagIds?[photos[0]]:photos,nextCursor:null}});
+    }
+    if(route==='/api/assets/a0')return json({...photos[0],stack:stacks.length?{id:'stack1',primaryAssetId:'edit1'}:null});
+    if(route.endsWith('/thumbnail')||route.endsWith('/original')){
+      if(route.endsWith('/original'))originals++;
+      const i=Number(route.split('/')[3].slice(1))%5;
+      res.setHeader('content-type','image/jpeg');return res.end(fs.readFileSync('entwurf/fotos/'+i+'.jpg'));
+    }
+    if(route==='/api/assets'){uploads++;return json({id:'edit1',status:'created'})}
+    if(route==='/api/stacks'){stacks.push(JSON.parse(bytes));return json({id:'stack1',primaryAssetId:'edit1'})}
+    if(route==='/api/assets/copy'){copies.push(JSON.parse(bytes));res.statusCode=204;return res.end()}
+    res.statusCode=404;json({});
+  });
+  await new Promise(resolve=>api.listen(0,'127.0.0.1',resolve));
+  try{
+    await run('immich-browser',async page=>{
+      await page.click('#startImmich');
+      await page.fill('#address','http://127.0.0.1:'+api.address().port);
+      await page.fill('#secret','fixture-browser');await page.check('#http');
+      await page.click('#credentials .primary');await page.waitForSelector('dialog',{state:'hidden'});
+      await page.click('#startImmich');
+      const dayButton='[data-imm-day="'+day+'"]';
+      await page.waitForSelector(dayButton+'.hasMedia');
+      assert.equal(searches.length,0);
+      assert.equal(originals,0);
+      await shots(page,'Immich-Kalender');
+      await page.click(dayButton);
+      await page.waitForSelector('#immGrid img[src]');
+      assert.equal(await page.locator('#immGrid button').count(),8);
+      assert(searches[0].filter.takenAt.gte);assert.equal(searches[1].cursor,'page2');
+      assert.equal(originals,0);
+      await page.click('[data-asset=a0]');
+      await page.click('[data-asset=a2]');
+      await shots(page,'Immich-Tag');
+      await page.click('#immOpen');
+      await page.waitForSelector('#grid img[src]');
+      assert.equal(await page.locator('#grid .tile').count(),2);
+      assert.equal(originals,0);
+      await page.click('#grid [data-go="0"]');
+      await page.waitForSelector('#picture:visible',{timeout:15000});
+      await page.evaluate(()=>adjust({ev:35}));
+      await page.waitForFunction(()=>!painting&&!pending&&frame?.edit?.ev===35);
+      assert.equal(originals,1);
+      await page.click('#picture',{button:'right'});
+      await page.click('#fly [data-act=import]');
+      assert.equal(await page.inputValue('#immSaveMode'),'version');
+      await page.check('#immAlbums');
+      await page.check('#immSourceTags');
+      await page.uncheck('#sendTags');
+      assert.equal(uploads,0);
+      await shots(page,'Immich-Speichern');
+      await page.click('#fly .deliver');
+      await page.waitForSelector('#deliveryToast.success');
+      assert.equal(uploads,1);assert.deepEqual(stacks,[{assetIds:['edit1','a0']}]);
+      assert.deepEqual(receivedTags,[{assetIds:['edit1'],tagIds:['tag-a']}]);
+      assert.deepEqual(copies,[{sourceId:'a0',targetId:'edit1',albums:true,favorite:false,stack:false,sharedLinks:false,sidecar:false}]);
+      await closeNotice(page);
+      await page.click('#share');await page.click('#fly [data-act=import]');
+      await page.click('#fly .deliver');
+      await page.waitForSelector('#deliveryToast.success');
+      assert.equal(uploads,1);assert.equal(stacks.length,1);assert.equal(receivedTags.length,1);
+      await closeNotice(page);
+      await page.click('[data-mode=grid]');await page.click('#sideImmich');
+      await page.click('[data-imm-tab=tags]');await page.click('#immList button:has-text("Reise")');
+      await page.waitForSelector('#immGrid img[src]');
+      assert.deepEqual(searches.at(-1).filter.tagIds,{any:['tag-a']});
+      assert.equal(await page.locator('#immGrid button').count(),1);
+      await page.fill('#immDate',day);
+      await page.waitForSelector('#immGrid img[src]');
+      assert.deepEqual(searches.at(-1).filter.tagIds,{any:['tag-a']});
+      assert(searches.at(-1).filter.takenAt);
+      for(const [tab,field] of [['albums','albumIds'],['people','personIds'],['favorite','isFavorite'],['recent','createdAt']]){
+        await page.click('[data-imm-tab='+tab+']');
+        if(tab==='albums'||tab==='people')await page.click('#immList button');
+        await page.waitForSelector('#immGrid img[src]');
+        assert(searches.at(-1).filter[field]);
+      }
+      dayStats=false;
+      await page.click('[data-imm-tab=day]');
+      await page.waitForSelector('#immStatus:has-text("user.read")');
+      await page.click(dayButton);
+      await page.waitForSelector('#immGrid img[src]');
+      await page.keyboard.press('Escape');
+      assert.equal(originals,1);
+    },root);
+    await run('immich-reload',async page=>{
+      await page.click('#grid [data-go="0"]');
+      await page.waitForSelector('#picture:visible');
+      assert.equal(await page.evaluate(()=>p.e.ev),35);
+      assert.equal(originals,1);
+      await page.click('header [data-act=settings]');
+      await page.selectOption('#immCache select','256');
+      await page.click('#immCache button');
+      await page.waitForSelector('#immCache small:has-text("0 MB belegt")');
+      await page.click('[data-act=disconnect]');
+      await page.waitForSelector('#credentials .primary:has-text("Prüfen und speichern")');
+      assert(!history.some(([method])=>method==='DELETE'));
+      assert(await page.evaluate(()=>!project&&!p));
+    },root);
+  }finally{api.close()}
+});
+
+
+test('Workspace removal / compact popover, red action, cancel and confirm',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/remove-workspace-'));
+  const dir=path.join(root,'Fotos');
+  fs.cpSync('entwurf/fotos',dir,{recursive:true});
+  const original=fs.readFileSync(path.join(dir,'1.jpg'));
+  await run('workspace-remove',async page=>{
+    await page.click('#welcome [data-act=open]');
+    await page.waitForSelector('#grid img[src]');
+    await page.evaluate(()=>{
+      session.prefs={...prefs(),accent:'#82baff'};applyAccent();
+      project.name='25. Dezember 2026';
+      show();
+    });
+    const button='#folderList [data-remove="0"]',popup='#fly[data-menu=removeWorkspace]';
+    const open=async()=>{
+      await page.click(button);await page.waitForSelector(popup+':visible');
+      assert(!await page.isVisible('dialog'));
+      assert.equal(await page.getAttribute(button,'aria-expanded'),'true');
+      assert(await page.evaluate(()=>document.activeElement.dataset.act==='dismiss'));
+    };
+    await open();
+    await page.mouse.move(600,680);await shots(page,'Arbeitstisch-entfernen');
+    const anchor=await page.locator(button).boundingBox(),box=await page.locator(popup).boundingBox();
+    assert(Math.abs(box.x-anchor.x-anchor.width-8)<=1&&Math.abs(box.y-anchor.y+5)<=1);
+    assert(box.width<=280&&box.height<140);
+    assert.equal(await page.locator('#fly [data-confirm]').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(200, 50, 66)');
+    await page.keyboard.press('Escape');
+    assert(await page.isHidden(popup));assert(await page.evaluate(()=>document.activeElement.matches('[data-remove="0"]')));
+    await open();await page.click('#fly [data-act=dismiss]');
+    assert(await page.isHidden(popup));
+    await open();await page.click('#overview h1');
+    assert(await page.isHidden(popup));
+    await open();await page.click(button);assert(await page.isHidden(popup));
+    await page.evaluate(()=>{
+      for(let i=1;i<=9;i++)session.projects.push({...project,id:'test-'+i,name:'Ein langer Name für einen weiteren Arbeitstisch '+i,photos:[]});
+      drawFolders();
+    });
+    await open();await page.evaluate(()=>$('#folderList').scrollTop=9999);
+    await page.waitForSelector('#fly',{state:'hidden'});
+    assert.equal(await page.locator('#folderList .folderRow').count(),10);
+    await page.click('[data-remove="9"]');
+    assert(await page.evaluate(()=>$('#removeTitle').scrollWidth<=$('#removeTitle').clientWidth));
+    await page.click('#fly [data-confirm]');
+    assert.equal(await page.locator('#folderList .folderRow').count(),9);
+    assert.equal(await page.evaluate(()=>project.name),'25. Dezember 2026');
+    await page.evaluate(()=>{session.projects=[project];drawFolders()});
+    await page.click('#grid [data-go="0"]');await page.waitForSelector('#picture:visible');
+    await page.click('#libraryButton');await open();
+    await page.waitForTimeout(250);
+    assert(await page.evaluate(()=>{
+      const a=$('[data-remove]').getBoundingClientRect(),box=$('#fly').getBoundingClientRect();
+      return box.left>a.right&&box.right<=innerWidth-12&&box.top>=12&&box.bottom<=innerHeight-12;
+    }));
+    await page.click('#fly [data-confirm]');await page.waitForSelector('#welcome:visible');
+    assert(await page.isHidden(popup));
+    assert.deepEqual(fs.readFileSync(path.join(dir,'1.jpg')),original);
   },root);
 });
 

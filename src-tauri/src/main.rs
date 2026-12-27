@@ -257,7 +257,19 @@ async fn deliver(
     suffix: Option<bool>,
     tags_only: Option<bool>,
     tiff: Option<bool>,
+    version: Option<bool>,
+    albums: Option<bool>,
+    source_tags: Option<bool>,
 ) -> Cmd<String> {
+    let source = immich::browse::lookup(&data, &id).map_err(explain)?;
+    if let (Some(s), Some(a)) = (&source, &account) {
+        if a != &s.account {
+            return Err("Immich-Konto geändert".into());
+        }
+        if version.unwrap_or(false) && !edit.changed() {
+            return Err("Bitte zuerst das Foto bearbeiten.".into());
+        }
+    }
     let out = render_delivery(
         data.inner().clone(),
         id,
@@ -269,6 +281,19 @@ async fn deliver(
     .await?;
     if let Some(key) = account {
         ensure_tags(&tags).map_err(explain)?;
+        if version.unwrap_or(false) {
+            let src = source.ok_or("Kein Immich-Original")?;
+            return immich::browse::save_version(
+                &data,
+                src,
+                out,
+                tags,
+                albums.unwrap_or(false),
+                source_tags.unwrap_or(false),
+            )
+            .await
+            .map_err(explain);
+        }
         immich::send(&data, out, tags, &key, tags_only.unwrap_or(false))
             .await
             .map_err(explain)
@@ -384,6 +409,10 @@ fn main() {
             sharing::copy_path,
             sharing::copy_image,
             sharing::share_image,
+            immich::browse::immich_query,
+            immich::browse::immich_thumb,
+            immich::browse::immich_workspace,
+            immich::browse::immich_cache,
             immich_status,
             immich_badge,
             deliver,

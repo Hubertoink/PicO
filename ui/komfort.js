@@ -97,15 +97,30 @@ async function credentialAction(task){
   catch(error){$('#authError').textContent=String(error)}
   finally{busy=false;controls.forEach(b=>b.disabled=false)}
 }
+async function updateImmichConnection(next){
+  const old=server?.account;
+  server=next;
+  if(old!==server?.account&&project){
+    if(canOpenProject(project))drawFolders();
+    else{
+      session.mode='grid';
+      await activate(session.projects.find(canOpenProject)?.id);
+    }
+  }
+  filmUploads.refresh();
+}
 function immichPage(panel){
   panel.innerHTML='<h3>Immich</h3><p>Verbinde PicO mit deiner Immich-Bibliothek auf dem NAS.</p>'+
     (server?'<div class="verified">'+ic('pick')+'Gespeichert · Immich '+Number(server.major)+' · '+(server.tags?'mit Tags':'ohne Tag-Rechte')+'</div>':'')+
     '<form id="credentials" autocomplete="off"><label>Serveradresse<input id="address" type="url" placeholder="https://immich.example.org" value="'+esc(server?.base||'')+'" required></label>'+
     '<label>API-Schlüssel<input type="password" id="secret" autocomplete="new-password" required></label>'+
-    '<small>Rechte für Fotos · asset.upload<br>Zusätzlich für Tags · tag.create und tag.asset</small>'+
+    '<small>Rechte für Fotos · asset.upload<br>Für die Bibliothek · asset.read, asset.view, asset.download<br>Tageszahlen · user.read · Stapel · stack.create<br>Alben · album.read · Personen · person.read · Tags · tag.read<br>Tags ergänzen · tag.create, tag.asset · Alben übernehmen · asset.copy</small>'+
     '<label class="opt" id="warn" hidden><input type="checkbox" id="http"><span id="httpNote"></span></label>'+
     '<div id="authError" role="alert"></div><div class="actions">'+(server?'<button type="button" data-act="disconnect">Trennen</button>':'')+'<button class="primary">Prüfen und speichern</button></div></form>'+
-    keyNote();
+    keyNote()+'<div id="immCache"><b>Lokaler Immich-Cache</b><div><select aria-label="Speicherlimit für Immich">'+
+    [[0,'Aus'],[256,'256 MB'],[1024,'1 GB'],[4096,'4 GB'],[8192,'8 GB']].map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')+
+    '</select><button class="outline">Cache leeren</button></div><small role="status"></small></div>';
+  immichCacheOptions(panel);
   const address=$('#address'),secret=$('#secret'),http=$('#http');
   const savedAddress=()=>!!server&&address.value.trim()===server.base;
   const updateButton=()=>{
@@ -127,14 +142,14 @@ function immichPage(panel){
   }
   address.oninput=check;secret.oninput=updateButton;check();
   if(server)$('[data-act=disconnect]').onclick=()=>credentialAction(async()=>{
-    await invoke('disconnect');server=null;filmUploads.refresh();immichPage(panel);
+    await invoke('disconnect');await updateImmichConnection(null);immichPage(panel);
   });
   $('#credentials').onsubmit=ev=>{
     ev.preventDefault();
     const args={address:address.value.trim(),key:secret.value,acceptHttp:http.checked};
     secret.value='';updateButton();$('#authError').textContent='Verbindung wird geprüft …';
     credentialAction(async()=>{
-      server=await invoke('connect',args);filmUploads.refresh();dlg.close();toast('Immich verbunden · '+(server.tags?'mit Tags':'ohne Tag-Rechte'));
+      await updateImmichConnection(await invoke('connect',args));dlg.close();toast('Immich verbunden · '+(server.tags?'mit Tags':'ohne Tag-Rechte'));
     });
   };
 }
@@ -218,7 +233,8 @@ function namesPage(panel){
 function showName(){
   if(retouchJob?.source===p)$('.sourceInfo span').textContent=p.name;
   $('#name').textContent=p.name;
-  $('#nameButton').title=p.location+' · Dateiname ändern';
+  $('#nameButton').disabled=!!p.remote;
+  $('#nameButton').title=p.remote?p.location:p.location+' · Dateiname ändern';
   $('#nameButton').setAttribute('aria-label',p.name+' umbenennen');
 }
 function placeRename(){
@@ -227,7 +243,7 @@ function placeRename(){
   dlg.style.setProperty('--under',anchor.bottom+5+'px');
 }
 function renameDialog(){
-  if(!p||dlg.open||busy||$('#canvasArea').hidden)return;
+  if(!p||p.remote||dlg.open||busy||$('#canvasArea').hidden)return;
   const f=p,old=f.name,split=old.lastIndexOf('.'),stem=old.slice(0,split),ext=old.slice(split);
   const {date,time}=dateParts(f),serial=String(f.idx+1).padStart(3,'0'),sep=prefs().sep;
   const tools=[

@@ -250,7 +250,7 @@ async function copyCamera(token,selection){
   finally{stop?.();cameraBusy(false)}
 }
 
-const discardedPhotos=()=>project.photos.filter(f=>!f.missing&&f.flag===2);
+const discardedPhotos=()=>project.photos.filter(f=>!f.missing&&!f.remote&&f.flag===2);
 const canTrashPhoto=f=>!!f&&!f.missing&&(f.imported||f.variant);
 function drawDiscard(){
   const n=discardedPhotos().length;
