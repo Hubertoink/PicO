@@ -1,7 +1,7 @@
 {
   "name": "pico-foto",
   "private": true,
-  "version": "0.13.19",
+  "version": "0.13.20",
   "scripts": {
     "icons": "node scripts/icons.mjs",
     "tauri": "tauri",

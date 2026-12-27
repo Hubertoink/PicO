@@ -18,7 +18,12 @@ for n in {1..100}; do
 done
 export WAYLAND_DISPLAY="${socket:?Wayland socket missing}"
 export GDK_BACKEND=wayland WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
-"$HOME/.local/opt/pico/PicO.AppImage" &
+# Isolate the simulated Omarchy home even if this test is run outside CI.
+theme_home="$XDG_RUNTIME_DIR/home"
+current="$theme_home/.config/omarchy/current"
+mkdir -p "$current/theme"
+printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' > "$current/theme/colors.toml"
+HOME="$theme_home" XDG_CONFIG_HOME="$theme_home/.config" "$HOME/.local/opt/pico/PicO.AppImage" &
 app=$!
 for n in {1..50}; do
   kill -0 "$app"
@@ -29,6 +34,13 @@ test -s "$XDG_DATA_HOME/app.pico.fototisch/pico.sqlite3"
 sleep 6
 kill -0 "$app"
 grim dist/wayland.png
+mkdir "$current/next-theme"
+printf 'background = "#eff1f5"\nforeground = "#4c4f69"\naccent = "#1e66f5"\n' > "$current/next-theme/colors.toml"
+mv "$current/theme" "$current/old-theme"
+mv "$current/next-theme" "$current/theme"
+sleep 5
+kill -0 "$app"
+grim dist/light.png
 kill "$app" || true
 # A running GTK window can still contain a blank WebKit surface.
 # The built-in welcome photo should render thousands of distinct colours.
@@ -38,4 +50,9 @@ with Image.open('dist/wayland.png') as image:
     colors = image.convert('RGB').getcolors(4096)
     assert colors is None, 'Missing welcome photo on Wayland'
     print('PicO welcome screen rendered on Wayland', image.size)
+for file, bg, accent in [('wayland.png', (26,27,38), (122,162,247)), ('light.png', (239,241,245), (30,102,245))]:
+    with Image.open('dist/'+file) as image:
+        counts = dict((rgb,n) for n,rgb in image.convert('RGB').getcolors(image.width*image.height))
+        assert counts.get(bg,0)>10000 and counts.get(accent,0)>500, f'Omarchy palette missing on {file}'
+        print('Omarchy palette rendered on Wayland', file)
 PY

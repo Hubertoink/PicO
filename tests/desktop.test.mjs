@@ -126,6 +126,72 @@ async function checkDeckMotion(p){
   await p.mouse.move(2,2);
   await p.emulateMedia({reducedMotion:'no-preference'});
 }
+test('Omarchy / live palette swap, invalid file, manual override and unchanged photo',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/omarchy-'));
+  const current=path.join(root,'.config','omarchy','current'),dir=path.join(current,'theme');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  const write=(name,background,foreground,accent)=>{
+    fs.writeFileSync(path.join(current,'theme.name'),name+'\n');
+    fs.writeFileSync(path.join(dir,'colors.toml'),`background="${background}"\nforeground="${foreground}"\naccent="${accent}"\n`);
+  };
+  const settings=async p=>{
+    await p.click('header [data-act=settings]');await p.click('[data-page=background]');
+  };
+  const palette=p=>p.evaluate(async()=>{
+    const button=$('#welcome .primary');
+    await Promise.allSettled(button.getAnimations().map(anim=>anim.finished));
+    return [document.documentElement.dataset.omarchy,getComputedStyle(document.body).backgroundColor,getComputedStyle(button).backgroundColor];
+  });
+  write('tokyo-night','#1a1b26','#a9b1d6','#7aa2f7');
+  await run('dark',async p=>{
+    assert.deepEqual(await palette(p),['dark','rgb(26, 27, 38)','rgb(122, 162, 247)']);
+    await shots(p,'Omarchy-Tokyo');
+    await settings(p);
+    assert(await p.isChecked('#followOmarchy'));
+    assert(await p.isHidden('#manualAccent'));
+    assert.match(await p.innerText('#omarchyName'),/Tokyo Night/);
+    fs.renameSync(dir,dir+'-old');fs.mkdirSync(dir);
+    write('catppuccin-latte','#eff1f5','#4c4f69','#1e66f5');
+    await p.waitForSelector('html[data-omarchy=light]');
+    assert.deepEqual(await palette(p),['light','rgb(239, 241, 245)','rgb(30, 102, 245)']);
+    assert.match(await p.innerText('#omarchyName'),/Catppuccin Latte/);
+    await shots(p,'Omarchy-Latte');
+    const ink=selector=>p.locator(selector).evaluate(el=>getComputedStyle(el).color);
+    assert.equal(await ink('dialog [data-act=close]'),'rgb(76, 79, 105)');
+    await p.click('dialog [data-act=close]');
+    assert.equal(await ink('#welcome h1'),'rgb(76, 79, 105)');
+    await p.click('#welcome [data-act=open]');
+    await p.waitForSelector('#grid [data-go="0"]');
+    assert.equal(await ink('#overview h1'),'rgb(76, 79, 105)');
+    await shots(p,'Omarchy-Grid');
+    await p.click('#grid [data-go="0"]');await p.waitForSelector('#picture:visible');
+    await p.click('[data-mode=looks]');await p.click('[data-look="7"]');
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    const snapshot=()=>p.evaluate(()=>[JSON.stringify(engineEdit(p,p.e)),getComputedStyle($('#surround')).backgroundColor,$('#photo').toDataURL()]);
+    const before=await snapshot();
+    write('gruvbox','#282828','#d4be98','#7daea3');
+    await p.waitForSelector('html[data-omarchy=dark]');
+    assert.deepEqual(await snapshot(),before);
+    await shots(p,'Omarchy-Gruvbox');
+    await settings(p);
+    fs.writeFileSync(path.join(dir,'colors.toml'),'accent = "bad"');
+    await p.waitForSelector('#manualAccent:visible');
+    assert.equal(await p.getAttribute('html','data-omarchy'),null);
+    write('tokyo-night','#1a1b26','#a9b1d6','#7aa2f7');
+    await p.waitForSelector('html[data-omarchy=dark]');
+    await p.uncheck('#followOmarchy');await p.click('[data-accent="#72d9c1"]');
+  },root);
+  await run('manual',async p=>{
+    await settings(p);
+    assert.equal(await p.isChecked('#followOmarchy'),false);
+    assert.equal(await p.getAttribute('html','data-omarchy'),null);
+    assert.equal(await p.getAttribute('[data-accent="#72d9c1"]','aria-pressed'),'true');
+    await p.check('#followOmarchy');await p.waitForSelector('html[data-omarchy=dark]');
+    assert.equal(await p.evaluate(()=>prefs().accent),'#72d9c1');
+  },root);
+});
 test('Right dock / usable height, filmstrip clearance and visible reject icon',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/dock-'));
   fs.mkdirSync(path.join(root,'Fotos'));

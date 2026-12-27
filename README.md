@@ -87,7 +87,11 @@ In der Titelleiste ziehst du das Fenster an freien Stellen oder am PicO-Schriftz
 
 Links stehen die geöffneten Ordner untereinander. Klicke auf eine Zeile zum Wechseln oder auf das kleine × zum Entfernen des Arbeitstisches. Im Fotoeditor stehen **Auswählen** (A) und **Aussortieren** (X) direkt untereinander. Ein zweiter Klick hebt die Markierung auf.
 
-In **Einstellungen → Darstellung** wählst du die Akzentfarbe aus sechs Vorschlägen oder über das Plus frei aus. Dunkle Farben hellt PicO für die Lesbarkeit auf. Rosa Punkte für bearbeitete Werte bleiben erhalten.
+In **Einstellungen → Darstellung** wählst du die Akzentfarbe aus sechs Vorschlägen oder über das Plus frei aus. Dunkle Farben hellt PicO für die Lesbarkeit auf.
+
+**Omarchy** · Unter Linux übernimmt PicO automatisch die Farben aus `~/.config/omarchy/current/theme/colors.toml`. Ein [Theme-Wechsel in Omarchy](https://github.com/basecamp/omarchy/blob/master/bin/omarchy-theme-set) wird bei sichtbarem Fenster nach etwa zwei Sekunden übernommen. Startseite, Übersicht und Einstellungen verwenden die hellen oder dunklen Theme-Farben. Die schwebenden Werkzeugleisten bleiben für gute Lesbarkeit über Fotos dunkel und übernehmen die Farbtöne des Themes. Der gewählte Fotohintergrund, die Bearbeitung und der Export bleiben unverändert.
+
+Deaktiviere **Einstellungen → Darstellung → Omarchy-Theme übernehmen**, um deine eigene PicO-Farbe zu verwenden. Die Wahl bleibt nach dem Neustart erhalten. Falls die Palette fehlt oder ungültig ist, verwendet PicO die eigene Farbe, bis wieder eine gültige Palette vorliegt. PicO ändert keine Omarchy-Dateien.
 
 Unter **Einstellungen → Darstellung** oder direkt im Editor unter **… → Hintergrund** wählst du eine einfarbige Fläche, eine weichgezeichnete Vorschau des Fotos oder das Schachbrett. Vier neutrale Grautöne stehen zur Wahl. PicO startet mit Anthrazit und merkt sich die letzte Auswahl für alle Ordner. Der Hintergrund bleibt beim Export außen vor. Die Fotovorschau zeigt alle vier Ecken des aktuellen Ausschnitts.
 

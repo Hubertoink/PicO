@@ -10,6 +10,7 @@ mod immich;
 mod library;
 mod luts;
 mod meta;
+mod omarchy;
 mod overlay;
 mod people;
 mod photo;
@@ -338,6 +339,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             updates::app_info,
+            omarchy::omarchy_theme,
             updates::check_update,
             updates::install_update,
             open_folder,

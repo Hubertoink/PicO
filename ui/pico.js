@@ -1034,7 +1034,7 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
     }
     libraryKey=currentLibraryKey();
     server=await invoke('server_info');
-    applyAccent();applyBackground();
+    applyAccent();applyBackground();await omarchy.start();
     group=session.group??'light';ready=true;$('header [data-act=settings]').disabled=false;
     await activate(session.active);
     if(personalLibrary.restored)toast('Persönliche Bibliothek aus OneDrive wiederhergestellt');

@@ -1,0 +1,59 @@
+/* Only shown on systems with an Omarchy configuration. */
+#prefPanel #omarchySetting{display:flex;align-items:center;gap:12px;padding:14px;margin-top:20px;border:1px solid var(--thin);background:var(--tint);border-radius:12px;cursor:pointer;font-weight:600}
+#omarchySetting input{margin:0;width:17px;height:17px;accent-color:var(--accent)}
+#omarchySetting small{margin-top:2px}
+#omarchyColors{display:flex;margin-left:auto}
+#omarchyColors i{width:21px;height:21px;border-radius:50%;border:2px solid var(--side);margin-left:-5px;background:var(--om-bg);box-shadow:0 0 0 1px var(--thin)}
+#omarchyColors i:nth-child(2){background:var(--om-fg)}
+#omarchyColors i:last-child{background:var(--om-fill)}
+
+/* Dark glass sits over the user's own photo surround, even for light themes. */
+:root[data-omarchy]{
+  --bg:var(--om-dark);--side:var(--om-glass);--fg:var(--om-text);
+  --brand:var(--om-fill);--changed:var(--om-changed);
+  --muted:color-mix(in srgb,var(--fg) 80%,var(--bg));
+  --glass:linear-gradient(135deg,color-mix(in srgb,var(--side) 87%,transparent),color-mix(in srgb,var(--bg) 88%,transparent));
+  --rim:1px solid var(--thin)
+}
+[data-omarchy] body{background:var(--om-bg)}
+[data-omarchy] :is(#rail,#left,#right,#fly,#lookShelf){color:var(--fg)}
+[data-omarchy] #layout:not(.wide) #left,[data-omarchy] #fly,[data-omarchy] #toast,[data-omarchy] dialog{background:var(--side)}
+[data-omarchy] .toolTabs{background:color-mix(in srgb,var(--side) 86%,transparent)}
+[data-omarchy] #packs{background:var(--bg);color:var(--fg)}
+[data-omarchy] #share,[data-omarchy] .primary{background:var(--om-fill);color:var(--om-ink)}
+[data-omarchy] :is(#share,.primary):hover:enabled{background:var(--om-fill);color:var(--om-ink);box-shadow:0 0 0 2px var(--thin)}
+[data-omarchy] .brand>svg path{fill:var(--om-ink)}
+[data-omarchy] .brand>svg g{stroke:var(--om-ink)}
+
+/* Use the original desktop surfaces for the start screen, library and settings. */
+[data-omarchy] :is(body:not(.editing)>header,#welcome,#layout.wide,dialog:has(.preferences)){
+  --bg:var(--om-bg);--fg:var(--om-fg);--accent:var(--om-link);--orange:var(--accent);
+  --side:color-mix(in srgb,var(--bg) 94%,var(--fg));--muted:color-mix(in srgb,var(--fg) 85%,var(--bg));
+  --line:color-mix(in srgb,var(--fg) 12%,transparent);--thin:color-mix(in srgb,var(--fg) 19%,transparent);
+  --tint:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--fg)
+}
+[data-omarchy=light] :is(body:not(.editing)>header,#welcome,#layout.wide,dialog:has(.preferences)){color-scheme:light}
+[data-omarchy] body.start #welcome{background:radial-gradient(ellipse at 68% 50%,var(--tint),transparent 70%)}
+[data-omarchy] :is(#welcome,#overview) h1{color:var(--fg)}
+[data-omarchy] #welcome :is(p,small,figcaption,figcaption span){color:var(--muted)}
+[data-omarchy] body:not(.editing) header :is(.topActions,#windowBar button:not(:hover),nav button){color:var(--fg)}
+[data-omarchy] body:not(.editing) header nav,[data-omarchy] #layout.wide #left{background:var(--side)}
+[data-omarchy] #layout.wide :is(.folderRow [data-project],#sideCamera,#similar,#filters button,#details div,.bar,.filename){color:var(--fg)}
+[data-omarchy] #layout.wide :is(.folderRow small,#filters small){color:var(--muted)}
+[data-omarchy] #layout.wide #filters .active{color:var(--accent);background:var(--tint)}
+[data-omarchy] #layout.wide :is(input[type=search],#tagForm #tag){background:var(--side);color:var(--fg)}
+[data-omarchy] dialog:has(.preferences){background:var(--bg)}
+[data-omarchy] dialog .prefRail{background:var(--side)}
+[data-omarchy] dialog .prefRail button:not([aria-pressed=true]),[data-omarchy] dialog:has(#prefPanel) [data-act=close]:not(:hover){color:var(--fg)}
+[data-omarchy] .preferences :is(.title,#prefPanel small,.prefNote,p,.scale,.toneRow span){color:var(--muted)}
+[data-omarchy] #prefPanel :is(.backdropOptions,select,samp,#credentials input:not([type=checkbox]),#packReport:not(:empty)){
+  color:var(--fg);background:var(--side)
+}
+[data-omarchy] #prefPanel :is(.actions button:not(.primary),#updateState,.row){color:var(--fg)}
+[data-omarchy] :is(#welcome,#layout.wide,.preferences) :is(.outline,.packPicker){border-color:var(--thin)}
+[data-omarchy] #prefPanel [data-tone]{color:white}
+[data-omarchy=light] body:not(.editing) #windowBar button:not([data-window=close]):hover{color:var(--accent)}
+[data-omarchy=light] body:not(.editing) #windowBar button:not([data-window=close])::before{background:var(--tint)}
+[data-omarchy=light] :is(#welcome,#layout.wide,.preferences) button:not(.primary,[data-accent],[data-tone],[data-background],.badge):hover:enabled{background:var(--tint);color:var(--accent)}
+[data-omarchy=light] #prefPanel .verified{color:#226833}
+[data-omarchy=light] #prefPanel :is(#warn,#authError){color:#9e3b23}

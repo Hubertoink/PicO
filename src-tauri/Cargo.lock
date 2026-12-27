@@ -2962,7 +2962,7 @@ dependencies = [
 
 [[package]]
 name = "pico"
-version = "0.13.19"
+version = "0.13.20"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2988,6 +2988,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "tokio",
+ "toml",
  "walkdir",
  "windows",
  "windows-collections",
