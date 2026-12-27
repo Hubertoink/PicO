@@ -175,7 +175,15 @@ Unter **Looks → Auf Auswahl anwenden** überträgst du das aktive Preset in de
 - **Farbe → Split Toning** färbt Schatten und Lichter mit getrennten Farbtönen und Sättigungen. Positive Balance verschiebt den Übergang zugunsten der Lichter. **Farbbalance** bietet für Schatten, Mitteltöne und Lichter jeweils die Achsen Cyan–Rot, Magenta–Grün und Gelb–Blau.
 - **Farbe → Dämmerung** kombiniert Dichte, Temperatur, Tönung und Abendlicht. Positioniere den Horizont in Prozent der Bildhöhe von oben. Der Regler Spiegelung beeinflusst den Verlauf unterhalb des Horizonts. Setze ihn bei Motiven ohne Wasser auf null. PicO nähert die Lichtstimmung aus Luminar Neo mit weichen Farbverläufen an. Himmel und Wasser werden dabei nicht automatisch erkannt.
 
-Die Sammlung **Lightframes · CC0** umfasst acht 3D-LUTs mit je 33³ Einträgen aus dem [Lightframes-Paket](https://www.lightframes.si/free-presets-luts), freigegeben unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Die CUBE-Dateien liegen in `src-tauri/lightframes-cc0.zip`. PicO speichert private LUTs, Vorlagen und Overlay-Bilder in der lokalen Datenbank.
+Unter **Looks** findest du die sieben **PicO Originals**. **Original** setzt den Farbfilter und seine Feinabstimmung zurück. Die anderen Bearbeitungen bleiben erhalten. PicO ordnet bekannte LUTs nach ihrer Bildwirkung in **Analog Film**, **Cinematic**, **Street & Urban**, **Neon & Night**, **Portrait & Pastel**, **Golden Hour**, **Black & White** und **Artistic** ein. Nur gefüllte Sammlungen erscheinen. Weitere Pakete behalten ihre eigenen Namen. Wenn du auf einer Vorschau verweilst, siehst du die Herkunft der LUT. Vorlagen mit Reglern bleiben separat.
+
+Mitgeliefert werden acht 3D-LUTs mit je 33³ Einträgen aus dem [Lightframes-Paket](https://www.lightframes.si/free-presets-luts), freigegeben unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Die CUBE-Dateien liegen in `src-tauri/lightframes-cc0.zip`. Private Pakete bleiben außerhalb der Installationsdateien.
+
+## Persönliche Bibliothek
+
+Über **Einstellungen → Paket-Import → Persönliche Bibliothek** kannst du bei vorhandenem OneDrive-Ordner die automatische Sicherung aktivieren. PicO schreibt importierte LUTs, Reglervorlagen, Overlays, eigene Presets und Favoriten nach `OneDrive/FotoSoftware/PicO-Bibliothek/Bibliothek.picolib`. Fotos, Projektbearbeitungen und Anmeldedaten bleiben lokal. Halte den Ordner privat.
+
+Auf einem neuen Gerät muss diese Datei im lokalen OneDrive-Ordner verfügbar sein. Beim Start mit leerer Bibliothek übernimmt PicO den Inhalt automatisch. **Jetzt sichern** schreibt eine neue Momentaufnahme. Bei abweichenden Beständen bleiben beide erhalten. Es gibt keinen automatischen Abgleich zwischen zwei unterschiedlich bearbeiteten Bibliotheken. Die Sicherung ersetzt kein Backup der Fotoprojekte.
 
 ## Pakete importieren
 

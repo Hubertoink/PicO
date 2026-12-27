@@ -350,6 +350,46 @@ function finishPlacement(cancel=false){
   positionLayerBox();paint();
 }
 let importedCollection='',importedTemplatePack='';
+// The session save queue serializes local edits and library snapshots. Only
+// library changes trigger a write, never navigation or adjustments to a photo.
+let personalLibrary={},libraryKey='',libraryWarning='',packRevision=0;
+const currentLibraryKey=()=>JSON.stringify([packRevision,session.presets,session.favorites]);
+async function openPersonalLibrary(){
+  try{
+    personalLibrary=await invoke('personal_library',{write:false,revision:null});
+  }catch(error){libraryWarning=String(error)}
+}
+async function updatePersonalLibrary(force=false){
+  if(!force&&!personalLibrary.revision)return;
+  const key=currentLibraryKey();
+  if(!force&&(key===libraryKey||libraryWarning))return;
+  try{
+    personalLibrary=await invoke('personal_library',{write:true,revision:personalLibrary.revision||null});
+    libraryKey=key;libraryWarning='';
+  }catch(error){
+    libraryWarning=String(error);
+    toast('Bibliothek lokal gespeichert · OneDrive-Sicherung prüfen');
+  }
+  showLibraryStatus();
+}
+function showLibraryStatus(){
+  const area=$('#personalLibrary');
+  if(!area)return;
+  const linked=!!personalLibrary.revision;
+  const text=libraryWarning||(linked?'Änderungen werden automatisch gesichert. Eine leere Installation lädt deine Bibliothek beim Start.':
+    'Sichere deine LUTs, Vorlagen, Overlays, Presets und Favoriten in OneDrive. Fotos und Projekte bleiben lokal.');
+  area.innerHTML='<h4>Persönliche Bibliothek</h4><small>'+esc(text)+'</small>'+
+    (personalLibrary.path?'<small class="libraryPath">'+esc(personalLibrary.path)+'</small>'+
+    '<button type="button" class="outline" id="backupLibrary">'+ic('save',16)+(linked?'Jetzt sichern':'Automatische Sicherung aktivieren')+'</button>':'');
+  const button=area.querySelector('button');
+  if(button)button.onclick=async()=>{
+    button.disabled=true;button.textContent='Wird gesichert …';
+    await save();
+    waitSave=waitSave.then(()=>updatePersonalLibrary(true));
+    await waitSave;
+    if(!libraryWarning)toast('Persönliche Bibliothek gesichert');
+  };
+}
 function showImportedLooks(pack){
   dlg.close();favoritesOnly=false;collection=pack;presetInspector=null;
   if(mode()==='looks'){panel();drawLooks()}
@@ -365,7 +405,9 @@ function packPage(panel){
     '<div id="packReport" role="status"></div>'+
     '<div class="prefBlock"><h4>Auf diesem Gerät</h4>'+counts.map(([name,n])=>'<div class="row">'+name+'<b>'+n+'</b></div>').join('')+
     '<small>Farbfilter und Vorlagen findest du unter „Looks“, Bilder unter „Kreativ → Overlays“.</small></div>'+
+    '<div class="prefBlock" id="personalLibrary" role="status"></div>'+
     '<div class="prefNote">'+ic('info',17)+'<span>ZIP, CUBE, LNPC, LMPS, LTC, SALPK, SAL, LMP, XMP, JPEG, PNG und WebP. PicO überspringt Duplikate. Deine Fotos bleiben beim Import unverändert.</span></div>';
+  showLibraryStatus();
 }
 async function importPacks(files){
   if(!files.length)return;
@@ -391,8 +433,12 @@ async function importPacks(files){
     session.custom.push(...entries);
     const previousTemplates=templates;
     if(assets.length||presets)await loadPacks();
+    if(personalLibrary.revision&&(entries.length||assets.length||presets)){
+      packRevision++;
+      await save();
+    }
     const editing=!!p&&!$('#canvasArea').hidden;
-    importedCollection=entries[0]?.collection||'';
+    importedCollection=entries.length?styledLook(entries[0]).collection:'';
     if(presets){
       const first=templates.find((t,i)=>!previousTemplates[i]||JSON.stringify(t.edit)!==JSON.stringify(previousTemplates[i].edit));
       const packs=[...new Set(templates.map(t=>t.collection))];

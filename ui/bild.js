@@ -89,11 +89,41 @@ function coordinates(f,e){
 function faceScale(face,size){
   return (face.fitted?Math.min(size,100):size)/100;
 }
+// Pins are stored inline between the original landmarks. Their fractional
+// positions on the original ring let us recompute the arc without drift.
+function pinIndices(pins=[]){
+  return pins.map((t,i)=>Math.floor(t)+1+i);
+}
+function faceOutline(points,scale,pins=[]){
+  const outline=scaledOutline(points,scale);
+  if(!pins.length)return outline;
+  const indices=pinIndices(pins);
+  const base=outline.filter((_,i)=>!indices.includes(i)),n=base.length;
+  const result=outline.map(pair=>pair.slice());
+  for(const [k,i] of indices.entries()){
+    const t=pins[k],a=Math.floor(t),b=(a+1)%n;
+    const offset=outline[i].map((v,c)=>v-(base[a][c]+(base[b][c]-base[a][c])*(t-a)));
+    // Blend over four automatic landmarks, stopping at the next user pin.
+    for(const step of [-1,1]){
+      const next=pins[(k+step+pins.length)%pins.length];
+      const span=Math.min(4,((next-t)*step+n)%n||n);
+      let j=i;
+      for(let d=step<0?t-a:a+1-t;d<span;d++){
+        j=(j+step+result.length)%result.length;
+        if(indices.includes(j))break;
+        const weight=.5+.5*Math.cos(Math.PI*d/span);
+        result[j][0]+=offset[0]*weight;
+        result[j][1]+=offset[1]*weight;
+      }
+    }
+  }
+  return result;
+}
 function engineEdit(f,e){
   const {project}=coordinates(f,e);
   const faces=e.faces.filter(face=>!face.off).map(project);
   const face_regions=faces.map(face=>[...face.points[0],face.radius*faceScale(face,e.face_size)]);
-  const face_contours=faces.map(face=>scaledOutline(face.points,faceScale(face,e.face_size)));
+  const face_contours=faces.map(face=>faceOutline(face.points,faceScale(face,e.face_size),face.pins));
   const face_feathers=faces.map(face=>face.fitted ? .18*(1-Math.max(0,e.face_size-100)/100) : .18);
   const {curve,presetState,...values}=e;
   return {...values,curve_lut:curveTable(curve),face_regions,face_contours,face_feathers,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project),mask_layers:maskPrefixes.map(k=>maskLayer(e,k))};

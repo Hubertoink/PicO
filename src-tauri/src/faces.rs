@@ -303,7 +303,10 @@ impl Matte {
         r: f32,
         feather: f32,
     ) -> Result<Self> {
-        ensure!(points.len() == OUTLINE.len(), "Ungültige Gesichtskontur");
+        ensure!(
+            (OUTLINE.len()..=128).contains(&points.len()),
+            "Ungültige Gesichtskontur"
+        );
         let mut polygon = Vec::new();
         for &[x, y] in points {
             let (a, b) = ((x * w - cx) / r, (y * h - cy) / r);
@@ -376,12 +379,27 @@ pub fn brighten(
             "Ungültige Gesichtsgröße"
         );
         let shape = contours.get(index).filter(|points| !points.is_empty());
-        let radius = d * w.min(h) * if shape.is_some() { 1.05 } else { 0.64 };
+        let base_radius = d * w.min(h) * if shape.is_some() { 1.05 } else { 0.64 };
+        // A dragged point may extend past the detector's original square.
+        // Grow the sampling grid without widening the feather on the other side.
+        let mut radius = base_radius;
+        if let Some(points) = shape {
+            ensure!(points.len() <= 128, "Zu viele Gesichtspunkte");
+            for &[u, v] in points {
+                let extent = ((u - x) * w).abs().max(((v - y) * h).abs());
+                radius = radius.max(extent * 1.02);
+            }
+        }
+        ensure!(
+            radius.is_finite() && radius > 0.,
+            "Ungültiger Gesichtsbereich"
+        );
         let feather = feathers
             .get(index)
             .copied()
             .unwrap_or(0.18)
-            .clamp(0.045, 0.18);
+            .clamp(0.045, 0.18)
+            * (base_radius / radius);
         let matte = shape
             .map(|points| Matte::new(points, w, h, x * w, y * h, radius, feather))
             .transpose()?;
@@ -464,6 +482,27 @@ mod tests {
         assert!(image[(50, 36)][0] > 52);
         assert_eq!(image[(63, 50)][0], 52);
     }
+    #[test]
+    fn editable_face_extension() {
+        let mut image = RgbImage::from_pixel(200, 200, image::Rgb([52; 3]));
+        let mut contour: Vec<_> = (0..36)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 36.;
+                [0.5 + a.cos() * 0.1, 0.5 + a.sin() * 0.1]
+            })
+            .collect();
+        contour.splice(
+            26..29,
+            [[0.45, 0.32], [0.48, 0.23], [0.52, 0.23], [0.55, 0.32]],
+        );
+        let face = [[0.5, 0.5, 0.2]];
+        brighten(&mut image, &face, &[contour], &[], 60).unwrap();
+        assert!(image[(100, 54)][0] > 52);
+        assert_eq!(image[(100, 42)][0], 52);
+        assert_eq!(image[(100, 124)][0], 52);
+        assert!(brighten(&mut image, &face, &[vec![[0.5, 0.5]; 129]], &[], 60).is_err());
+    }
+
     #[test]
     fn brim_above_brows() {
         for (brim, skin) in [(25, 82), (198, 71)] {

@@ -10,6 +10,7 @@ dist/
 *.pem
 *.pfx
 *.sqlite*
+*.picolib
 .env
 .env.*
 *.AppImage

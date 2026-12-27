@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -42,7 +43,7 @@ async function run(pass,perform,root=files){
     page.setDefaultTimeout(7500);
     page.on('pageerror',e=>errors.push(e.stack||e.message));
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,200))});
-    await page.waitForFunction(()=>typeof ready==='boolean'&&ready,null,{polling:100});
+    await page.waitForFunction(()=>typeof ready==='boolean'&&ready,null,{polling:100,timeout:pass==='restoreLibrary'?90000:7500});
     console.log('Webview',page.url(),await page.title(),await page.evaluate(()=>[innerWidth,innerHeight]));
     await perform(page);
     assert.deepEqual(errors,[]);
@@ -145,15 +146,15 @@ test('Look shelf / collections only, right-side selection and free space',async(
     assert.equal(await p.innerText('#shelfTitle'),'Sammlungen');
     assert.deepEqual(await p.locator('#lookShelf button').evaluateAll(cards=>cards.map(c=>c.dataset.collection)),
       await p.locator('#packs option').evaluateAll(options=>options.map(o=>o.value)));
-    await p.click('#shelfCards [data-collection="Lightframes · CC0"]');
-    assert.equal(await p.inputValue('#packs'),'Lightframes · CC0');
+    await p.click('#shelfCards [data-collection="Portrait & Pastel"]');
+    assert.equal(await p.inputValue('#packs'),'Portrait & Pastel');
     assert.equal(await p.evaluate(()=>changed(p.e)),false);
     await shots(p,'Look-Sammlungen');
     await p.selectOption('#packs','@template:0');
     await p.waitForSelector('#shelfCards [data-recipe][aria-pressed=true]');
     await p.click('#libraryButton');assert(await p.isHidden('#lookShelf'));
     await p.click('#libraryButton');assert(await p.isVisible('#lookShelf'));
-    await p.click('#shelfCards [data-collection="PicO"]');
+    await p.click('#shelfCards [data-collection="PicO Originals"]');
     await p.click('#looks [data-look="3"]');
     assert.equal(await p.evaluate(()=>p.e.look),3);
     assert(await p.isVisible('#looks [data-look="3"][aria-pressed=true]'));
@@ -249,6 +250,46 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
     assert(await p.isHidden('#presetStrength'));
   },root);
 });
+test('Personal library / isolated restore and automatic backup',{skip:!process.env.PICO_LIBRARY_CHECK},async()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'PicO-check-'));
+  try{
+    const file=path.join(root,'FotoSoftware','PicO-Bibliothek','Bibliothek.picolib');
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.copyFileSync(process.env.PICO_LIBRARY_CHECK,file);
+    fs.mkdirSync(path.join(root,'Fotos'));
+    fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos/1.jpg'));
+    await run('restoreLibrary',async p=>{
+      assert.deepEqual(await p.evaluate(()=>[personalLibrary.restored,libraryWarning,session.projects.length,session.custom.length,templates.length,textures.length,session.presets.length]),[true,'',0,64,50,35,1]);
+      await p.setViewportSize({width:1640,height:1000});
+      await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+      await p.waitForSelector('#picture:visible');await p.click('[data-mode=looks]');
+      await p.waitForSelector('#lookShelf img');
+      assert.deepEqual(await p.evaluate(()=>lookShelf.catalog[0].groups.map(g=>g.items.length)),[7,9,9,11,12,9,6,5,3]);
+      assert.equal(await p.evaluate(()=>templates.filter(t=>t.edit.look&&!session.custom.some(l=>l.id===t.edit.look)).length),0);
+      await p.click('[data-collection="Artistic"]');
+      await p.waitForSelector('#looks [data-look="28"] img');
+      assert.equal(await p.innerText('#looks [data-look="28"] small'),'Starry Night');
+      await p.click('[data-look="28"]');
+      await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+      await p.click('[data-favorite="28"]');
+      await p.evaluate(()=>waitSave);
+      assert.equal(await p.evaluate(()=>libraryWarning),'');
+      await p.click('#originalLook');assert.equal(await p.evaluate(()=>p.e.look),0);
+      assert.equal(await p.inputValue('#packs'),'Artistic');
+      await p.click('header [data-act=settings]');await p.click('[data-page=packs]');
+      await p.waitForSelector('#backupLibrary');await shots(p,'Bibliothek-Privat');
+    },root);
+    await run('reopenLibrary',async p=>{
+      assert.deepEqual(await p.evaluate(()=>[personalLibrary.restored,libraryWarning,session.favorites.includes(28),textures.length]),[false,'',true,35]);
+    },root);
+  }finally{
+    // Let WebView2 release the isolated profile before cleaning up its files.
+    await delay(800);
+    assert.equal(path.dirname(root),path.resolve(os.tmpdir()));
+    assert(path.basename(root).startsWith('PicO-check-'));
+    await fs.promises.rm(root,{recursive:true,force:true,maxRetries:6,retryDelay:300});
+  }
+});
 test('Collection covers / installed packs and Love Celebration',{skip:!process.env.PICO_LUT_CHECK},async()=>{
   const root=fs.mkdtempSync(path.resolve('output/covers-'));
   fs.mkdirSync(path.join(root,'Fotos'));
@@ -263,9 +304,9 @@ test('Collection covers / installed packs and Love Celebration',{skip:!process.e
     await p.click('dialog [data-act=close]');await p.click('[data-mode=looks]');
     await p.waitForSelector('#lookShelf img');
     assert.equal(await p.locator('#lookShelf .customCover').count(),0);
-    assert.equal(await p.locator('#lookShelf [data-collection="Love Celebration"] .shelfCount').innerText(),'5');
+    assert.equal(await p.locator('#lookShelf [data-collection="Portrait & Pastel"] .shelfCount').innerText(),'9');
     assert.equal(await p.locator('#lookShelf [data-recipe]').count(),8);
-    assert.equal(await p.locator('#lookShelf [data-collection]').count(),18);
+    assert.equal(await p.locator('#lookShelf [data-collection]').count(),17);
     assert.equal(await p.locator('#lookShelf [data-recipe]').filter({hasText:'Love Celebration'}).locator('.shelfCount').innerText(),'10');
     assert.equal(await p.evaluate(()=>getComputedStyle($('#shelfCards')).scrollbarWidth),'none');
     await p.evaluate(()=>{setPref('background','blur');applyBackground()});
@@ -280,13 +321,13 @@ test('Collection covers / installed packs and Love Celebration',{skip:!process.e
     await p.waitForFunction(()=>$('#shelfCards').scrollTop>0,null,{timeout:4000});
     await shots(p,'Sammlungen-Glas');
     assert.equal(await list.evaluate(el=>el.scrollHeight),height);
-    assert.equal(await p.inputValue('#packs'),'PicO');
+    assert.equal(await p.inputValue('#packs'),'PicO Originals');
     await p.mouse.wheel(0,-height);
     await p.waitForFunction(()=>$('#shelfCards').scrollTop===0,null,{timeout:4000});
-    await p.click('#lookShelf [data-collection="Love Celebration"]');
+    await p.click('#lookShelf [data-collection="Portrait & Pastel"]');
     await p.waitForSelector('#looks img');
-    assert.equal(await p.inputValue('#packs'),'Love Celebration');
-    assert.equal(await p.locator('#looks [data-look]').count(),5);
+    assert.equal(await p.inputValue('#packs'),'Portrait & Pastel');
+    assert.equal(await p.locator('#looks [data-look]').count(),9);
     await shots(p,'Sammlungen-Love');
     await p.evaluate(()=>adjust({ev:-12,contrast:12,heat:24,vibrance:16,grain:20}));
     await p.click('[data-act=remember]');await p.fill('#presetName','Abendlicht');await p.press('#presetName','Enter');
@@ -296,7 +337,7 @@ test('Collection covers / installed packs and Love Celebration',{skip:!process.e
     await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e)&&$('#toast').hidden);
     await shots(p,'PicO-Presets');
     await p.click('#personal [data-act=presets]');await p.click('[data-act=clearPreset]');
-    await p.click('#lookShelf [data-collection="Love Celebration"]');
+    await p.click('#lookShelf [data-collection="Portrait & Pastel"]');
     await p.setViewportSize({width:1120,height:900});
     await p.waitForFunction(()=>$('#lookShelf').clientWidth<236);
     await shots(p,'Sammlungen-Kompakt');
@@ -560,7 +601,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await click('#lightOnly');await p.waitForSelector('#applyGrade:enabled');
     assert.deepEqual(await p.evaluate(()=>({...gradeJob.patch,curve:curveOffsets(gradeJob.patch.curve)})),{lights:-12,darks:15,curve:{curve_64:6}});
     await click('#revise');await click('[data-idea="0"]');
-    await p.selectOption('#gradeCollection',{label:'Lightframes · CC0 (8)'});
+    await p.selectOption('#gradeCollection',{label:'Portrait & Pastel (5)'});
     await click('#analyzeLook');await p.waitForSelector('#applyGrade:enabled');
     assert.deepEqual(await p.evaluate(()=>[gradeJob.patch.look,gradeJob.patch.amount,p.e.look]),[1000000,42,0]);
     await p.locator('#gradeMix').fill('50');await p.waitForSelector('#applyGrade:enabled');
@@ -619,7 +660,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.locator('[data-k=clarity]').fill('12');
     await shots(p,'Details');
     await click('[data-mode=looks]');
-    await p.selectOption('#packs',{label:'Lightframes · CC0 (8)'});
+    await p.selectOption('#packs',{label:'Portrait & Pastel (5)'});
     await p.hover('[data-look="1000000"]');await click('[data-favorite="1000000"]');
     assert.equal(await p.evaluate(()=>p.e.look),0);
     await click('#favoriteLooks');
@@ -680,7 +721,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await click('[data-ratio="2"]');
     await p.locator('[data-k=angle]').fill('32');
     await click('[data-mode=looks]');
-    await p.selectOption('#packs',{label:'PicO (8)'});
+    await p.selectOption('#packs',{label:'PicO Originals (7)'});
     await click('[data-look="3"]');
     await click('[data-act=remember]');await p.fill('#presetName','Mein Look');await p.press('#presetName','Enter');
     assert.equal(await p.innerText('#presetCount'),'Eigene Presets (1)');
@@ -1551,6 +1592,85 @@ async function testSurround(p){
   await p.click('#prefPanel [data-background=blur]');await p.keyboard.press('Escape');
   assert(await p.evaluate(before=>before===document.querySelector('#photo').toDataURL()&&!changed(p.e),before));
 }
+
+test('Face points / insert, pull, cancel, remove, undo and reopen',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/face-points-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  const dest=path.join(root,'Export');fs.mkdirSync(dest);
+  fs.copyFileSync('tests/astronaut.png',path.join(root,'Fotos','astronaut.png'));
+  let saved;
+  const shape=p=>p.evaluate(()=>engineEdit(p,p.e).face_contours[0]);
+  await run(1,async p=>{
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');await p.click('[data-tab=basic]');
+    await p.click('[data-group=faces]');await p.click('#detectFaces');
+    await p.waitForSelector('[data-face="0"]');
+    const box=await p.locator('#picture').boundingBox();
+    const screen=([x,y])=>[box.x+x*box.width,box.y+y*box.height];
+    const original=await shape(p);
+    const [x,y]=screen(original[0].map((v,i)=>(v+original.at(-1)[i])/2));
+    await p.mouse.dblclick(x,y);
+    await p.waitForSelector('#faceHint .facePin:visible');
+    const inserted=await shape(p);
+    assert.equal(inserted.length,37);
+    const same=(a,b)=>a.length===b.length&&a.every((point,i)=>point.every((v,j)=>Math.abs(v-b[i][j])<1e-8));
+    assert(same(inserted.slice(0,36),original));
+    await p.mouse.down();await p.mouse.move(x,y-23,{steps:6});await p.mouse.up();
+    const pulled=await shape(p);
+    assert(Math.abs(screen(pulled[36])[1]-y+23)<2);
+    assert(pulled[0][1]<original[0][1]);
+    assert.deepEqual(pulled[18],original[18]);
+    await p.mouse.down();await p.mouse.move(x+8,y-7,{steps:3});
+    await p.keyboard.press('Escape');await p.mouse.up();
+    assert.deepEqual(await shape(p),pulled);
+    await p.keyboard.press('Control+z');assert.deepEqual(await shape(p),inserted);
+    await p.keyboard.press('Control+y');assert.deepEqual(await shape(p),pulled);
+    await p.mouse.dblclick(...screen(pulled[36]));
+    assert(same(await shape(p),original));
+    await p.keyboard.press('Control+z');
+    const [a,b]=screen(pulled[8]);
+    await p.mouse.click(a,b);await p.mouse.down();await p.mouse.move(a+12,b,{steps:5});await p.mouse.up();
+    saved=await shape(p);
+    assert.equal(saved.length,38);
+    assert.deepEqual(saved.at(-1),pulled.at(-1));
+    await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e));
+    await p.hover('[data-face="0"]');
+    assert.equal(await p.locator('#faceHint .facePin:visible').count(),2);
+    await shots(p,'Gesichtspunkte');
+    await p.mouse.dblclick(...screen(saved.at(-1)));
+    assert.equal((await shape(p)).length,37);
+    await p.keyboard.press('Control+z');
+    assert.deepEqual(await shape(p),saved);
+    const [cx,cy]=screen(await p.evaluate(()=>engineEdit(p,p.e).face_regions[0]));
+    await p.mouse.move(cx,cy);await p.mouse.down();await p.mouse.move(cx+12,cy-5,{steps:4});await p.mouse.up();
+    const shifted=await shape(p);
+    assert(shifted.every((v,i)=>Math.abs((v[0]-saved[i][0])*box.width-12)<1));
+    await p.keyboard.press('Control+z');
+    const [bx,by]=screen(saved[19]);
+    await p.mouse.move(bx,by);await p.mouse.down();await p.mouse.move(bx,by+12,{steps:4});await p.mouse.up();
+    assert(screen((await shape(p)).at(-1))[1]<screen(saved.at(-1))[1]-2);
+    await p.keyboard.press('Control+z');
+    assert.deepEqual(await shape(p),saved);
+    await p.click('#picture',{button:'right'});
+    await p.click('#fly [data-act=export]');await p.click('#fly [data-act=transfer]');
+    await p.waitForSelector('#deliveryToast.success');
+    assert.equal(fs.readdirSync(dest).length,1);
+  },root);
+  await run(2,async p=>{
+    await p.waitForSelector('#picture:visible');
+    assert.deepEqual(await shape(p),saved);
+    assert.equal(await p.evaluate(()=>p.e.faces[0].pins.length),2);
+    await p.click('[data-tab=basic]');await p.click('[data-group=faces]');
+    await p.click('[data-reset-group=faces]');await p.click('#manualFace');
+    const box=await p.locator('#picture').boundingBox();
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    await p.mouse.click(x,y);
+    await p.mouse.dblclick(x+Math.min(box.width,box.height)*.1,y);
+    assert.equal((await shape(p)).length,37);
+    await p.mouse.dblclick(x+Math.min(box.width,box.height)*.1,y);
+    assert.equal((await shape(p)).length,0);
+  },root);
+});
 
 test('Local person mask / real model, brush, crop and persistence',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/portrait-'));

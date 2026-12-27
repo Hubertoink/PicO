@@ -13,6 +13,7 @@ mod meta;
 mod overlay;
 mod people;
 mod photo;
+mod portable;
 mod rename;
 mod retouch;
 mod sharing;
@@ -59,6 +60,15 @@ async fn save_session(data: Data<'_>, value: String) -> Cmd<()> {
         lib.save("session", &value)
     })
     .await
+}
+#[tauri::command]
+async fn personal_library(
+    data: Data<'_>,
+    write: bool,
+    revision: Option<String>,
+) -> Cmd<portable::Status> {
+    let lib = data.inner().clone();
+    worker(move || portable::access(&lib, &portable::location()?, write, revision.as_deref())).await
 }
 #[tauri::command]
 async fn list_luts(data: Data<'_>) -> Cmd<Vec<luts::Label>> {
@@ -297,6 +307,7 @@ fn main() {
             preview,
             read_session,
             save_session,
+            personal_library,
             list_luts,
             list_extras,
             overlay_sample,

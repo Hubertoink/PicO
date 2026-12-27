@@ -39,7 +39,9 @@ function save(){
   waitSave=waitSave.then(async()=>{
     if(rev!==revision)return;
     const value=JSON.stringify({...session,group,custom:session.custom.map(t=>t.name)});
+    const snapshot=personalLibrary.revision?currentLibraryKey():'';
     await invoke('save_session',{value});
+    if(snapshot&&snapshot===currentLibraryKey())await updatePersonalLibrary();
     saveError=null;
     if(rev===revision)el.innerHTML=ic('check',15)+'Lokal gesichert';
   }).catch(err=>{saveError=String(err);el.textContent='Nicht gesichert';toast('Speichern fehlgeschlagen · '+saveError)});
@@ -372,12 +374,14 @@ function localTools(){
     '<button class="outline" data-act="clearMask" title="Maske entfernen" aria-label="Maske entfernen">'+ic('trash',16)+'</button></div>';
 }
 function lookInfo(){
-  return [...looks.map((name,id)=>({name,id,collection:'PicO'})),...session.custom];
+  const rank=name=>lookStyles.includes(name)?lookStyles.indexOf(name):lookStyles.length;
+  const custom=session.custom.map(styledLook).sort((a,b)=>rank(a.collection)-rank(b.collection));
+  return [...looks.map((name,id)=>({name,id,collection:lookStyles[0]})),...custom];
 }
 let favoritesOnly=false;
-function lookCard({name,id,size}){
+function lookCard({name,id,size,source}){
   const favorite=session.favorites.includes(id);
-  const title=esc(name)+(size?' · '+size+'³':'');
+  const title=esc(name)+(source?' · '+esc(source):'')+(size?' · '+size+'³':'');
   return '<div class="lookCard"><button data-look="'+id+'" title="'+title+'" aria-pressed="'+(p.e.look===id)+'"><span></span><small>'+esc(name)+'</small></button>'+
     (id?'<button data-favorite="'+id+'" aria-label="'+esc(name)+' als Favorit" title="'+(favorite?'Aus Favoriten entfernen':'Als Favorit markieren')+'" aria-pressed="'+favorite+'">'+ic('heart',16)+'</button>':'')+'</div>';
 }
@@ -398,7 +402,7 @@ function lookPanel(){
   const items=favoritesOnly?all.filter(l=>session.favorites.includes(l.id)):current.items;
   const gallery=items.map(t=>pack?'<button data-template="'+t.id+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(lastTemplate?.index===t.id)+'"><span></span><small>'+esc(t.name)+'</small></button>':lookCard(t)).join('');
   const detail=slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]);
-  return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
+  return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button id="originalLook" data-act="noLook" aria-pressed="'+(!p.e.look)+'" title="Farbfilter zurücksetzen">Original</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
     (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
     '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
     (pack&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
@@ -640,7 +644,7 @@ function commit(prev){
 function adjust(e){
   const prev=p.e;p.e={...prev,...e};compare=false;
   if(e.presetState===null)delete p.e.presetState;
-  if(e.look!=null)collection='';
+  if(e.look)collection='';
   commit(prev);panel();paint();drawLooks();
 }
 function undo(redo){
@@ -1000,6 +1004,7 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
 (async()=>{
   try{
     appInfo=await invoke('app_info');
+    await openPersonalLibrary();
     const saved=await invoke('read_session');
     if(saved){
       session=JSON.parse(saved);
@@ -1018,10 +1023,12 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
         preset.edit.overlay_above??=[];
       }
     }
+    libraryKey=currentLibraryKey();
     server=await invoke('server_info');
     applyAccent();applyBackground();
     group=session.group??'light';ready=true;$('header [data-act=settings]').disabled=false;
     await activate(session.active);
+    if(personalLibrary.restored)toast('Persönliche Bibliothek aus OneDrive wiederhergestellt');
     if(prefs().autoUpdate)checkUpdates(true);
     const win=window.__TAURI__.window.getCurrentWindow();
     await win.onCloseRequested(async e=>{

@@ -351,7 +351,7 @@ fn free() -> &'static Vec<(Label, Arc<Cube>)> {
     })
 }
 impl Library {
-    fn user_luts(&self) -> Result<Vec<Label>> {
+    pub(crate) fn user_luts(&self) -> Result<Vec<Label>> {
         if let Some(s) = self.get("cube-list")? {
             let mut labels: Vec<Label> = serde_json::from_str(&s)?;
             // Resolve legacy UUID labels from the existing numeric links. Never
