@@ -265,9 +265,10 @@ function applyMany(){
   const list=selected().filter(f=>f!==p);
   if(!list.length){toast('Markiere weitere Fotos mit A oder im Raster.');return}
   const preset=activePreset(p.e);
-  menu('#right [data-act=batch]','batch',menuTitle(preset?'Preset übertragen':'Look übertragen')+
-    '<p>'+(preset?'„'+esc(preset.name)+'“ mit '+p.e.presetState.strength+' % auf ':'Auf ')+list.length+' weitere ausgewählte Fotos anwenden? '+
-    (preset?'Zuschnitt und Masken bleiben individuell.':'Zuschnitt und Licht bleiben individuell.')+'</p>'+
+  if(!preset)return;
+  menu('#right [data-act=batch]','batch',menuTitle('Preset übertragen')+
+    '<p>„'+esc(preset.name)+'“ mit '+p.e.presetState.strength+' % auf '+list.length+' weitere ausgewählte Fotos anwenden? '+
+    'Zuschnitt und Masken bleiben individuell.</p>'+
     '<div class="actions"><button data-act="dismiss">Zurück</button><button class="primary" data-act="apply">Übertragen</button></div>','above');
 }
 

@@ -116,6 +116,49 @@ async function checkDeckMotion(p){
   await p.mouse.move(2,2);
   await p.emulateMedia({reducedMotion:'no-preference'});
 }
+test('Right dock / usable height, filmstrip clearance and visible reject icon',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/dock-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  for(let i=0;i<12;i++)fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos',i+'.jpg'));
+  await run('dock',async p=>{
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');await p.click('[data-mode=looks]');
+    await p.waitForSelector('#looks img');
+    assert.equal(await p.locator('#right [data-act=batch]').count(),0);
+    const reject=p.locator('#rail [data-act=reject]');
+    const glyph=()=>reject.evaluate(button=>{
+      const svg=button.querySelector('svg');
+      return svg.getBBox().width>0&&svg.getBBox().height>0?svg.innerHTML:null;
+    });
+    const normal=await glyph();assert(normal);
+    await p.keyboard.press('x');
+    const selected=await glyph();assert(selected&&selected!==normal);
+    assert.equal(await reject.getAttribute('aria-pressed'),'true');
+    await p.mouse.move(10,10);
+    for(const [width,height] of [[948,620],[1150,760],[1280,720],[1366,768],[1440,900],[1920,1080]]){
+      await p.setViewportSize({width,height});
+      await shots(p,'Looks-'+width);
+      const layout=await p.evaluate(()=>{
+        const box=q=>$(q).getBoundingClientRect(),dock=box('#right'),gallery=box('#looks');
+        return {
+          top:dock.top-box('header').bottom,bottom:innerHeight-dock.bottom,
+          leftGap:box('#film [data-act=prev]').left-box('#shot').right,
+          rightGap:dock.left-box('#film [data-act=next]').right,
+          visible:$$('#looks [data-look]').filter(b=>b.getBoundingClientRect().bottom<=gallery.bottom+1).length,
+          clipped:$('#right').scrollHeight>$('#right').clientHeight+1||box('[data-act=fine]').bottom>dock.bottom
+        };
+      });
+      assert(layout.top>=0&&layout.top<=14&&layout.bottom>=55&&layout.bottom<=65,JSON.stringify(layout));
+      assert(layout.leftGap>0&&layout.rightGap>0&&!layout.clipped,JSON.stringify(layout));
+      assert(layout.visible>=(height>=768?7:height>=720?6:4),JSON.stringify(layout));
+    }
+    await reject.click();assert.equal(await glyph(),normal);
+    await p.setViewportSize({width:1280,height:720});await p.click('[data-mode=edit]');
+    await p.click('[data-tab=all]');
+    await p.waitForFunction(()=>$('#right').getBoundingClientRect().bottom>innerHeight-15);
+  },root);
+});
+
 test('Look shelf / collections only, right-side selection and free space',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/shelf-'));
   fs.mkdirSync(path.join(root,'Fotos'));
@@ -236,6 +279,7 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
     await strength(p,100);assert.equal(await p.inputValue('#control-ev'),'50');
     await p.setViewportSize({width:948,height:620});await p.click('[data-mode=looks]');
     if(!await p.isVisible('#packs'))await p.click('.presetBrowse');
+    assert.equal(await p.locator('#right [data-act=batch]').count(),0);
     await p.click('[data-act=fine]');
     await p.waitForTimeout(300);
     await shots(p,'Preset-Kompakt');
@@ -315,6 +359,14 @@ test('Collection covers / installed packs and Love Celebration',{skip:!process.e
     await p.locator('#shelfCards [data-collection="Analog Film"]').hover();
     await shots(p,'Sammlungen-Hover');
     const list=p.locator('#shelfCards'),height=await list.evaluate(el=>el.scrollHeight);
+    assert(await list.evaluate(el=>{
+      const bottom=node=>node.getBoundingClientRect().bottom;
+      if(el.scrollHeight<=el.clientHeight||Math.abs(bottom(el)-bottom(el.parentElement))>1)return false;
+      el.scrollTop=el.scrollHeight;
+      const gap=bottom(el)-bottom(el.lastElementChild);
+      el.scrollTop=0;
+      return gap>=7&&gap<=9;
+    }));
     await list.hover();
     const offset=await list.evaluate(el=>el.querySelector('h3').getBoundingClientRect().top-el.getBoundingClientRect().top-135);
     await p.mouse.wheel(0,offset);
@@ -670,7 +722,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await testFineAnimation(p);
     const viewport=await p.evaluate(()=>({width:innerWidth,height:innerHeight}));
     await p.setViewportSize({width:948,height:620});
-    const fixed=()=>p.evaluate(()=>['#right','#packs','#looks','#control-amount','[data-act=fine]','[data-act=batch]'].map(q=>{
+    const fixed=()=>p.evaluate(()=>['#right','#packs','#looks','#control-amount','[data-act=fine]'].map(q=>{
       const el=$(q);return [el.getBoundingClientRect().top,el.scrollTop];
     }));
     await p.waitForFunction(()=>$('#fineControls').scrollHeight>$('#fineControls').clientHeight);
@@ -810,8 +862,8 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.click('#grid [data-go="3"]');
     await p.waitForSelector('#picture:visible');
     assert.equal(await p.evaluate(()=>p.e.angle),32);
-    await p.click('[data-mode=looks]');await p.click('[data-act=batch]');await p.click('[data-act=apply]');
-    assert.equal(await p.evaluate(()=>project.photos[4].e.look),8);
+    await p.click('[data-mode=looks]');
+    assert.equal(await p.locator('#right [data-act=batch]').count(),0);
     await p.click('[data-act=presets]');await p.click('[data-preset="0"]');
     assert.equal(await p.evaluate(()=>p.e.look),3);
     await p.click('[data-mode=edit]');
@@ -1883,6 +1935,8 @@ test('Single photo export, Immich history and tags without changing the selectio
       await p.click('#grid [data-go="2"]');
       await p.waitForSelector('#picture:visible');
       const tile='#strip [data-go="3"]';
+      const badge=tile+' .immichBadge';
+      assert.equal(await p.locator('#strip .immichBadge').count(),0);
       await right(tile);
       await shots(p,'Einzelexport');
       assert.equal(await p.innerText('#fly .flyTitle strong'),'3.jpg');
@@ -1923,7 +1977,10 @@ test('Single photo export, Immich history and tags without changing the selectio
       assert.equal(uploads(),0);
       await confirm();
       assert.equal(uploads(),1);
+      assert(await p.isVisible(badge));
+      assert.equal(await p.locator('#strip .immichBadge').count(),1);
       await p.click(tile);
+      assert(await p.isVisible(badge));
       await right('#photo');
       await p.click('#fly [data-act=import]');
       await p.waitForSelector('.alreadySent');
@@ -1941,12 +1998,19 @@ test('Single photo export, Immich history and tags without changing the selectio
       assert.deepEqual(sentTags,['Meer']);
       assert.equal(uploads(),1);
       await p.evaluate(()=>adjust({ev:45}));
+      assert(!await p.isVisible(badge));
       await right('#photo');
       await p.click('#fly [data-act=import]');
       await p.waitForSelector('#fly .deliver:enabled');
       assert.equal(await p.innerText('#fly .deliver'),'Jetzt importieren');
       await confirm();
       assert.equal(uploads(),2);
+      assert(await p.isVisible(badge));
+      assert(await p.locator(tile).evaluate(el=>{
+        const icon=el.querySelector('.immichBadge').getBoundingClientRect();
+        return icon.right<el.querySelector('.modified').getBoundingClientRect().left&&icon.left<el.getBoundingClientRect().left+6;
+      }));
+      await shots(p,'Immich-Filmstreifen');
       await right(tile);
       await p.click('#fly [data-act=import]');
       await p.waitForSelector('.alreadySent');
@@ -1977,6 +2041,12 @@ test('Single photo export, Immich history and tags without changing the selectio
     },root);
     assert(!fs.existsSync(sharePath()));
     await run('single-reopen',async p=>{
+      await p.waitForSelector('#strip .active .immichBadge');
+      assert.equal(uploads(),2);
+      await p.evaluate(()=>setPref('quality',72));
+      assert(!await p.isVisible('#strip .active .immichBadge'));
+      await p.evaluate(()=>setPref('quality',96));
+      await p.waitForSelector('#strip .active .immichBadge');
       await p.click('#photo',{button:'right'});
       await p.click('#fly [data-act=import]');
       await p.waitForSelector('.alreadySent');
@@ -1986,6 +2056,7 @@ test('Single photo export, Immich history and tags without changing the selectio
       await p.click('header [data-act=settings]');
       await p.click('[data-act=disconnect]');
       await p.waitForSelector('[data-act=disconnect]',{state:'detached'});
+      assert.equal(await p.locator('#strip .immichBadge').count(),0);
     },root);
   }finally{api.close();api.closeAllConnections()}
 });

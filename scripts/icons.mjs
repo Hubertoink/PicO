@@ -13,7 +13,7 @@ const names = {
   folder:'folder', folderPlus:'folder-plus', grid:'squares-four', photos:'images',
   magic:'magic-wand', sliders:'sliders-horizontal', upload:'cloud-arrow-up',
   plus:'plus', down:'caret-down', left:'caret-left', right:'caret-right', cross:'x',
-  check:'check', pick:'check-circle', reject:'x-circle', keyboard:'keyboard', info:'info',
+  check:'check', pick:'check-circle', reject:'x-circle', rejectFilled:'x-circle', keyboard:'keyboard', info:'info',
   undo:'arrow-bend-up-left', redo:'arrow-bend-up-right', compare:'square-split-horizontal',
   fit:'corners-out', reset:'arrow-counter-clockwise', crop:'crop', light:'sun', color:'drop',
   fx:'sparkle', analysis:'chart-bar', rotate:'arrow-clockwise', tag:'tag', save:'floppy-disk',
@@ -26,7 +26,7 @@ const names = {
 const icons = {};
 for (const [key, file] of Object.entries(names)) {
   const basic = ['cross','check','plus','left','right','down','undo','redo','reset','rotate','fit'].includes(key);
-  const asset = basic ? 'regular/'+file : 'duotone/'+file+'-duotone';
+  const asset = key.endsWith('Filled') ? 'fill/'+file+'-fill' : basic ? 'regular/'+file : 'duotone/'+file+'-duotone';
   const svg = readFileSync(root+'/assets/'+asset+'.svg','utf8');
   const body = svg.match(/<svg [^>]+viewBox="0 0 256 256"[^>]*>(.*)<\/svg>/s)?.[1];
   if (!body || /<(?!path\b)|\son\w+=/i.test(body)) throw new Error(file);

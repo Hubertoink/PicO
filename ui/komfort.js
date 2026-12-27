@@ -43,6 +43,7 @@ function prefs(){
 }
 function setPref(key,value){
   session.prefs={...prefs(),[key]:value};
+  if(key==='quality')filmUploads.refresh();
   return save();
 }
 function options(values,selected){
@@ -125,14 +126,14 @@ function immichPage(panel){
   }
   address.oninput=check;secret.oninput=updateButton;check();
   if(server)$('[data-act=disconnect]').onclick=()=>credentialAction(async()=>{
-    await invoke('disconnect');server=null;immichPage(panel);
+    await invoke('disconnect');server=null;filmUploads.refresh();immichPage(panel);
   });
   $('#credentials').onsubmit=ev=>{
     ev.preventDefault();
     const args={address:address.value.trim(),key:secret.value,acceptHttp:http.checked};
     secret.value='';updateButton();$('#authError').textContent='Verbindung wird geprüft …';
     credentialAction(async()=>{
-      server=await invoke('connect',args);dlg.close();toast('Immich verbunden · '+(server.tags?'mit Tags':'ohne Tag-Rechte'));
+      server=await invoke('connect',args);filmUploads.refresh();dlg.close();toast('Immich verbunden · '+(server.tags?'mit Tags':'ohne Tag-Rechte'));
     });
   };
 }

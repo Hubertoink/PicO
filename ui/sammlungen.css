@@ -2,12 +2,12 @@
   position:absolute;z-index:1;left:calc(var(--edge) + 61px);
   top:calc((100% - var(--film)) / 2);translate:0 -50%;
   display:flex;flex-direction:column;max-height:calc(100% - var(--film) - 22px);
-  container-type:inline-size;padding:13px 8px 8px;border-radius:var(--round);border:0;color:#edebed
+  container-type:inline-size;padding:13px 8px 0;border-radius:var(--round);border:0;color:#edebed
 }
 #layout.wide #lookShelf,body:not(.editing) #lookShelf{display:none}
 #left[data-view]~#lookShelf{visibility:hidden}
 #shelfTitle,#shelfCards h3{margin:0 6px 11px;font-size:14px;font-weight:600}
-#shelfCards{overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-block:12px;border-radius:10px}
+#shelfCards{overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-block:12px;border-radius:10px 10px 0 0;padding-bottom:8px}
 #shelfCards::-webkit-scrollbar,.savedList::-webkit-scrollbar{display:none}
 #shelfCards section{border:0}
 #personalLibrary .libraryPath{display:block;overflow-wrap:anywhere;margin:8px 0 12px}

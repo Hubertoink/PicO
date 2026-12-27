@@ -74,7 +74,7 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #film>button:hover:enabled{color:white}
 #count{position:absolute;bottom:calc(50% + var(--film) * .37);left:50%;transform:translateX(-50%);pointer-events:none;border-radius:13px;font-size:11px;line-height:20px;background:#131317ca;opacity:0;transition:opacity .15s}
 #film>button:is(:hover,:focus-visible)~#count{opacity:1}
-#rail,#right,#layout:not(.wide) #left{position:absolute;top:calc((100% - var(--film)) / 2);translate:0 -50%;max-height:calc(100% - var(--film) - 10px);border-radius:var(--round)}
+#rail,#layout:not(.wide) #left{position:absolute;top:calc((100% - var(--film)) / 2);translate:0 -50%;max-height:calc(100% - var(--film) - 10px);border-radius:var(--round)}
 #rail{--railRadius:22px;--railPad:4px;left:var(--edge);width:48px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:var(--railPad);z-index:2;border-radius:var(--railRadius)}
 /* Inset the button curve by the padding and the one-pixel outer rim. */
 #rail button{position:relative;width:100%;aspect-ratio:1;min-height:38px;color:#dfdde0;padding:7px;border-radius:calc(var(--railRadius) - var(--railPad) - 1px);background:none;border:none}
@@ -120,7 +120,7 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #grid .tile img{border-radius:9px}
 
 /* Tools, categories, and the LUT gallery */
-#right{--inset:max(5px,calc((100% - var(--film) - 574px) / 2));top:var(--inset);translate:none;max-height:calc(100% - var(--film) - var(--inset) - 5px);right:var(--edge);width:var(--dock);padding:0 15px 8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-top:56px;color:#edebed}
+#right{position:absolute;top:10px;right:var(--edge);width:var(--dock);max-height:calc(100% - 20px);border-radius:var(--round);padding:0 15px 8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-top:56px;color:#edebed}
 .toolTabs{display:flex;gap:3px;position:sticky;top:0;z-index:2;margin:0 -15px 13px;padding:4px 8px 0;border-bottom:1px solid var(--thin);background:#26262980;backdrop-filter:blur(16px)}
 .toolTabs button{flex:1;position:relative;padding:12px 0 13px;color:#cfccd0;border-radius:10px 10px 0 0}
 .toolTabs button[aria-pressed=true]{color:var(--accent)}
@@ -141,9 +141,10 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #right>.outline{margin:9px 0 6px;border-radius:9px}
 #right .ptitle{height:47px;font-size:14px}
 #layout:not(.wide) #right.looksPanel{display:flex;flex-direction:column;overflow:clip;padding-bottom:10px}
+#right.looksPanel:has(#looks){bottom:60px}
 #right.looksPanel>*{flex:none}
 #right.looksPanel #looks,#right.looksPanel #fineControls{flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain}
-#right.looksPanel #looks{align-content:start;min-height:62px}
+#right.looksPanel #looks{flex-grow:1;align-content:start;min-height:62px}
 #right.looksPanel #fineControls{min-height:clamp(86px,25vh - 80px,166px)}
 #fineControls{scrollbar-width:thin;scrollbar-color:#ffffff40 transparent;padding-right:6px;margin-right:-6px}
 #right.looksPanel #fineControls[inert]{height:0;min-height:0;opacity:0;overflow:hidden}
@@ -158,8 +159,7 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #personal{gap:6px}
 #packs{background:#19191c99}
 #personal [aria-expanded=true] svg:last-child{transform:rotate(180deg)}
-#looks{max-height:clamp(163px,28vh,330px);scrollbar-width:none}
-#looks span{border-radius:8px}
+#looks span{border-radius:8px;max-height:clamp(58px,22vh - 116px,96px)}
 #looks small{font-size:11.5px}
 #right .amount{margin:9px 0 0}
 #right .fine{padding-bottom:6px}
@@ -308,13 +308,17 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
   .toolTabs button{padding-block:9px}
   .toolTabs{margin-bottom:8px}
   #hist{height:48px;margin-bottom:5px}
-  #looks{max-height:148px}
   #right.looksPanel #fineControls{min-height:74px}
   #right.looksPanel .templateNote{margin:1px 0 2px}
   #right .ptitle{height:40px}
   #right .amount{margin-top:4px}
   #right .activeLook{margin-bottom:3px}
   #right>.outline{margin-top:3px}
+}
+@media(max-height:850px){
+  #looks{row-gap:8px}
+  #looks small{padding-top:4px}
+  #right.looksPanel .collection{margin-bottom:7px}
 }
 @media(prefers-reduced-motion:no-preference){
   #fly:not([hidden]){animation:dropIn .18s var(--ease)}

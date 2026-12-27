@@ -99,7 +99,8 @@ impl Library {
             CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS overlays(id INTEGER PRIMARY KEY,digest TEXT UNIQUE NOT NULL,
                 name TEXT NOT NULL,collection TEXT NOT NULL,data BLOB NOT NULL,thumb BLOB NOT NULL);
-            CREATE TABLE IF NOT EXISTS deliveries(account TEXT NOT NULL,checksum TEXT NOT NULL,asset TEXT NOT NULL,tags TEXT NOT NULL,PRIMARY KEY(account,checksum));")?;
+            CREATE TABLE IF NOT EXISTS deliveries(account TEXT NOT NULL,checksum TEXT NOT NULL,asset TEXT NOT NULL,tags TEXT NOT NULL,PRIMARY KEY(account,checksum));
+            CREATE TABLE IF NOT EXISTS film_checksums(id TEXT PRIMARY KEY,recipe TEXT NOT NULL,checksum TEXT NOT NULL);")?;
         Ok(Self {
             overlay_cache: Mutex::default(),
             cubes: Mutex::default(),

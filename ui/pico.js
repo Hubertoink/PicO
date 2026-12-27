@@ -115,6 +115,7 @@ function show(){
   mutedTool='';eyePress=null;fullPreview=null;lastTemplate=null;browsePhoto=null;
   const job=++sequence;stroke=null;lookJob++;collection='';
   observer.disconnect();thumbQueue.length=0;
+  filmUploads.reset();
   currentImage=null;$('#picture').style.visibility='hidden';$('#ambience').classList.remove('loaded');
   $('#stage').classList.remove('unavailable');
   compare=false;magnify=1;offset={x:0,y:0};drag=null;mark=null;
@@ -193,6 +194,7 @@ function tile(f,big){
   if(f.missing)el.insertAdjacentHTML('beforeend','<span class="missing">Quelle fehlt</span>');
   if(f.variant)el.insertAdjacentHTML('beforeend','<span class="variantLabel">KI</span>');
   if(changed(f.e))el.insertAdjacentHTML('beforeend','<span class="modified">'+ic('sliders',12)+'</span>');
+  if(!big)filmUploads.bind(el,f);
   return el;
 }
 function renderGrid(){
@@ -394,9 +396,10 @@ function lookPanel(){
   if(!favoritesOnly)collection=current.key;
   const pack=!favoritesOnly&&current.template;
   const preset=activePreset(p.e),expanded=preset&&presetInspector===p;
-  const batchButton='<button data-act="batch" class="outline">'+ic('stack')+(preset?'Auf Auswahl anwenden':'Look auf Auswahl')+'</button>';
   const heading=preset?'<button class="presetToggle" data-act="togglePreset" aria-expanded="'+!!expanded+'">Anpassungen'+ic('down',15)+'</button>':'';
-  if(expanded)return heading+presetAdjustments()+'<button class="presetBrowse" data-act="togglePreset">Farbfilter und Vorlagen'+ic('right',14)+'</button>'+batchButton;
+  if(expanded)return heading+presetAdjustments()+
+    '<button class="presetBrowse" data-act="togglePreset">Farbfilter und Vorlagen'+ic('right',14)+'</button>'+
+    '<button data-act="batch" class="outline">'+ic('stack')+'Auf Auswahl anwenden</button>';
   const options=catalog.map(g=>'<optgroup label="'+g.title+'">'+g.groups.map(s=>
     '<option '+(s.key===collection?'selected':'')+' value="'+esc(s.key)+'">'+(s.template?'Vorlagen · ':'')+esc(s.name)+' ('+s.items.length+')</option>').join('')+'</optgroup>').join('');
   const items=favoritesOnly?all.filter(l=>session.favorites.includes(l.id)):current.items;
@@ -407,8 +410,7 @@ function lookPanel(){
     '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
     (pack&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
     slider(['amount',pack?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
-    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>')+
-    batchButton;
+    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>');
 }
 function toggleFine(){
   const controls=$('#fineControls'),gallery=$('#looks'),button=$('[data-act=fine]');
@@ -782,23 +784,24 @@ async function transfer(){
       $('progress').value=i+1;
     }
     hideMenu();
+    if(!local)filmUploads.refresh(rows);
     showDeliveryToast(local,dest,rows,files.length-rows.length);
   }finally{busy=false;freezeWorkspace(false);fly.inert=false}
 }
 const lookKeys=['look','amount','curve','heat','tint','vibrance','sat','fade','glow','vignette','grain','grain_size','grain_roughness',...toneKeys,...mixKeys,...lutKeys,...creativeKeys,...overlayKeys];
 function batch(){
   const preset=activePreset(p.e),state=p.e.presetState;
+  if(!preset)return;
   for(const f of selected()){
     if(f===p)continue;
-    const next=preset?withPreset(f.e,preset,state.strength,state.tuning):{...f.e,...presetValues(p.e,lookKeys)};
-    if(!preset)delete next.presetState;
+    const next=withPreset(f.e,preset,state.strength,state.tuning);
     if(JSON.stringify(f.e)===JSON.stringify(next))continue;
     const h=historyOf(f);h.past.push(f.e);h.future.length=0;
     if(h.past.length>50)h.past.shift();
     f.e=next;
     thumbs.delete(f.id);
   }
-  save();show();toast(preset?'Preset übertragen':'Look übertragen');
+  save();show();toast('Preset übertragen');
 }
 // Compare luminance gradients and average colours of local previews.
 // These are suggestions. No selection is changed by a similarity score.

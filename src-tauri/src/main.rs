@@ -184,6 +184,27 @@ async fn render_delivery(
     .await
 }
 #[tauri::command]
+async fn immich_badge(
+    data: Data<'_>,
+    id: String,
+    edit: serde_json::Value,
+    account: String,
+    quality: u8,
+) -> Cmd<bool> {
+    let lib = data.inner().clone();
+    let permit = lib
+        .slots
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| e.to_string())?;
+    worker(move || {
+        let _permit = permit;
+        immich::film_badge(&lib, &account, &id, edit, quality)
+    })
+    .await
+}
+#[tauri::command]
 async fn immich_status(
     data: Data<'_>,
     id: String,
@@ -317,6 +338,7 @@ fn main() {
             sharing::copy_image,
             sharing::share_image,
             immich_status,
+            immich_badge,
             deliver,
             rename::rename_photo,
             connect,

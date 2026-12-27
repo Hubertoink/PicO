@@ -1,5 +1,69 @@
 'use strict';
 
+// Check visible thumbnails against local Immich history, one at a time.
+const filmUploads=(()=>{
+  const strip=document.getElementById('strip'),pending=new Set();
+  let cache=new WeakMap(),generation=0,running=false,timer;
+  const key=f=>JSON.stringify([server.account,prefs().quality,f.e]);
+  function display(tile,f,sent){
+    tile.title=f.name+(sent?' · Diese Fassung wurde an Immich übertragen':'');
+    tile.querySelector('.immichBadge')?.remove();
+    if(sent)tile.insertAdjacentHTML('beforeend','<span class="immichBadge" role="img" aria-label="An Immich übertragen"></span>');
+  }
+  const visible=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!target.isConnected)visible.unobserve(target);
+      if(isIntersecting&&target.isConnected)pending.add(target);
+      else pending.delete(target);
+    }
+    schedule();
+  },{root:strip});
+  function schedule(){
+    clearTimeout(timer);
+    if(pending.size)timer=setTimeout(check,450);
+  }
+  async function check(){
+    if(running)return;
+    running=true;
+    try{
+      while(pending.size&&server){
+        if(busy||mark||drag||stroke||painting||jobs){schedule();return}
+        const tile=pending.values().next().value;
+        pending.delete(tile);
+        visible.unobserve(tile);
+        if(!tile.isConnected)continue;
+        const f=tile.querySelector('img').photo,version=key(f),current=generation;
+        try{
+          const sent=await invoke('immich_badge',{id:f.id,account:server.account,quality:prefs().quality,edit:engineEdit(f,f.e)});
+          if(current!==generation||!server||key(f)!==version)continue;
+          cache.set(f,{version,sent});
+          if(tile.isConnected)display(tile,f,sent);
+        }catch{ /* An unavailable source must not interrupt editing. */ }
+      }
+    }finally{running=false}
+  }
+  function bind(tile,f){
+    if(!server||f.missing)return;
+    const saved=cache.get(f);
+    if(saved&&saved.version===key(f))display(tile,f,saved.sent);
+    else visible.observe(tile);
+  }
+  function reset(){
+    generation++;visible.disconnect();pending.clear();clearTimeout(timer);
+  }
+  function refresh(rows=[]){
+    reset();
+    cache=new WeakMap();
+    for(const {f,failed} of rows)if(!failed)cache.set(f,{version:key(f),sent:true});
+    for(const tile of strip.children){
+      const f=tile.querySelector('img').photo;
+      display(tile,f,false);
+      bind(tile,f);
+    }
+  }
+  return {bind,reset,refresh};
+})();
+
 (()=>{
   const strip=document.getElementById('strip');
   let press=null,blockClick=false;

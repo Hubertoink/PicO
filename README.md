@@ -168,7 +168,7 @@ Klicke in **Bearbeiten** oder **Looks** rechts oben auf **Speichern** und vergib
 
 Wähle ein Preset aus der Liste. Mit **Gesamtstärke** stellst du die Wirkung auf dem aktuellen Foto ein. Bei 0 % siehst du den Stand vor der Auswahl, bei 100 % die gespeicherten Werte. Bis 150 % kannst du die Wirkung im Rahmen der einzelnen Regler verstärken. Ein erneuter Klick auf das Preset addiert den Effekt nicht. **Vor dem Preset** kehrt zum Ausgangsstand zurück. In **Looks** kannst du unter **Anpassungen** einzelne Werte ändern. Das gespeicherte Preset bleibt dabei erhalten.
 
-Unter **Looks → Auf Auswahl anwenden** überträgst du das aktive Preset in der gewählten Stärke auf die weiteren markierten Fotos. PicO berechnet die Änderungen für jedes Foto separat. Ohne aktives Preset lässt **Look auf Auswahl** wie bisher Licht und Details der Zielfotos unverändert.
+Unter **Looks → Anpassungen → Auf Auswahl anwenden** überträgst du das aktive eigene Preset in der gewählten Stärke auf die weiteren markierten Fotos. PicO berechnet die Änderungen für jedes Foto separat.
 
 - **Grundlagen → Effekte** regelt die Stärke des Filmkorns. Korngröße und Rauheit verändern die Struktur und Verteilung. Bei Stärke null bleibt das Foto unverändert.
 - **Grundlagen → Licht → Tonwertschutz** dämpft die Wirkung von Belichtung und Kontrast an den hellsten und dunkelsten Stellen. **Tonwertkontrast** bietet eigene Kontrastregler mit verschiebbarem Mittelpunkt für Schatten, Mitteltöne und Lichter. Zusätzlich kannst du Schatten aufhellen oder die Schattierung verändern.

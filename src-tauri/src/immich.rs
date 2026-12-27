@@ -174,6 +174,50 @@ pub fn confirmed_tags(lib: &Library, account: &str, out: &Output) -> Result<Opti
         .transpose()
 }
 
+// Older uploads only stored the exported bytes' checksum. Cache one checksum per
+// photo for the filmstrip. The actual upload check still uses fresh export bytes.
+pub fn film_badge(
+    lib: &Library,
+    account: &str,
+    id: &str,
+    edit: Value,
+    quality: u8,
+) -> Result<bool> {
+    let recipe = hash(serde_json::to_vec(&(
+        env!("CARGO_PKG_VERSION"),
+        quality,
+        &edit,
+    ))?);
+    let cached: Option<String> = {
+        let db = lib.db.lock().unwrap();
+        if !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM deliveries WHERE account=?1)",
+            [account],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Ok(false);
+        }
+        db.query_row(
+            "SELECT checksum FROM film_checksums WHERE id=?1 AND recipe=?2",
+            params![id, recipe],
+            |r| r.get(0),
+        )
+        .optional()?
+    };
+    let checksum = if let Some(checksum) = cached {
+        checksum
+    } else {
+        let out = lib.delivery(id, &serde_json::from_value(edit)?, quality, false)?;
+        let checksum = hash(out.bytes);
+        lib.db.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO film_checksums(id,recipe,checksum) VALUES(?1,?2,?3)",
+            params![id, recipe, checksum],
+        )?;
+        checksum
+    };
+    Ok(previous(lib, account, &checksum)?.is_some())
+}
+
 pub async fn send(
     lib: &Library,
     out: Output,
@@ -296,6 +340,42 @@ mod tests {
         io::{Read, Write},
         net::TcpListener,
     };
+    #[test]
+    fn filmstrip_matches_existing_deliveries_by_account_and_export() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::new(&dir.path().join("db")).unwrap();
+        let bytes = include_bytes!("../../entwurf/fotos/3.jpg");
+        std::fs::write(dir.path().join("3.jpg"), bytes).unwrap();
+        let folder = lib.scan(dir.path()).unwrap();
+        let id = &folder.photos[0].id;
+        let record = |account: &str, digest: String| {
+            lib.db
+                .lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO deliveries VALUES(?1,?2,'asset','[]')",
+                    params![account, digest],
+                )
+                .unwrap();
+        };
+        let sent = |account, edit, quality| film_badge(&lib, account, id, edit, quality).unwrap();
+        assert!(!sent("a", json!({}), 96));
+        record("a", hash(bytes));
+        record("b", hash(b"other"));
+        assert!(sent("a", json!({}), 96));
+        assert!(!sent("b", json!({}), 96));
+        assert!(sent("a", json!({}), 70));
+        let edit = json!({"ev":45});
+        assert!(!sent("a", edit.clone(), 96));
+        let out = lib
+            .output(id, &serde_json::from_value(edit.clone()).unwrap())
+            .unwrap();
+        record("a", hash(out.bytes));
+        assert!(sent("a", edit.clone(), 96));
+        assert!(!sent("a", edit, 70));
+        assert!(sent("a", json!({}), 96));
+    }
+
     #[tokio::test]
     async fn tag_retry_does_not_repeat_upload() {
         assert!(normalize("http://server.local", false).is_err());
