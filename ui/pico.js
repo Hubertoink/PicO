@@ -108,6 +108,7 @@ function bindThumb(im,f){
   if(thumbs.has(f.id))im.src=thumbs.get(f.id);else observer.observe(im);
 }
 function show(){
+  clearDetail();
   lookShelf.hide();
   discardRetouch();
   gradeJob=null;
@@ -570,11 +571,63 @@ function metrics(){
   histogram($('#hist'),stats.bins);
   if($('#metrics'))$('#metrics').innerHTML=[['Mittlere Helligkeit',stats.mean],['Sehr dunkel',stats.dark],['Sehr hell',stats.light]].map(([k,v])=>'<p>'+k+'<b>'+v+'</b></p>').join('');
 }
+// Keep the interactive canvas small. Only the displayed image gains resolution,
+// so mask coordinates, histograms and live slider feedback stay independent of zoom.
+let frame=null,detailTimer,detailLoading=false;
+function clearDetail(){
+  clearTimeout(detailTimer);
+  frame=null;
+  $('#detailPhoto')?.remove();
+}
+function setFrame(photo,edit,review){
+  const {cw,ch}=cropInfo({width:photo.w,height:photo.h},edit||defaults);
+  frame={photo,edit,width:Math.max(1,Math.round(cw)),height:Math.max(1,Math.round(ch)),
+    review,level:1800,wanted:1800};
+}
+function queueDetail(w,h){
+  if(!frame||frame.review)return;
+  const {photo,width,height}=frame;
+  const source=Math.max(photo.w,photo.h);
+  const needed=Math.min(source,Math.max(w/width,h/height)*devicePixelRatio*source);
+  frame.wanted=needed>3600?8192:needed>1800?3600:1800;
+  clearTimeout(detailTimer);
+  if(frame.wanted===1800){
+    $('#detailPhoto')?.remove();
+    frame.level=1800;
+  }else if(!detailLoading&&frame.wanted>frame.level){
+    detailTimer=setTimeout(loadDetail,180);
+  }
+}
+async function loadDetail(){
+  const target=frame;
+  if(!target||target.wanted<=target.level||detailLoading)return;
+  const size=target.wanted;
+  detailLoading=true;
+  try{
+    const img=await getImage(target.photo,size,target.edit);
+    if(target!==frame||target.wanted===1800||target.photo!==p||$('#canvasArea').hidden)return;
+    img.id='detailPhoto';img.alt='';img.draggable=false;
+    $('#detailPhoto')?.remove();
+    $('#photo').after(img);
+    target.level=size;
+  }catch{
+    // The original may be offline while the cached preview is still usable.
+    if(frame===target&&target.wanted>1800){
+      target.level=size;
+      toast('Höhere Auflösung nicht verfügbar. Bitte das Original prüfen.');
+    }
+  }finally{
+    detailLoading=false;
+    if(frame&&frame.photo===p&&frame.wanted>frame.level&&!$('#canvasArea').hidden)
+      detailTimer=setTimeout(loadDetail,180);
+  }
+}
 function fit(){
   const c=$('#photo'),box=$('#stage'),margin=8;
-  if(!box.clientWidth)return;
-  const scale=Math.min((box.clientWidth-margin*2)/c.width,(box.clientHeight-10)/c.height);
-  const w=Math.round(c.width*scale*magnify),h=Math.round(c.height*scale*magnify);
+  if(!box.clientWidth||!box.clientHeight)return;
+  const width=frame?.width||c.width,height=frame?.height||c.height;
+  const scale=Math.min((box.clientWidth-margin*2)/width,(box.clientHeight-10)/height);
+  const w=Math.round(width*scale*magnify),h=Math.round(height*scale*magnify);
   const dx=Math.max(0,(w-box.clientWidth)/2),dy=Math.max(0,(h-box.clientHeight)/2);
   const x=limit(offset.x,-dx,dx),y=limit(offset.y,-dy,dy);
   if(mutedTool!=='crop')offset={x,y};
@@ -584,7 +637,9 @@ function fit(){
   Object.assign($('#picture').style,{width:w+'px',height:h+'px',left:(x+shift)+'px',top:y+'px'});
   // Only use the unused space inside the stage. Never change the photo's scale or centre.
   if(mode()==='looks'&&currentImage)lookShelf.fit((box.clientWidth-w)/2+x+shift);
-  $('#zoomText').textContent=Math.round(100*scale*magnify)+' %';
+  $('#zoomText').textContent=Math.round(100*scale*magnify*devicePixelRatio)+' %';
+  if(frame)frame.oneToOne=1/(scale*devicePixelRatio);
+  queueDetail(w,h);
   $('#stage').classList.toggle('move',magnify>1||group==='crop'&&mode()==='edit');
   positionLayerBox();
 }
@@ -592,6 +647,7 @@ let painting=false,pending=false,fullPreview=null,editRevision=0;
 async function paint(){
   cancelAnimationFrame(paintRequest);
   if(!currentImage||$('#canvasArea').hidden)return;
+  clearDetail();
   if(compare||mutedTool)$('#layerBox').hidden=true;
   if(drag?.layer&&drag.moved&&drawPlacement())return;
   if(painting){pending=true;return}
@@ -626,6 +682,7 @@ async function paint(){
     $('#before').hidden=!compare&&!omit;
     $('[data-act="compare"]').setAttribute('aria-pressed',compare);
     $('#guides').hidden=group!=='crop'||compare||!!omit||mode()!=='edit';
+    setFrame(f,original?null:edit,review);
     fit();overlay();
   }catch(err){
     if(stillCurrent()){$('#picture').style.visibility='hidden';$('#stage').classList.add('unavailable');toast(String(err))}

@@ -769,6 +769,76 @@ test('Overlay stack / global import, independent edits, order, export and restor
     assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
   },root);
 });
+test('Photo zoom / touchpad anchor, 6K detail, edited crop and fit',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/zoom-')),dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  await run('zoom',async page=>{
+    // At 1:1, single-pixel stripes must still resolve. An enlarged 1800px preview cannot do this.
+    const data=await page.evaluate(()=>{
+      const c=surface(6240,4160),ctx=c.getContext('2d');
+      ctx.fillStyle='#777';ctx.fillRect(0,0,c.width,c.height);
+      for(let x=3072;x<3168;x++){
+        ctx.fillStyle=x%2?'white':'black';ctx.fillRect(x,2032,1,96);
+      }
+      return c.toDataURL('image/jpeg',.98).split(',')[1];
+    });
+    fs.writeFileSync(path.join(dir,'Detail.jpg'),Buffer.from(data,'base64'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.click('#welcome [data-act=open]');
+    await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');
+    const initial=await page.evaluate(()=>{
+      const rect=$('#picture').getBoundingClientRect();
+      const x=rect.x+.6*rect.width,y=rect.y+.6*rect.height;
+      const layout=()=>[innerWidth,innerHeight,$('header').offsetHeight,$('#right').offsetWidth,visualViewport.scale];
+      const before=layout();
+      picoPinch('begin',1,x,y);
+      picoPinch('update',1.5,x,y);
+      picoPinch('update',2.5,x,y);
+      picoPinch('end',1,x,y);
+      const enlarged=$('#picture').getBoundingClientRect();
+      return {before,after:layout(),magnify,x:(x-enlarged.x)/enlarged.width,y:(y-enlarged.y)/enlarged.height};
+    });
+    assert.deepEqual(initial.before,initial.after);
+    assert.equal(initial.magnify,2.5);
+    assert(Math.abs(initial.x-.6)<.002&&Math.abs(initial.y-.6)<.002);
+    await page.waitForFunction(()=>$('#detailPhoto')?.naturalWidth===3600);
+    await page.click('#zoom');
+    await page.getByText('100 % · 1:1',{exact:true}).click();
+    await page.waitForFunction(()=>$('#detailPhoto')?.naturalWidth===6240);
+    assert.equal(await page.innerText('#zoomText'),'100 %');
+    const contrast=await page.evaluate(()=>{
+      const detail=$('#detailPhoto'),ctx=surface(2,1).getContext('2d');
+      ctx.drawImage(detail,3120,2080,2,1,0,0,2,1);
+      const rgba=ctx.getImageData(0,0,2,1).data;
+      return [rgba[4]-rgba[0],Math.round(detail.getBoundingClientRect().width*devicePixelRatio),p.e.zoom];
+    });
+    assert(contrast[0]>220);
+    assert.deepEqual(contrast.slice(1),[6240,100]);
+    await page.evaluate(()=>adjust({ev:75,zoom:200}));
+    await page.waitForFunction(()=>$('#detailPhoto')?.naturalWidth===3120,null,{timeout:20000});
+    assert(await page.evaluate(()=>{
+      const ctx=surface(1,1).getContext('2d');
+      ctx.drawImage($('#detailPhoto'),20,20,1,1,0,0,1,1);
+      return ctx.getImageData(0,0,1,1).data[0]>170;
+    }));
+    await page.evaluate(()=>{
+      const {x,y,width,height}=$('#picture').getBoundingClientRect();
+      picoPinch('begin',1,x+width/2,y+height/2);
+      picoPinch('update',.05,0,0);
+      picoPinch('end',1,0,0);
+      picoPinch('begin',1,30,20);
+      picoPinch('update',4,30,20);
+      picoPinch('end',1,30,20);
+    });
+    // Even at fit, a 2x crop may still need more than the small preview.
+    assert.deepEqual(await page.evaluate(()=>[magnify,p.e.zoom]),[1,200]);
+    await page.evaluate(()=>undo(false));
+    await page.waitForFunction(()=>!painting&&p.e.zoom===100&&frame?.width===6240);
+    assert.equal(await page.locator('#detailPhoto').count(),0);
+  },root);
+});
+
 test('Windows desktop / project, previews, crop, LUT, export and restore',async()=>{
   console.log('Fixture directory',files);
   let pillColor,placement;

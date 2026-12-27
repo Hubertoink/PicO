@@ -115,7 +115,11 @@ Im selben Menü findest du drei weitere Aktionen.
 
 Der Exportbutton oben rechts gilt weiterhin für die gesamte Auswahl. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
 
-Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt. Der Pfeil am rosa markierten Wert setzt diesen Wert zurück, der Pfeil am Werkzeug den ganzen Bereich. Ein Punkt kennzeichnet Änderungen in geschlossenen Werkzeugen. Bei Tags speichert PicO für jeden Namen einmalig eine zufällig gewählte Pastellfarbe. Die Markierung gilt auch im Raster und in anderen Projekten desselben Benutzerkontos. Immich erhält den Tagtext.
+Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Unter Linux und Omarchy kannst du dafür auch zwei Finger auf dem Touchpad auseinander- oder zusammenziehen. Die Bedienelemente behalten ihre Größe. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt.
+
+Die Prozentanzeige bezieht sich auf die Pixel des aktuellen Bildausschnitts und berücksichtigt die Display-Skalierung. Über **100 % · 1:1** im Zoommenü kannst du Details in Originalgröße prüfen, wenn diese Stufe im Zoombereich liegt. PicO zeigt zuerst eine schnelle Vorschau und lädt bei Bedarf mehr Details aus der Originaldatei nach, bis maximal 8.192 Pixel an der langen Seite. Bei einem 6K-Foto steht damit die volle Auflösung zur Verfügung. Die Exportauflösung bleibt unverändert.
+
+Der Pfeil am rosa markierten Wert setzt diesen Wert zurück, der Pfeil am Werkzeug den ganzen Bereich. Ein Punkt kennzeichnet Änderungen in geschlossenen Werkzeugen. Bei Tags speichert PicO für jeden Namen einmalig eine zufällig gewählte Pastellfarbe. Die Markierung gilt auch im Raster und in anderen Projekten desselben Benutzerkontos. Immich erhält den Tagtext.
 
 Geänderter Zuschnitt · Bereiche und Regler · KI anpassen · Vorschau
 

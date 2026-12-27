@@ -122,12 +122,36 @@ function indicateChanges(){
   $('#right .activeLook')?.classList.toggle('changed',lookChanged);
   $('[data-mode=looks]').classList.toggle('hasEdit',lookChanged);
 }
-function zoomPhoto(ev){
-  if(!ev.ctrlKey||!currentImage||dlg.open||$('#canvasArea').hidden)return;
-  ev.preventDefault();
-  if(drag||stroke)return;
-  const delta=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?500:1);
-  const next=limit(magnify*Math.exp(-limit(delta,-240,240)*.002),1,12);
+function bindZoom(element,zoom){
+  element.addEventListener('wheel',ev=>{
+    if(!ev.ctrlKey)return;
+    ev.preventDefault();
+    const delta=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?500:1);
+    zoom(Math.exp(-limit(delta,-240,240)*.002),ev);
+  },{passive:false});
+  element.addEventListener('pico-pinch',ev=>zoom(ev.detail.factor,ev.detail));
+}
+// GTK supplies cumulative scale and logical widget coordinates. Lock the target
+// and the anchor for one gesture, even when the picture moves under the pointer.
+let pinchTarget=null;
+window.picoPinch=(phase,scale,clientX,clientY)=>{
+  if(phase==='begin'){
+    const target=document.elementFromPoint(clientX,clientY)?.closest('#stage,.wipe');
+    pinchTarget=target?{target,clientX,clientY,photo:currentImage,scale:1}:null;
+    return;
+  }
+  const start=pinchTarget;
+  if(phase!=='update'||!start?.target.isConnected||start.photo!==currentImage){
+    pinchTarget=null;return;
+  }
+  if(!Number.isFinite(scale)||scale<=0)return;
+  const factor=scale/start.scale;
+  start.scale=scale;
+  start.target.dispatchEvent(new CustomEvent('pico-pinch',{detail:{factor,clientX:start.clientX,clientY:start.clientY}}));
+};
+function zoomPhoto(ratio,ev){
+  if(!currentImage||dlg.open||$('#canvasArea').hidden||drag||stroke)return;
+  const next=limit(magnify*ratio,1,12);
   if(next===magnify)return;
   const box=$('#stage').getBoundingClientRect();
   const x=ev.clientX-box.x-box.width/2,y=ev.clientY-box.y-box.height/2;
@@ -137,5 +161,5 @@ function zoomPhoto(ev){
   magnify=next;fit();
   if(openMask()&&paintMode!=='pan')cursor(ev);
 }
-document.getElementById('stage').addEventListener('wheel',zoomPhoto,{passive:false});
+bindZoom(document.getElementById('stage'),zoomPhoto);
 

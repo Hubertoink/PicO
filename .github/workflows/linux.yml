@@ -35,6 +35,8 @@ jobs:
       - run: npm ci
       - name: Test release code
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --release --features custom-protocol
+      - name: Check native GTK touchpad pinch handling
+        run: xvfb-run -a cargo test --locked --manifest-path src-tauri/Cargo.toml --release --features custom-protocol pinch::touchpad_zoom_intercept -- --ignored --exact
       - name: Build AppImage
         run: npm run build -- --bundles appimage
       - name: Launch AppImage in a clean virtual desktop

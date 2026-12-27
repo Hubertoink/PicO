@@ -14,6 +14,8 @@ mod omarchy;
 mod overlay;
 mod people;
 mod photo;
+#[cfg(target_os = "linux")]
+mod pinch;
 mod portable;
 mod rename;
 mod retouch;
@@ -335,6 +337,10 @@ fn main() {
             let home = std::path::PathBuf::from(std::env::var_os("PICO_TEST").expect("PICO_TEST"))
                 .join("data");
             app.manage(Arc::new(Library::new(&home)?));
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                pinch::install(window)?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -148,7 +148,9 @@ function moreActions(){
 }
 
 function zoomMenu(){
-  menu('#zoom','zoom',[[1,'Einpassen'],[1.5,'1,5 ×'],[2,'2 ×'],[3,'3 ×'],[4,'4 ×']].map(([value,label])=>
+  const sizes=[[1,'Einpassen'],[1.5,'1,5 ×'],[2,'2 ×'],[3,'3 ×'],[4,'4 ×']];
+  if(frame?.oneToOne>1&&frame.oneToOne<=12)sizes.splice(1,0,[frame.oneToOne,'100 % · 1:1']);
+  menu('#zoom','zoom',sizes.map(([value,label])=>
     '<button class="menuRow" data-scale="'+value+'">'+label+(magnify===value?ic('check',16):'')+'</button>').join(''));
 }
 function backgroundOptions(){

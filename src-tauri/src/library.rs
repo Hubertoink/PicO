@@ -376,26 +376,44 @@ impl Library {
     }
     pub fn preview(&self, id: &str, size: u32) -> Result<Vec<u8>> {
         ensure!(
-            valid_id(id) && matches!(size, 420 | 1800),
+            valid_id(id) && matches!(size, 420 | 1800 | 3600 | 8192),
             "Ungültige Vorschau"
         );
+        let detail = size > 1800;
         let path = self.cache.join(format!("{id}-{size}.jpg"));
-        if let Ok(bytes) = fs::read(&path) {
-            return Ok(bytes);
+        if !detail {
+            if let Ok(bytes) = fs::read(&path) {
+                return Ok(bytes);
+            }
         }
         let (bytes, _, _) = self.source(id)?;
+        // Avoid a lossy intermediate JPEG when the source fits the detail level.
+        // The webview and the edit renderer both apply the original EXIF orientation.
+        if detail && bytes.starts_with(&[0xff, 0xd8]) && bytes.len() <= 64 * 1024 * 1024 {
+            let (w, h) = image::ImageReader::with_format(
+                std::io::Cursor::new(&bytes),
+                image::ImageFormat::Jpeg,
+            )
+            .into_dimensions()?;
+            if w.max(h) <= size {
+                return Ok(bytes);
+            }
+        }
         let (img, icc) = photo::decode(&bytes)?;
         let resized = if img.width().max(img.height()) > size {
             img.thumbnail(size, size)
         } else {
             img
         };
-        let jpg = photo::jpeg(
-            &resized.into_rgb8(),
-            if size == 420 { 86 } else { 94 },
-            vec![],
-            icc,
-        )?;
+        let quality = match size {
+            420 => 86,
+            1800 => 94,
+            _ => 97,
+        };
+        let jpg = photo::jpeg(&resized.into_rgb8(), quality, vec![], icc)?;
+        if detail {
+            return Ok(jpg);
+        }
         if let Ok(mut tmp) = NamedTempFile::new_in(&self.cache) {
             if tmp.write_all(&jpg).is_ok() {
                 let _ = tmp.persist_noclobber(path);

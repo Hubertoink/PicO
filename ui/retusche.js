@@ -138,13 +138,10 @@ function initComparison(preview,result){
     for(const image of $$('.wipe img'))image.style.transform='translate('+tx+'px,'+ty+'px) scale('+next+')';
     $('#reviewZoom').textContent=next===1?'Strg + Mausrad':'Einpassen · '+next.toLocaleString('de-DE',{maximumFractionDigits:1})+'×';
   };
-  wipe.addEventListener('wheel',ev=>{
-    if(!ev.ctrlKey)return;
-    ev.preventDefault();
+  bindZoom(wipe,(factor,ev)=>{
     const box=wipe.getBoundingClientRect();
-    const delta=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?500:1);
-    zoom(limit(scale*Math.exp(-limit(delta,-240,240)*.002),1,12),ev.clientX-box.x,ev.clientY-box.y);
-  },{passive:false});
+    zoom(limit(scale*factor,1,12),ev.clientX-box.x,ev.clientY-box.y);
+  });
   $('#reviewZoom').onclick=()=>zoom(scale===1?2:1,wipe.clientWidth/2,wipe.clientHeight/2);
   const observer=new ResizeObserver(()=>{if(wipe.isConnected&&scale>1)zoom(1,0,0)});
   observer.observe(wipe);
