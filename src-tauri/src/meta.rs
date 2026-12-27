@@ -3,7 +3,7 @@
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use image::metadata::Orientation;
 
-fn jpeg_segment<'a>(mut bytes: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
+fn jpeg_segment<'a>(mut bytes: &'a [u8], prefix: &[u8], partial: bool) -> Option<&'a [u8]> {
     bytes = bytes.strip_prefix(&[255, 216])?;
     while bytes.first() == Some(&255) {
         bytes = &bytes[1..];
@@ -16,16 +16,23 @@ fn jpeg_segment<'a>(mut bytes: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
         }
         bytes = &bytes[1..];
         let size = u16::from_be_bytes(bytes.get(..2)?.try_into().ok()?) as usize;
-        let seg = bytes.get(2..size)?;
+        let end = if partial { size.min(bytes.len()) } else { size };
+        let seg = bytes.get(2..end)?;
         if kind == 0xe1 && seg.starts_with(prefix) {
             return Some(&seg[prefix.len()..]);
         }
-        bytes = &bytes[size..];
+        bytes = bytes.get(size..)?;
     }
     None
 }
 pub fn jpeg_exif(bytes: &[u8]) -> Option<&[u8]> {
-    jpeg_segment(bytes, b"Exif\0\0")
+    jpeg_segment(bytes, b"Exif\0\0", false)
+}
+
+// For card scans only. A complete DateTimeOriginal can precede a large embedded thumbnail.
+pub fn jpeg_original_time(header: &[u8]) -> Option<NaiveDateTime> {
+    let meta = Meta::parse(jpeg_segment(header, b"Exif\0\0", true)?);
+    NaiveDateTime::parse_from_str(&meta.text(0x9003), "%Y:%m:%d %H:%M:%S").ok()
 }
 
 #[derive(Clone, Debug)]
@@ -248,7 +255,7 @@ fn coordinates(b: &[u8]) -> Option<[f64; 2]> {
 }
 fn city(bytes: &[u8]) -> Option<String> {
     use quick_xml::{events::Event, Reader};
-    let data = jpeg_segment(bytes, b"http://ns.adobe.com/xap/1.0/\0")?;
+    let data = jpeg_segment(bytes, b"http://ns.adobe.com/xap/1.0/\0", false)?;
     let mut xml = Reader::from_reader(data);
     let mut in_city = false;
     loop {
@@ -348,9 +355,23 @@ mod tests {
             }],
         };
         let photo = image::RgbImage::from_pixel(6240, 4160, image::Rgb([156, 73, 102]));
-        let encoded = crate::photo::jpeg(&photo, 94, camera.encode(6240, 4160), vec![]).unwrap();
+        let mut metadata = camera.encode(6240, 4160);
+        metadata.resize(16384, 0);
+        let encoded = crate::photo::jpeg(&photo, 94, metadata, vec![]).unwrap();
         drop(photo);
         assert!(swapped(jpeg_exif(&encoded).unwrap()));
+        // A card scan may stop immediately after DateTimeOriginal. Export still needs the entire segment.
+        let start = encoded
+            .windows(20)
+            .position(|w| w == b"2026:03:07 09:11:12\0")
+            .unwrap();
+        let prefix = &encoded[..start + 20];
+        assert!(jpeg_original_time(&encoded[..start]).is_none());
+        assert_eq!(
+            jpeg_original_time(prefix).unwrap().to_string(),
+            "2026-03-07 09:11:12"
+        );
+        assert!(jpeg_exif(prefix).is_none());
         let edit: crate::photo::Edit =
             serde_json::from_str(r#"{"ratio":2,"look":3,"grain":21}"#).unwrap();
         let rendered = crate::photo::render(encoded, &edit, None).unwrap();

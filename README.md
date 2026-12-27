@@ -28,17 +28,19 @@ Alternativ kannst du die Datei mit `chmod +x PicO-x86_64.AppImage` ausführbar m
 ## Neue Fotos von der Kamera
 
 1. Schließe die Kamera mit einem Datenkabel an und schalte sie für die Bildübertragung ein. Klicke beim Start auf **Kamera** oder auf dem Arbeitstisch links auf **Kamera abgleichen**.
-2. PicO zeigt die Zahl der neuen Fotos an. Wähle alle neuen oder nur die jüngsten Aufnahmen. Über den Stift kannst du den Speicherort ändern. Standardmäßig legt PicO für jeden Abgleich einen neuen Ordner mit Datum und Uhrzeit unter **Bilder/PicO** an. Das Ziel bleibt gespeichert.
+2. PicO gruppiert die Fotos nach Aufnahmetag und wählt alle neuen Aufnahmen vor. Pro Tag siehst du die Gesamtzahl, wie viele neu sind und wie viele du ausgewählt hast. Mit dem Häkchen wählst du einen ganzen Tag aus oder ab. Klicke auf das Datum, um einzelne Dateien nach Name und Uhrzeit auszuwählen. Über **Keine** kannst du von vorn anfangen, über **Alle neuen** die Vorauswahl wiederherstellen. Mit dem Stift änderst du den Speicherort. PicO merkt sich das Ziel und legt für jeden Abgleich einen eigenen Ordner an, standardmäßig unter **Bilder/PicO**.
 3. Klicke auf **Fotos kopieren**. Während des Kopierens füllt sich die Anzeige von unten. Der Verlauf mit der Körnung aus [Toolcraft](ui/Toolcraft-LICENSE.txt) zeigt den Fortschritt zusammen mit der Fotozahl und dem Prozentwert. Nach dem Kopieren öffnet PicO die lokale Serie als eigenen Arbeitstisch. Du kannst die Kamera jetzt trennen. Falls die Übertragung abbricht, bleiben erfolgreich geprüfte Kopien erhalten. Über **Letzten Import öffnen** gelangst du wieder zur letzten Serie.
 4. Sortiere mit **X** aus. Fahre in der Ordneransicht über **Aussortiert** und klicke auf den Papierkorb. PicO fragt vor dem gemeinsamen Verschieben noch einmal nach. Im Editor geht das einzeln mit **Entf** oder über **… → In den Papierkorb**. Die zugehörigen Bearbeitungen in PicO werden entfernt. Originale auf der Kamera und bereits hochgeladene Immich-Fotos bleiben erhalten.
 5. Markiere deine Favoriten mit **A**. Über **Exportieren → In Immich importieren** sendest du die Auswahl in voller Auflösung. Bei bearbeiteten Bildern wird die bearbeitete Fassung übertragen. Sichere die unveränderten Originale bei Bedarf separat.
 
-Der Abgleich läuft in eine Richtung und startet erst auf deinen Klick. PicO erkennt bekannte Fotos am Pfad in DCIM, an Dateigröße und Zeitstempel. Beim Kopieren prüft es zusätzlich den Inhalt über SHA-256. Der Verlauf gehört zum jeweiligen Benutzerkonto und Rechner. Auch umbenannte oder in den Papierkorb verschobene Importe bleiben als bekannt markiert. Bereits vor dem ersten PicO-Abgleich von Hand kopierte Dateien sind nicht automatisch im Verlauf. JPEG, PNG und WebP werden unterstützt. Videos und RAW-Dateien bleiben auf der Karte.
+Bei JPEGs auf der Speicherkarte bevorzugt PicO das Aufnahmedatum aus den EXIF-Daten. Sonst verwendet es den Zeitstempel der Datei oder der USB-Kamera. Fehlt auch dieser, erscheint das Foto unter **Ohne Datum**.
+
+Der Abgleich läuft in eine Richtung und startet erst auf deinen Klick. PicO erkennt bekannte Fotos am Pfad in DCIM, an Dateigröße und Zeitstempel. Beim Kopieren prüft es zusätzlich den Inhalt über SHA-256. Der Verlauf gehört zum jeweiligen Benutzerkonto und Rechner. Auch umbenannte oder in den Papierkorb verschobene Importe bleiben als bekannt markiert. Wenn du bekannte Fotos auswählst, zeigt PicO vorab an, wie viele davon erneut in den neuen Ordner kopiert werden. Frühere Kopien bleiben erhalten. Bereits vor dem ersten PicO-Abgleich von Hand kopierte Dateien sind nicht automatisch im Verlauf. JPEG, PNG und WebP werden unterstützt. Videos und RAW-Dateien bleiben auf der Karte.
 
 <details>
 <summary>Vorschau des Kameraabgleichs</summary>
 
-![Kameraabgleich mit Anzahl neuer Aufnahmen, Speicherort und Auswahl der neuesten Fotos](docs/kamera.jpg)
+![Kameraabgleich mit Tagesübersicht, einzeln ausgewählten Aufnahmen und Speicherort](docs/kamera.jpg)
 
 </details>
 

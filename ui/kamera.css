@@ -46,6 +46,26 @@
 .cameraCount{justify-content:space-between;margin:9px 4px 12px}
 .cameraCount strong{font-weight:550}
 #fly[data-menu=camera] select{color:#e8e8ed;background:#333337;border:1px solid var(--thin);padding:6px;border-radius:7px;max-width:100%;font-size:12px}
+#fly[data-menu=camera]:has(#cameraDays){width:370px}
+#cameraDays{margin:0 0 12px;max-height:clamp(124px,calc(100dvh - 446px),308px);overflow:auto;overscroll-behavior:contain;scrollbar-width:none;background:#0002;border-radius:11px}
+.cameraDay+.cameraDay{border-top:1px solid var(--line)}
+.cameraDayHead,.cameraDayHead button,.cameraFiles label{display:flex;align-items:center;gap:10px}
+.cameraDayHead{padding-left:12px}
+.cameraDayHead:hover,.cameraFiles label:hover{background:#ffffff08}
+#cameraDays input{flex:none;margin:0;width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.cameraDayHead button{flex:1;min-width:0;text-align:left;justify-content:start;padding:9px 12px 9px 0;font-weight:550;line-height:1.4}
+.cameraDayHead button:hover:enabled{background:none}
+.cameraDayHead small,.cameraFiles small,.cameraFiles time{color:var(--muted);font-size:11.5px;font-weight:400}
+.cameraDayHead small{display:block;margin-top:1px}
+.cameraDayHead output{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.cameraDayHead input:is(:checked,:indeterminate)+button output{color:var(--accent)}
+.cameraDayHead button[aria-expanded=true] svg{transform:rotate(180deg)}
+.cameraFiles{padding:2px 6px 6px}
+.cameraFiles label{padding:7px 8px 7px 24px;cursor:pointer;font-size:12px;border-radius:7px}
+.cameraFiles label span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cameraFiles time{font-variant-numeric:tabular-nums}
+#fly #cameraNote{margin:9px 4px 5px}
+#fly #cameraSync{font-variant-numeric:tabular-nums}
 #fly .cameraTarget{width:100%;padding:10px 11px;background:#ffffff09;text-align:left;border-radius:9px;font-size:12px}
 #fly .cameraTarget:hover{background:#ffffff12}
 .cameraTarget small{margin-bottom:3px}

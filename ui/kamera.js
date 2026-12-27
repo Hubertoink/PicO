@@ -9,7 +9,7 @@ function cameraBusy(value){
   $('#welcome').inert=value;
 }
 const fileCount=n=>n+(n===1?' Foto':' Fotos');
-const compactSize=n=>n?(n/1048576).toLocaleString('de-DE',{maximumFractionDigits:0})+' MB':'';
+const compactSize=n=>n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toLocaleString('de-DE',{maximumFractionDigits:1})+' MB';
 function cameraError(err){
   cameraPopup(menuTitle('Kamera')+'<p class="cameraWarning">'+esc(err)+'</p>'+cameraTools());
   bindCameraTools();
@@ -21,6 +21,97 @@ function cameraTools(){
 function bindCameraTools(){
   $('#chooseCard').onclick=()=>cameraMenu('card');
   $('#detectCamera').onclick=()=>cameraMenu('detect');
+}
+const cameraDestination=path=>path.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ');
+async function changeCameraTarget(){
+  if(busy)return;
+  const button=$('#cameraTarget');
+  cameraBusy(true);
+  try{
+    const {target}=await invoke('camera_devices',{action:'target'});
+    button.title=target;
+    button.querySelector('#cameraPath').textContent=cameraDestination(target);
+  }catch(err){toast(String(err))}
+  finally{cameraBusy(false)}
+}
+function cameraSelection(summary){
+  const {shots,fresh,token}=summary,list=$('#cameraDays'),picker=$('#cameraLimit');
+  const selected=shots.map(s=>!s.known);
+  const days=[],format=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+  shots.forEach((shot,i)=>{
+    if(days.at(-1)?.day!==shot.day)days.push({day:shot.day,ids:[],newCount:0});
+    const group=days.at(-1);
+    group.ids.push(i);
+    if(!shot.known)group.newCount++;
+  });
+  list.innerHTML=days.map(({day,ids,newCount},i)=>{
+    const date=day?format.format(new Date(day+'T12:00:00')):'Ohne Datum';
+    const info=fileCount(ids.length)+' · '+(newCount?newCount+' neu':ids.length===1?'bekannt':'alle bekannt');
+    return '<div class="cameraDay"><div class="cameraDayHead">'+
+      '<input type="checkbox" data-day="'+i+'" aria-label="'+date+' · '+info+'">'+
+      '<button data-expand="'+i+'" aria-expanded="false" aria-controls="dayFiles'+i+'">'+
+      '<span>'+date+'<small>'+info+'</small></span><output></output>'+ic('down',15)+'</button></div>'+
+      '<div class="cameraFiles" id="dayFiles'+i+'" hidden></div></div>';
+  }).join('');
+  const boxes=[...list.querySelectorAll('[data-day]')];
+  const totals=[...list.querySelectorAll('output')];
+  const sync=$('#cameraSync');
+  function update(){
+    let count=0,bytes=0,repeats=0;
+    days.forEach(({ids},i)=>{
+      let n=0;
+      for(const id of ids)if(selected[id]){
+        n++;bytes+=shots[id].size;
+        if(shots[id].known)repeats++;
+      }
+      count+=n;
+      boxes[i].checked=n===ids.length;
+      boxes[i].indeterminate=n>0&&n<ids.length;
+      totals[i].textContent=n+' / '+ids.length;
+      totals[i].setAttribute('aria-label',n+' von '+ids.length+' ausgewählt');
+    });
+    for(const box of list.querySelectorAll('[data-shot]'))box.checked=selected[+box.dataset.shot];
+    sync.disabled=!count;
+    sync.innerHTML=ic('download',18)+fileCount(count)+' kopieren'+(bytes?' · '+compactSize(bytes):'');
+    $('#cameraNote').textContent=repeats?fileCount(repeats)+(repeats===1?' wird':' werden')+' erneut kopiert.':
+      'Die Originale bleiben auf der Kamera.';
+    $('#cameraNote').classList.toggle('cameraWarning',!!repeats);
+    if(!count)picker.value='none';
+    else if(!repeats&&count===fresh)picker.value='new';
+    else if(count===shots.length)picker.value='all';
+  }
+  picker.onchange=()=>{
+    const mode=picker.value;
+    let remaining=mode==='new'?fresh:Number(mode)||0;
+    shots.forEach((s,i)=>{
+      selected[i]=mode==='all'||(!s.known&&remaining>0);
+      if(selected[i])remaining--;
+    });
+    update();
+  };
+  list.onchange=({target})=>{
+    picker.value='custom';
+    if(target.hasAttribute('data-day')){
+      for(const id of days[+target.dataset.day].ids)selected[id]=target.checked;
+    }else selected[+target.dataset.shot]=target.checked;
+    update();
+  };
+  // Populate only expanded days. Even a full memory card starts with a short list.
+  list.onclick=({target})=>{
+    const button=target.closest('[data-expand]');
+    if(!button)return;
+    const i=+button.dataset.expand,files=$('#dayFiles'+i);
+    files.hidden=!files.hidden;
+    button.setAttribute('aria-expanded',String(!files.hidden));
+    if(files.hidden){files.replaceChildren();return}
+    files.innerHTML=days[i].ids.map(id=>{
+      const {path,time,known}=shots[id];
+      return '<label title="'+esc(path)+'"><input type="checkbox" data-shot="'+id+'"'+(selected[id]?' checked':'')+'>'+
+        '<span>'+esc(path.split('/').at(-1))+'</span>'+(known?'<small>Bekannt</small>':'')+'<time>'+esc(time)+'</time></label>';
+    }).join('');
+  };
+  sync.onclick=()=>copyCamera(token,shots.map((_,i)=>i).filter(i=>selected[i]));
+  update();
 }
 async function cameraMenu(action,index=0){
   if(busy||!ready)return;
@@ -41,38 +132,35 @@ async function cameraMenu(action,index=0){
       '<b title="'+esc(label)+'">'+esc(name)+'</b>';
     const n=summary?.fresh||0;
     const stats=summary?[
-      summary.total-n+' bekannt',summary.skipped?summary.skipped+' übersprungen':'',compactSize(summary.bytes)
+      fileCount(summary.total),summary.total-n+' bekannt',summary.skipped?summary.skipped+' übersprungen':''
     ].filter(Boolean).join(' · '):'';
     const limits=[1,5,10,25,50].filter(k=>k<n);
-    const destination=dev.target.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ');
+    const destination=cameraDestination(dev.target);
     cameraPopup(menuTitle('Kamera abgleichen')+
       '<div class="cameraSource">'+ic('camera',24)+'<div>'+source+
       (summary?'<small>'+esc(stats)+'</small>':'')+'</div></div>'+
       (notice?'<p class="cameraWarning">'+esc(notice)+'</p>':
       !summary?'<p>Schalte die Kamera ein und verbinde sie per USB. Alternativ kannst du den DCIM-Ordner der Speicherkarte öffnen.</p>':
-      n?'<div class="cameraCount"><strong>'+n+(n===1?' neues Foto':' neue Fotos')+'</strong>'+
-        (limits.length?'<select id="cameraLimit" aria-label="Anzahl der neuesten Fotos"><option value="'+n+'">Alle neuen</option>'+
-          limits.map(k=>'<option value="'+k+'">'+(k===1?'Nur das neueste':'Neueste '+k)+'</option>').join('')+'</select>':'')+'</div>':
-        '<p class="cameraDone">'+ic('pick',18)+(summary.total?'Alles abgeglichen':'Keine unterstützten Fotos in DCIM')+'</p>')+
-      '<button class="cameraTarget" title="'+esc(dev.target)+'" id="cameraTarget">'+ic('folder',18)+'<span><small>Speicherort</small>'+esc(destination)+'</span>'+ic('pencil',15)+'</button>'+
-      (n?'<p>PicO öffnet die Kopien als neuen Arbeitstisch. Auf der Kamera bleibt alles erhalten.</p><button id="cameraSync" class="primary deliver"></button>':'')+
+      !summary.total?'<p class="cameraDone">Keine unterstützten Fotos in DCIM</p>':
+      '<div class="cameraCount">'+(n?'<strong>'+n+(n===1?' neues Foto':' neue Fotos')+'</strong>':'<strong class="cameraDone">Alles abgeglichen</strong>')+
+        '<select id="cameraLimit" aria-label="Fotoauswahl">'+(n?'<option value="new">Alle neuen</option>':'')+
+          (n<summary.total?'<option value="all">Alle Fotos</option>':'')+'<option value="none">Keine</option>'+
+          limits.map(k=>'<option value="'+k+'">'+(k===1?'Nur das neueste':'Neueste '+k)+'</option>').join('')+
+          '<option disabled hidden value="custom">Eigene Auswahl</option></select></div>'+
+      '<div id="cameraDays" role="group" aria-label="Fotos nach Aufnahmetag"></div>')+
+      '<button class="cameraTarget" title="'+esc(dev.target)+'" id="cameraTarget">'+ic('folder',18)+'<span><small>Speicherort</small><span id="cameraPath">'+esc(destination)+'</span></span>'+ic('pencil',15)+'</button>'+
+      (summary?.total?'<p id="cameraNote" role="status"></p><button id="cameraSync" class="primary deliver"></button>':'')+
       (dev.last?'<button id="cameraLast" title="'+esc(dev.last)+'" class="menuRow">'+ic('photos',17)+'Letzten Import öffnen'+ic('right',14)+'</button>':'')+
       cameraTools());
     bindCameraTools();
     if($('#cameraSource'))$('#cameraSource').onchange=e=>cameraMenu('select',+e.target.value);
-    $('#cameraTarget').onclick=()=>cameraMenu('target',index);
+    $('#cameraTarget').onclick=changeCameraTarget;
     if($('#cameraLast'))$('#cameraLast').onclick=async()=>{
       if(busy)return;
       cameraBusy(true);
       try{await openWorkspace(await invoke('camera_last'))}catch(err){cameraError(err)}finally{cameraBusy(false)}
     };
-    if(n){
-      const limit=()=>Number($('#cameraLimit')?.value||n);
-      const syncButton=()=>$('#cameraSync').innerHTML=ic('download',18)+fileCount(limit())+' kopieren';
-      syncButton();
-      if($('#cameraLimit'))$('#cameraLimit').onchange=syncButton;
-      $('#cameraSync').onclick=()=>copyCamera(summary.token,limit());
-    }
+    if($('#cameraDays'))cameraSelection(summary);
   }catch(err){cameraError(err)}finally{cameraBusy(false)}
 }
 
@@ -93,8 +181,9 @@ function setCameraLevel(done,total,name){
   $('#syncProgress').textContent=done===total?'Abgleich abgeschlossen':'Foto '+(done+1)+' von '+total;
   if(name)$('#syncFile').textContent=name;
 }
-async function copyCamera(token,limit){
-  if(busy)return;
+async function copyCamera(token,selection){
+  const limit=selection.length;
+  if(busy||!limit)return;
   cameraBusy(true);
   let stop;
   try{
@@ -109,7 +198,7 @@ async function copyCamera(token,limit){
     stop=await window.__TAURI__.event.listen('camera-progress',({payload:[i,total,name]})=>{
       setCameraLevel(i,total,name);
     });
-    const report=await invoke('camera_sync',{token,limit});
+    const report=await invoke('camera_sync',{token,selection});
     if(!report.stopped&&!report.errors.length){
       $('#cameraStop').disabled=true;
       setCameraLevel(limit,limit);

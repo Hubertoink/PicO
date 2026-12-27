@@ -1270,6 +1270,66 @@ test('AI copy / Delete and menu confirm only the chosen local variant',async()=>
   },root);
 });
 
+test('Camera days / EXIF groups, individual selection, history and deliberate repeat',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/camera-days-')),dcim=path.join(root,'Camera','DCIM','100_FUJI');
+  fs.mkdirSync(dcim,{recursive:true});
+  fs.mkdirSync(path.join(root,'Export'));
+  // All files have the same modification date, but three different DateTimeOriginal values.
+  const names=['24','24','21','20','20'].map((day,i)=>{
+    const name='DSCF000'+(i+1)+'.JPG',jpeg=fs.readFileSync(path.join(photos,i+1+'.jpg'));
+    const exif=Buffer.concat([Buffer.from('45786966000049492a0008000000010069870400010000001a00000000000000010003900200140000002c00000000000000','hex'),
+      Buffer.from('2026:12:'+day+' 14:30:00\0')]);
+    fs.writeFileSync(path.join(dcim,name),Buffer.concat([jpeg.subarray(0,2),Buffer.from([255,225,0,exif.length+2]),exif,jpeg.subarray(2)]));
+    return name;
+  });
+  await run('cameraDays',async p=>{
+    await p.click('#startCamera');
+    await p.waitForSelector('#cameraSync');
+    assert.equal(await p.locator('#cameraDays [data-day]:checked').count(),3);
+    assert.match(await p.innerText('[data-expand="0"]'),/24\. Dez.*2026/);
+    await p.selectOption('#cameraLimit','1');
+    assert.match(await p.innerText('#cameraSync'),/1 Foto kopieren/);
+    await p.selectOption('#cameraLimit','none');
+    assert(await p.isDisabled('#cameraSync'));
+    await p.check('[data-day="1"]');
+    await p.click('[data-expand="0"]');
+    await p.check('[data-shot="0"]');
+    assert(await p.evaluate(()=>document.querySelector('[data-day="0"]').indeterminate));
+    assert.match(await p.innerText('#cameraSync'),/2 Fotos kopieren/);
+    await p.click('#cameraSync');
+    await p.waitForFunction(()=>!busy&&project?.photos.length===2);
+    assert.deepEqual(await p.evaluate(()=>project.photos.map(f=>f.name).sort()),names.slice(1,3));
+    await p.click('#sideCamera');
+    await p.waitForSelector('#cameraSync');
+    assert.match(await p.innerText('#cameraSync'),/3 Fotos kopieren/);
+    assert(!(await p.isChecked('[data-day="1"]')));
+    assert(await p.isChecked('[data-day="2"]'));
+    await p.click('[data-expand="0"]');
+    assert(!(await p.isChecked('[data-shot="0"]')));
+    assert(await p.isChecked('[data-shot="1"]'));
+    await shots(p,'Kamera-Tagesauswahl');
+    await p.setViewportSize({width:1150,height:650});
+    await p.waitForFunction(()=>{
+      const menu=document.querySelector('#fly'),days=document.querySelector('#cameraDays');
+      return menu.getBoundingClientRect().bottom<=innerHeight&&menu.scrollHeight<=menu.clientHeight&&
+        days.scrollWidth<=days.clientWidth&&days.scrollHeight>days.clientHeight;
+    });
+    await p.check('[data-shot="0"]');
+    assert.match(await p.innerText('#cameraNote'),/1 Foto wird erneut kopiert/);
+    await p.selectOption('#cameraLimit','new');
+    assert(!(await p.isChecked('[data-shot="0"]')));
+    await p.selectOption('#cameraLimit','none');
+    await p.check('[data-shot="0"]');
+    await p.click('#cameraTarget');
+    await p.waitForFunction(()=>!busy);
+    assert.match(await p.innerText('#cameraSync'),/1 Foto kopieren/);
+    await p.click('#cameraSync');
+    await p.waitForFunction(()=>!busy&&project.photos.length===1);
+    assert.equal(await p.evaluate(()=>project.photos[0].name),names[1]);
+    assert.deepEqual(fs.readdirSync(dcim).sort(),names);
+  },root);
+});
+
 test('Camera sync / only new photos, batch trash, restart and individual trash',async()=>{
   const dcim=path.join(files,'Camera','DCIM','100_FUJI');
   fs.mkdirSync(dcim,{recursive:true});

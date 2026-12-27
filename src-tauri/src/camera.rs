@@ -9,11 +9,11 @@ use crate::{
     worker, Cmd, Data,
 };
 use anyhow::{bail, ensure, Context, Result};
-use chrono::Local;
+use chrono::{DateTime, Local, NaiveDateTime};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -42,6 +42,23 @@ struct Entry {
     mtime: i64,
 }
 impl Entry {
+    fn capture_time(&self, reader: &Reader) -> Option<NaiveDateTime> {
+        // Never download every photo over PTP just to populate the picker.
+        // The import key still uses the original source timestamp.
+        if let Reader::Card(root) = reader {
+            let jpeg = self.name().rsplit_once('.').is_some_and(|(_, ext)| {
+                ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg")
+            });
+            if jpeg && !root.iter().any(|part| part == "gvfs") {
+                if let Some(time) = card_time(Path::new(&self.locator)) {
+                    return Some(time);
+                }
+            }
+        }
+        (self.mtime > 0)
+            .then(|| DateTime::from_timestamp(self.mtime, 0))?
+            .map(|t| t.with_timezone(&Local).naive_local())
+    }
     fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or_default()
     }
@@ -61,6 +78,22 @@ impl Entry {
             .unwrap_or_default();
         matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp")
     }
+}
+fn card_time(path: &Path) -> Option<NaiveDateTime> {
+    let mut file = fs::File::open(path).ok()?.take(131072);
+    let mut header = [0; 8192];
+    let n = file.read(&mut header).ok()?;
+    let header = &header[..n];
+    if let Some(time) = crate::meta::jpeg_original_time(header) {
+        return Some(time);
+    }
+    let mut header = header.to_vec();
+    file.read_to_end(&mut header).ok()?;
+    let meta = crate::meta::Meta::parse(crate::meta::jpeg_exif(&header)?);
+    // Keep the calendar day recorded on the camera, including trips abroad.
+    [0x9003, 0x9004, 0x132]
+        .into_iter()
+        .find_map(|tag| NaiveDateTime::parse_from_str(&meta.text(tag), "%Y:%m:%d %H:%M:%S").ok())
 }
 enum Reader {
     Card(PathBuf),
@@ -192,8 +225,20 @@ pub struct Camera {
 }
 struct Plan {
     source: Source,
-    keys: Vec<String>,
+    entries: Vec<Planned>,
     token: String,
+}
+struct Planned {
+    key: String,
+    known_digest: Option<String>,
+}
+#[derive(Serialize)]
+struct Shot {
+    path: String,
+    day: String,
+    time: String,
+    size: u64,
+    known: bool,
 }
 #[derive(Serialize)]
 pub struct Devices {
@@ -208,8 +253,7 @@ pub struct Summary {
     total: usize,
     fresh: usize,
     skipped: usize,
-    bytes: u64,
-    latest: String,
+    shots: Vec<Shot>,
 }
 #[derive(Serialize)]
 pub struct Report {
@@ -330,7 +374,9 @@ pub async fn camera_devices(
         })
         .await?;
     }
-    *state.plan.lock().unwrap() = None;
+    if action != "target" {
+        *state.plan.lock().unwrap() = None;
+    }
     let labels = state
         .sources
         .lock()
@@ -362,33 +408,50 @@ fn prepare(lib: &Library, source: Source) -> Result<(Summary, Plan)> {
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
-    let mut fresh = Vec::new();
+    let mut rows = Vec::with_capacity(total);
     for entry in items {
-        if let Some(digest) = seen.get(&entry.key()) {
+        let key = entry.key();
+        let mut known_digest = None;
+        if let Some(digest) = seen.get(&key) {
             // Some camera drivers omit dates. Do not rely on a filename alone.
             if (entry.size > 0 && entry.mtime > 0) || hash(reader.read(&entry)?) == *digest {
-                continue;
+                known_digest = Some(digest.clone());
             }
         }
-        fresh.push(entry);
+        let time = entry.capture_time(&reader);
+        rows.push((time, entry, Planned { key, known_digest }));
     }
-    let mut items = fresh;
-    items.sort_by(|a, b| b.mtime.cmp(&a.mtime).then_with(|| b.path.cmp(&a.path)));
-    let keys = items.iter().map(Entry::key).collect();
+    rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.path.cmp(&a.1.path)));
+    let (shots, entries): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(time, entry, planned)| {
+            (
+                Shot {
+                    path: entry.path,
+                    day: time.map(|t| t.date().to_string()).unwrap_or_default(),
+                    time: time
+                        .map(|t| t.format("%H:%M").to_string())
+                        .unwrap_or_default(),
+                    size: entry.size,
+                    known: planned.known_digest.is_some(),
+                },
+                planned,
+            )
+        })
+        .unzip();
     let token = hash(format!("{:?}", SystemTime::now()));
     let summary = Summary {
         token: token.clone(),
         total,
-        fresh: items.len(),
+        fresh: shots.iter().filter(|s| !s.known).count(),
         skipped: count - total,
-        bytes: items.iter().map(|e| e.size).sum(),
-        latest: items.first().map(|e| e.path.clone()).unwrap_or_default(),
+        shots,
     };
     Ok((
         summary,
         Plan {
             source,
-            keys,
+            entries,
             token,
         },
     ))
@@ -440,7 +503,13 @@ fn new_batch(base: &Path, source: &Source) -> Result<PathBuf> {
     bail!("Kein freier Ordnername")
 }
 
-fn import_one(lib: &Library, reader: &Reader, entry: &Entry, root: &Path) -> Result<bool> {
+fn import_one(
+    lib: &Library,
+    reader: &Reader,
+    entry: &Entry,
+    root: &Path,
+    repeat: Option<&str>,
+) -> Result<bool> {
     let bytes = reader.read(entry)?;
     let digest = hash(&bytes);
     let known: bool = lib.db.lock().unwrap().query_row(
@@ -448,7 +517,12 @@ fn import_one(lib: &Library, reader: &Reader, entry: &Entry, root: &Path) -> Res
         [&digest],
         |r| r.get(0),
     )?;
-    if known {
+    if let Some(expected) = repeat {
+        ensure!(
+            digest == expected,
+            "Kameradatei hat sich geändert. Bitte neu einlesen."
+        );
+    } else if known {
         lib.db.lock().unwrap().execute(
             "INSERT OR REPLACE INTO camera_history(source,digest) VALUES(?1,?2)",
             params![entry.key(), digest],
@@ -532,7 +606,7 @@ fn import_one(lib: &Library, reader: &Reader, entry: &Entry, root: &Path) -> Res
 fn sync_batch(
     lib: &Library,
     plan: Plan,
-    limit: usize,
+    selection: &[usize],
     base: &Path,
     stop: &AtomicBool,
     mut progress: impl FnMut(usize, usize, &str),
@@ -542,7 +616,9 @@ fn sync_batch(
         .try_lock()
         .map_err(|_| anyhow::anyhow!("Ein Import läuft bereits."))?;
     ensure!(
-        limit > 0 && limit <= plan.keys.len(),
+        !selection.is_empty()
+            && selection.last().is_some_and(|&i| i < plan.entries.len())
+            && selection.windows(2).all(|pair| pair[0] < pair[1]),
         "Bitte die Kamera erneut einlesen."
     );
     let mut report = Report {
@@ -561,20 +637,32 @@ fn sync_batch(
             .map(|f| (f.key(), f))
             .collect();
         let root = new_batch(base, &plan.source)?;
-        for (i, key) in plan.keys.into_iter().take(limit).enumerate() {
+        let mut repeated = HashSet::new();
+        for (i, &index) in selection.iter().enumerate() {
             if stop.load(Ordering::Relaxed) {
                 report.stopped = true;
                 break;
             }
-            let Some(entry) = files.remove(&key) else {
+            let item = &plan.entries[index];
+            let Some(entry) = files.remove(&item.key) else {
                 report
                     .errors
                     .push("Die Kamera oder Karte hat sich geändert. Bitte neu einlesen.".into());
                 break;
             };
-            progress(i, limit, entry.name());
-            match import_one(lib, &reader, &entry, &root) {
-                Ok(true) => report.copied += 1,
+            progress(i, selection.len(), entry.name());
+            let repeat = item.known_digest.as_deref();
+            if repeat.is_some_and(|digest| repeated.contains(digest)) {
+                report.duplicates += 1;
+                continue;
+            }
+            match import_one(lib, &reader, &entry, &root, repeat) {
+                Ok(true) => {
+                    report.copied += 1;
+                    if let Some(digest) = repeat {
+                        repeated.insert(digest);
+                    }
+                }
                 Ok(false) => report.duplicates += 1,
                 Err(e) => {
                     report.errors.push(format!("{} · {e:#}", entry.name()));
@@ -603,7 +691,7 @@ pub async fn camera_sync(
     data: Data<'_>,
     state: State<'_, Camera>,
     token: String,
-    limit: usize,
+    selection: Vec<usize>,
 ) -> Cmd<Report> {
     let lib = data.inner().clone();
     let base = target(&lib, &app).map_err(crate::explain)?;
@@ -617,9 +705,16 @@ pub async fn camera_sync(
     let stop = state.stop.clone();
     stop.store(false, Ordering::Relaxed);
     worker(move || {
-        sync_batch(&lib, plan, limit, &base, &stop, |current, total, name| {
-            let _ = app.emit("camera-progress", (current, total, name));
-        })
+        sync_batch(
+            &lib,
+            plan,
+            &selection,
+            &base,
+            &stop,
+            |current, total, name| {
+                let _ = app.emit("camera-progress", (current, total, name));
+            },
+        )
     })
     .await
 }
@@ -858,7 +953,12 @@ mod tests {
             sync_batch(
                 &self.lib,
                 plan,
-                summary.fresh,
+                &summary
+                    .shots
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, s)| (!s.known).then_some(i))
+                    .collect::<Vec<_>>(),
                 &self.dest,
                 &AtomicBool::new(false),
                 |_, _, _| {},
@@ -1020,6 +1120,55 @@ mod tests {
         assert_eq!(t.scan().0.fresh, 0);
     }
     #[test]
+    fn explicit_selection_preserves_history_and_never_overwrites() {
+        let t = Test::new();
+        let card = t.card.join("100_FUJI");
+        fs::write(card.join("A.jpg"), JPG).unwrap();
+        fs::write(
+            card.join("B.jpg"),
+            include_bytes!("../../entwurf/fotos/1.jpg"),
+        )
+        .unwrap();
+        fs::write(
+            card.join("C.jpg"),
+            include_bytes!("../../entwurf/fotos/2.jpg"),
+        )
+        .unwrap();
+        let copy = |plan, ids: &[usize]| {
+            sync_batch(
+                &t.lib,
+                plan,
+                ids,
+                &t.dest,
+                &AtomicBool::new(false),
+                |_, _, _| {},
+            )
+        };
+        for invalid in [vec![], vec![3], vec![1, 1], vec![2, 0]] {
+            assert!(copy(t.scan().1, &invalid).is_err());
+        }
+        assert!(!t.dest.exists());
+        let (s, plan) = t.scan();
+        let selected = [0, 2];
+        let first = copy(plan, &selected).unwrap();
+        assert_eq!(first.copied, 2);
+        let (again, plan) = t.scan();
+        assert_eq!(again.fresh, 1);
+        assert!(again.shots[0].known && !again.shots[1].known && again.shots[2].known);
+        let second = copy(plan, &[2]).unwrap();
+        assert_eq!(second.copied, 1);
+        let folder = second.folder.unwrap();
+        assert_ne!(folder.id, first.folder.unwrap().id);
+        let copied = PathBuf::from(last_batch(&t.lib).unwrap().unwrap());
+        assert!(copied
+            .join(Path::new(&s.shots[2].path).file_name().unwrap())
+            .is_file());
+        assert_eq!(t.sync().copied, 1);
+        assert_eq!(t.scan().0.fresh, 0);
+        assert_eq!(fs::read(card.join("A.jpg")).unwrap(), JPG);
+    }
+
+    #[test]
     fn cancellation_and_corruption_are_retryable() {
         let t = Test::new();
         fs::write(t.card.join("100_FUJI/DSCF0002.JPG"), JPG).unwrap();
@@ -1028,7 +1177,7 @@ mod tests {
         let report = sync_batch(
             &t.lib,
             plan,
-            s.fresh,
+            &(0..s.fresh).collect::<Vec<_>>(),
             &t.dest,
             &AtomicBool::new(true),
             |_, _, _| panic!(),
