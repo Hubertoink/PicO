@@ -8,7 +8,13 @@ const N: usize = 192;
 const AREA: usize = N * N;
 
 pub fn segment(photo: &[u8]) -> Result<String> {
-    let image = image::load_from_memory(photo)?
+    Ok(STANDARD.encode(silhouette(&image::load_from_memory(photo)?)?.0))
+}
+
+pub struct Silhouette(Vec<u8>);
+
+pub fn silhouette(image: &image::DynamicImage) -> Result<Silhouette> {
+    let image = image
         .resize_exact(N as u32, N as u32, image::imageops::FilterType::Triangle)
         .into_rgb8();
     let model = rten::Model::load_static_slice(include_bytes!("../pphumanseg.onnx"))?;
@@ -38,7 +44,21 @@ pub fn segment(photo: &[u8]) -> Result<String> {
         .into_iter()
         .map(|v| ((v - 0.25) * 510.).round() as u8)
         .collect();
-    Ok(STANDARD.encode(matte))
+    Ok(Silhouette(matte))
+}
+
+impl Silhouette {
+    pub fn sample(&self, u: f32, v: f32) -> u8 {
+        let sx = (u * N as f32 - 0.5).clamp(0., (N - 1) as f32);
+        let sy = (v * N as f32 - 0.5).clamp(0., (N - 1) as f32);
+        let (ix, iy) = (sx as usize, sy as usize);
+        let row = |j| {
+            let start = self.0[j * N + ix] as f32;
+            start + sx.fract() * (self.0[j * N + (ix + 1).min(N - 1)] as f32 - start)
+        };
+        let start = row(iy);
+        (start + sy.fract() * (row((iy + 1).min(N - 1)) - start)).round() as u8
+    }
 }
 
 // Invert the projected top-left, top-right and bottom-left corners. This keeps
@@ -64,17 +84,7 @@ pub fn paint(
         det.is_finite() && det.abs() > 1e-8,
         "Ungültige Maskenposition"
     );
-    let sample = |u: f32, v: f32| {
-        let sx = (u * N as f32 - 0.5).clamp(0., (N - 1) as f32);
-        let sy = (v * N as f32 - 0.5).clamp(0., (N - 1) as f32);
-        let (ix, iy) = (sx as usize, sy as usize);
-        let row = |j| {
-            let start = alpha[j * N + ix] as f32;
-            start + sx.fract() * (alpha[j * N + (ix + 1).min(N - 1)] as f32 - start)
-        };
-        let start = row(iy);
-        (start + sy.fract() * (row((iy + 1).min(N - 1)) - start)).round() as u8
-    };
+    let silhouette = Silhouette(alpha);
     mask.par_chunks_mut(w)
         .take(h)
         .enumerate()
@@ -84,7 +94,7 @@ pub fn paint(
                 let dx = i as f32 + 0.5 - x;
                 let (u, v) = ((dx * d - dy * c) / det, (dy * a - dx * b) / det);
                 if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
-                    *px = sample(u, v);
+                    *px = silhouette.sample(u, v);
                 }
             }
         });

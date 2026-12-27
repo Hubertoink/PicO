@@ -37,10 +37,13 @@
   font-weight:650;color:white;border-radius:7px;background:#151419cc;transform:translateY(-1.7cqw)}
 .shelfCard[aria-pressed=true] .shelfCount{color:#141416;background:var(--accent)}
 /* Animate only the clipped image. The diagonal hit areas and scroll range stay fixed. */
+@media(hover:hover){
+  #shelfCards:has(.shelfCard:hover) .shelfCard[aria-pressed=false]:not(:hover) .shelfImage{filter:saturate(.6)}
+}
 @media(prefers-reduced-motion:no-preference){
-  .shelfImage{transition:transform .32s var(--ease);transform-origin:60% 50%}
+  .shelfImage{transition:transform .32s var(--ease),filter .2s ease;transform-origin:60% 50%}
   .shelfCard:focus-visible .shelfImage{transform:scale(1.055)}
 }
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
-  .shelfCard:hover .shelfImage{transform:scale(1.055);transition-delay:60ms}
+  .shelfCard:hover .shelfImage{transform:scale(1.055);transition-delay:60ms,0s}
 }

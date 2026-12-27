@@ -3,11 +3,13 @@
 // Face crops are drawn from the open preview and never written to disk.
 function faceForm(){
   const n=p.e.faces.length;
+  const hint=n?'Zum Verschieben ins Gesicht greifen, zum Vergrößern am Rand ziehen. Ein Klick auf die Vorschau schaltet das Gesicht ein oder aus.':'Erkennung auf diesem Gerät. Mit + kannst du ein Gesicht selbst markieren.';
   return '<div id="faceTools"><button class="outline" id="detectFaces">'+ic('faces',17)+(n?'Neu erkennen':'Gesichter aufhellen')+'</button>'+
     '<button class="outline" id="manualFace" title="Gesicht von Hand markieren" aria-label="Gesicht von Hand markieren" aria-pressed="false">'+ic('plus',17)+'</button></div>'+
-    '<p id="faceStatus" role="status">'+(n?'Zum Verschieben ins Gesicht greifen, zum Vergrößern am Rand ziehen. Ein Klick auf die Vorschau schaltet das Gesicht ein oder aus.':'Erkennung auf diesem Gerät. Mit + kannst du ein Gesicht selbst markieren.')+'</p>'+
+    '<p id="faceStatus" role="status">'+hint+'</p>'+
     (n?'<div id="faceList">'+p.e.faces.map((face,i)=>'<button data-face="'+i+'" title="Gesicht '+(i+1)+'" aria-label="Gesicht '+(i+1)+' aufhellen" aria-pressed="'+!face.off+'"><canvas width="96" height="96"></canvas>'+ic('check',13)+'</button>').join('')+'</div>'+
-      slider(['face_light','Aufhellung',0,100])+slider(['face_size','Bereich',50,175]):'');
+      slider(['face_light','Aufhellung',0,100])+slider(['face_size','Bereich',50,175])+
+      (p.e.faces.some(f=>f.fitted)?'<small class="localHint">Über 100 % reicht die Aufhellung näher an die erkannte Kontur.</small>':''):'');
 }
 function faceHint(x,y,diameter,contour=[]){
   const hint=$('#faceHint'),photo=$('#photo');
@@ -32,7 +34,10 @@ function drawFaceTiles(){
     const ctx=button.querySelector('canvas').getContext('2d');
     ctx.clearRect(0,0,96,96);
     ctx.drawImage(photo,x*photo.width-side/2,y*photo.height-side/2,side,side,0,0,96,96);
-    button.onmouseenter=button.onfocus=()=>faceHint(x,y,face.radius*p.e.face_size/100,scaledOutline(face.points,p.e.face_size/100));
+    button.onmouseenter=button.onfocus=()=>{
+      const scale=faceScale(face,p.e.face_size);
+      faceHint(x,y,face.radius*scale,scaledOutline(face.points,scale));
+    };
     button.onmouseleave=button.onblur=()=>$('#faceHint').hidden=true;
   }
 }
@@ -51,7 +56,7 @@ function initFaceTools(){
       if(!detect.isConnected||photo!==p||edit!==p.e)return;
       if(!found.length){status.textContent='Kein Gesicht erkannt. Markiere es mit + direkt im Bild.';return}
       const {store}=coordinates(p,edit);
-      const faces=found.map(({bounds:[x,y,d],contour})=>store({points:[[x,y],...contour],radius:d}));
+      const faces=found.map(({bounds:[x,y,d],contour})=>store({points:[[x,y],...contour],radius:d,fitted:contour.length>0}));
       adjust({faces,face_light:edit.face_light||50,face_size:100});
     }catch(error){status.textContent=String(error)}
     finally{detect.disabled=add.disabled=false}
@@ -91,15 +96,16 @@ function hitFace(ev,box){
   for(const [index,stored] of p.e.faces.entries()){
     if(stored.off)continue;
     const face=project(stored),[cx,cy]=face.points[0];
-    const d=face.radius*p.e.face_size/100,r=d*short/2;
+    const scale=faceScale(face,p.e.face_size);
+    const d=face.radius*scale,r=d*short/2;
     const dx=(x-cx)*box.width,dy=(y-cy)*box.height/1.16;
     const distance=Math.hypot(dx,dy);
-    const contour=scaledOutline(face.points,p.e.face_size/100);
+    const contour=scaledOutline(face.points,scale);
     const hit=contour.length?contourHit(contour,x,y,box):distance>r+7?null:distance>Math.max(r-7,r*.55)?'edge':'body';
     if(!hit||nearest&&nearest.distance<=distance)continue;
     const resize=hit==='edge';
     const cursor=resize?['ew','nwse','ns','nesw'][(Math.round(Math.atan2(dy,dx)*4/Math.PI)+4)%4]+'-resize':'grab';
-    nearest={index,x:cx,y:cy,d,distance,resize,cursor,contour,points:face.points};
+    nearest={index,x:cx,y:cy,d,distance,resize,cursor,contour,scale,points:face.points};
   }
   return nearest;
 }
@@ -140,10 +146,10 @@ function moveFace(ev){
     x=limit(x+dx/box.width);y=limit(y+dy/box.height);
   }
   const outline=add?[]:scaledOutline(hit.points,d/hit.d,x,y);
-  faceHint(x,y,d,add?[]:scaledOutline([[x,y],...outline],base.face_size/100));
+  faceHint(x,y,d,add?[]:scaledOutline([[x,y],...outline],hit.scale));
   if(add){drag.hit.d=d;return}
   if(!drag.preview&&Math.hypot(dx,dy)<2)return;
-  const region=coordinates(p,base).store({points:[[x,y],...outline],radius:d*100/base.face_size});
+  const region=coordinates(p,base).store({points:[[x,y],...outline],radius:d/hit.scale});
   drag.preview={...base,faces:base.faces.map((f,i)=>i===hit.index?{...f,...region}:f)};
   requestPaint();
 }

@@ -129,6 +129,69 @@ pub struct Face {
     contour: Vec<[f32; 2]>,
 }
 
+// In the eye-aligned crop, look for a brim or hairline between the estimated
+// forehead and the brows. Compare strips, not absolute skin tones.
+fn forehead_edge(x: f32, top: f32, brow: f32, pixel: &impl Fn(f32, f32) -> [u8; 3]) -> f32 {
+    let span = (brow - top).max(0.);
+    let mut limit = top + span * 0.48;
+    if top >= brow + 9. {
+        return limit;
+    }
+    let mut best = 18.;
+    // A low brim can hide the brows themselves. Search slightly past
+    // the brow estimate, but stay above the eye sockets.
+    for step in 0..=28 {
+        let start = top + span * 0.4;
+        let y = start + (brow + 9. - start) * step as f32 / 28.;
+        let mut contrast = [0f32; 5];
+        for (i, diff) in contrast.iter_mut().enumerate() {
+            let u = x + (i as f32 - 2.) * 2.;
+            let above = pixel(u, y - 2.);
+            let below = pixel(u, y + 2.);
+            *diff = (0..3)
+                .map(|c| above[c].abs_diff(below[c]) as f32)
+                .sum::<f32>()
+                / 3.;
+        }
+        contrast.sort_by(f32::total_cmp);
+        if contrast[2] > best {
+            best = contrast[2];
+            limit = limit.max(y + 1.5);
+        }
+    }
+    limit
+}
+
+// Trust the person mask only where it crosses a well-supported face edge.
+// Small, occluded or missed people keep their landmark outline.
+fn trim_background(
+    points: &mut [[f32; 2]],
+    [cx, cy, _]: [f32; 3],
+    person: &crate::people::Silhouette,
+) {
+    for p in points {
+        let [x, y] = *p;
+        let at = |t: f32| [cx + (x - cx) * t, cy + (y - cy) * t];
+        let alpha = |t| {
+            let [u, v] = at(t);
+            person.sample(u, v)
+        };
+        if alpha(1.) >= 128 || alpha(0.75) < 210 {
+            continue;
+        }
+        let (mut lo, mut hi) = (0.75, 1.);
+        for _ in 0..6 {
+            let mid = (lo + hi) * 0.5;
+            if alpha(mid) >= 128 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        *p = at(lo);
+    }
+}
+
 // Align the input square with the eyes. Project only the outer boundary
 // back into the unrotated crop. No internal landmarks leave this function.
 fn outline(
@@ -146,15 +209,20 @@ fn outline(
         let (a, b) = ((u - 128.) * scale, (v - 128.) * scale);
         [x * w + a * cos - b * sin, y * h + a * sin + b * cos]
     };
+    let pixel = |a, b| {
+        let [u, v] = map(a, b);
+        image
+            .get_pixel(
+                (u as u32).min(image.width() - 1),
+                (v as u32).min(image.height() - 1),
+            )
+            .0
+    };
     let mut input = Vec::with_capacity(N * N * 3);
     for j in 0..N {
         for i in 0..N {
-            let [u, v] = map(i as f32 + 0.5, j as f32 + 0.5);
-            let p = image.get_pixel(
-                (u as u32).min(image.width() - 1),
-                (v as u32).min(image.height() - 1),
-            );
-            input.extend(p.0.map(|c| c as f32 / 255.));
+            let p = pixel(i as f32 + 0.5, j as f32 + 0.5);
+            input.extend(p.map(|c| c as f32 / 255.));
         }
     }
     let input = NdTensor::from_data([1, N, N, 3], input);
@@ -170,14 +238,21 @@ fn outline(
     }
     let point = |i: usize| [mesh[[0, 0, 0, 3 * i]], mesh[[0, 0, 0, 3 * i + 1]]];
     let mut contour = Vec::with_capacity(36);
-    // Pull the upper arc partway toward the brows to keep hair and hat
-    // brims out of the strongest part of the mask.
-    let brow = (point(105)[1] + point(334)[1]) * 0.5;
-    for (j, id) in OUTLINE.iter().enumerate() {
-        let [a, mut b] = point(*id);
-        let edge = j.min(36 - j);
-        if edge < 7 {
-            b += (brow - b).max(0.) * 0.56 * (1. - edge as f32 / 7.);
+    let [lx, ly] = point(105);
+    let [rx, ry] = point(334);
+    let mut rim = OUTLINE.map(point);
+    for (j, [a, b]) in rim.iter_mut().enumerate() {
+        if j.min(36 - j) < 7 {
+            let brow = ly + (ry - ly) * ((*a - lx) / (rx - lx).max(1.)).clamp(0., 1.);
+            *b = forehead_edge(*a, *b, brow, &pixel);
+        }
+    }
+    for (j, [a, mut b]) in rim.iter().copied().enumerate() {
+        // Suppress isolated peaks from eyebrow and hair texture.
+        if j.min(36 - j) < 6 {
+            let mut ys = [rim[(j + 35) % 36][1], b, rim[(j + 1) % 36][1]];
+            ys.sort_by(f32::total_cmp);
+            b = ys[1].max(point(OUTLINE[j])[1]);
         }
         let [u, v] = map(a, b);
         if !u.is_finite() || !v.is_finite() || (u - x * w).hypot(v - y * h) > d * w.min(h) {
@@ -199,14 +274,18 @@ pub fn find(data: &[u8]) -> Result<Vec<Face>> {
         return Ok(vec![]);
     }
     let landmarks = rten::Model::load_static_slice(LANDMARKS)?;
+    // One segmentation per detection pass, shared by all faces. A low-confidence
+    // person mask (e.g. a tight crop) must not prevent face detection.
+    let person = crate::people::silhouette(&image).ok();
     let rgb = image.into_rgb8();
     detections
         .into_iter()
         .map(|(bounds, angle)| {
-            Ok(Face {
-                bounds,
-                contour: outline(&landmarks, &rgb, bounds, angle)?,
-            })
+            let mut contour = outline(&landmarks, &rgb, bounds, angle)?;
+            if let Some(person) = &person {
+                trim_background(&mut contour, bounds, person);
+            }
+            Ok(Face { bounds, contour })
         })
         .collect()
 }
@@ -215,7 +294,15 @@ pub fn find(data: &[u8]) -> Result<Vec<Face>> {
 const GRID: usize = 160;
 struct Matte(Vec<f32>);
 impl Matte {
-    fn new(points: &[[f32; 2]], w: f32, h: f32, cx: f32, cy: f32, r: f32) -> Result<Self> {
+    fn new(
+        points: &[[f32; 2]],
+        w: f32,
+        h: f32,
+        cx: f32,
+        cy: f32,
+        r: f32,
+        feather: f32,
+    ) -> Result<Self> {
         ensure!(points.len() == OUTLINE.len(), "Ungültige Gesichtskontur");
         let mut polygon = Vec::new();
         for &[x, y] in points {
@@ -241,7 +328,7 @@ impl Matte {
                 dist2 = dist2.min((x - a - t * dx).powi(2) + (y - b - t * dy).powi(2));
             }
             if inside {
-                let t = (dist2.sqrt() / 0.18).min(1.);
+                let t = (dist2.sqrt() / feather).min(1.);
                 *pixel = t * t * (3. - 2. * t);
             }
         }
@@ -267,6 +354,7 @@ pub fn brighten(
     image: &mut RgbImage,
     faces: &[[f32; 3]],
     contours: &[Vec<[f32; 2]>],
+    feathers: &[f32],
     strength: u8,
 ) -> Result<()> {
     if strength == 0 || faces.is_empty() {
@@ -289,8 +377,13 @@ pub fn brighten(
         );
         let shape = contours.get(index).filter(|points| !points.is_empty());
         let radius = d * w.min(h) * if shape.is_some() { 1.05 } else { 0.64 };
+        let feather = feathers
+            .get(index)
+            .copied()
+            .unwrap_or(0.18)
+            .clamp(0.045, 0.18);
         let matte = shape
-            .map(|points| Matte::new(points, w, h, x * w, y * h, radius))
+            .map(|points| Matte::new(points, w, h, x * w, y * h, radius, feather))
             .transpose()?;
         regions.push((x * w, y * h, radius, matte));
     }
@@ -345,8 +438,8 @@ mod tests {
         let face = [0.5, 0.5, 0.4];
         a[(51, 50)] = image::Rgb([250; 3]);
         let mut b = a.clone();
-        brighten(&mut a, &[face], &[], 60).unwrap();
-        brighten(&mut b, &[face, face], &[], 60).unwrap();
+        brighten(&mut a, &[face], &[], &[], 60).unwrap();
+        brighten(&mut b, &[face, face], &[], &[], 60).unwrap();
         assert_eq!(a, b);
         assert!(a[(50, 50)][0] > 75);
         assert_eq!(a[(0, 0)][0], 52);
@@ -361,11 +454,78 @@ mod tests {
                 [0.5 + a.cos() * 0.1, 0.5 + a.sin() * 0.2]
             })
             .collect();
-        brighten(&mut image, &[[0.5, 0.5, 0.4]], &[points], 60).unwrap();
+        let mut wider = image.clone();
+        let contours = [points];
+        brighten(&mut image, &[[0.5, 0.5, 0.4]], &contours, &[], 60).unwrap();
+        brighten(&mut wider, &[[0.5, 0.5, 0.4]], &contours, &[0.045], 60).unwrap();
+        assert!(wider[(57, 50)][0] > image[(57, 50)][0]);
+        assert_eq!(wider[(63, 50)][0], 52);
         assert!(image[(50, 50)][0] > 75);
         assert!(image[(50, 36)][0] > 52);
         assert_eq!(image[(63, 50)][0], 52);
     }
+    #[test]
+    fn brim_above_brows() {
+        for (brim, skin) in [(25, 82), (198, 71)] {
+            let edge = forehead_edge(120., 40., 90., &|_, y| {
+                if y < 78. {
+                    [brim; 3]
+                } else {
+                    [skin; 3]
+                }
+            });
+            assert!((76.0..81.).contains(&edge));
+        }
+        assert_eq!(forehead_edge(120., 40., 90., &|_, _| [77; 3]), 64.);
+    }
+
+    #[test]
+    fn silhouette_trims_only_background() {
+        let image = image::load_from_memory(include_bytes!("../../tests/astronaut.png")).unwrap();
+        let person = crate::people::silhouette(&image).unwrap();
+        let center = [0.44, 0.22, 0.2];
+        // Locate an actual foreground/background crossing to test the trim.
+        let boundary = (1..100)
+            .find(|i| person.sample(0.44 + *i as f32 * 0.004, 0.22) < 128)
+            .unwrap();
+        let x = 0.44 + (boundary + 1) as f32 * 0.004;
+        let mut points = [[0.44, 0.25], [x, 0.22]];
+        trim_background(&mut points, center, &person);
+        assert_eq!(points[0], [0.44, 0.25]);
+        assert!(points[1][0] < x && person.sample(points[1][0], 0.22) >= 128);
+    }
+
+    #[test]
+    fn detected_face_stops_at_forehead_cover() {
+        let mut photo = image::load_from_memory(include_bytes!("../../tests/astronaut.png"))
+            .unwrap()
+            .into_rgb8();
+        for y in 55..88 {
+            for x in 166..281 {
+                photo[(x, y)] = image::Rgb([57, 50, 64]);
+            }
+        }
+        let jpeg = crate::photo::jpeg(&photo, 95, vec![], vec![]).unwrap();
+        let hits = find(&jpeg).unwrap();
+        assert_eq!(hits.len(), 1);
+        let face = &hits[0];
+        assert_eq!(face.contour.len(), 36);
+        let original = photo.clone();
+        brighten(
+            &mut photo,
+            &[face.bounds],
+            std::slice::from_ref(&face.contour),
+            &[0.045],
+            100,
+        )
+        .unwrap();
+        assert!(photo[(224, 114)][0] > original[(224, 114)][0]);
+        for x in 185..263 {
+            assert_eq!(photo[(x, 86)], original[(x, 86)], "x={x}, {face:?}");
+        }
+        assert_eq!(photo[(221, 193)], original[(221, 193)]);
+    }
+
     #[test]
     fn detector_model() {
         let bytes = include_bytes!("../../tests/astronaut.png");

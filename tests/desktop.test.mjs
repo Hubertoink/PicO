@@ -69,6 +69,7 @@ async function importFiles(p,files){
 }
 async function checkDeckMotion(p){
   await p.emulateMedia({reducedMotion:'no-preference'});
+  const filters=()=>p.locator('#shelfCards .shelfImage').evaluateAll(images=>images.map(img=>getComputedStyle(img).filter));
   const second=p.locator('#shelfCards .shelfCard').nth(1);
   const box=await second.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   await p.evaluate(()=>{
@@ -93,6 +94,10 @@ async function checkDeckMotion(p){
   });
   await p.mouse.move(x,y);
   await p.waitForTimeout(430);
+  const [selected,hovered,...others]=await filters();
+  assert.equal(selected,'none');
+  assert.equal(hovered,'none');
+  assert(others.length>0&&others.every(filter=>filter==='saturate(0.6)'));
   await p.mouse.move(x,y+box.height*.85,{steps:18});
   for(let i=0;i<3;i++){
     await p.mouse.move(x,y-box.height*.8,{steps:3});
@@ -103,6 +108,7 @@ async function checkDeckMotion(p){
   const result=await p.evaluate(()=>window.endDeckCheck());
   console.log('Deck motion',result);
   assert(result.frames>5&&result.drift<0.1&&result.zoom>1.01);
+  assert((await filters()).every(filter=>filter==='none'));
   await p.emulateMedia({reducedMotion:'reduce'});
   await p.mouse.move(x,y);
   assert(await second.evaluate(b=>b.matches(':hover')&&!b.getAnimations({subtree:true}).length));
@@ -265,6 +271,8 @@ test('Collection covers / installed packs and Love Celebration',{skip:!process.e
     await p.evaluate(()=>{setPref('background','blur');applyBackground()});
     await checkDeckMotion(p);
     await shots(p,'Sammlungen-Deck');
+    await p.locator('#shelfCards [data-collection="Analog Film"]').hover();
+    await shots(p,'Sammlungen-Hover');
     const list=p.locator('#shelfCards'),height=await list.evaluate(el=>el.scrollHeight);
     await list.hover();
     const offset=await list.evaluate(el=>el.querySelector('h3').getBoundingClientRect().top-el.getBoundingClientRect().top-135);
@@ -1574,9 +1582,15 @@ test('Local person mask / real model, brush, crop and persistence',async()=>{
     const moved=await contour();
     assert.equal(moved.length,36);
     assert(Math.abs((moved[8][0]-shape[8][0])*box.width-20)<1);
-    await p.locator('#control-face_size').fill('120');
-    const wider=await contour();
-    assert(Math.abs((wider[8][0]-wider[28][0])/(shape[8][0]-shape[28][0])-1.2)<.01);
+    await p.locator('#control-face_size').fill('119');
+    assert.deepEqual(await contour(),moved);
+    assert(await p.evaluate(()=>engineEdit(p,p.e).face_feathers[0]<.18));
+    // Older saved contours must still render as originally edited.
+    const legacy=await p.evaluate(()=>engineEdit(p,{...p.e,faces:p.e.faces.map(({fitted,...old})=>old)}).face_contours[0]);
+    assert(Math.abs((legacy[8][0]-legacy[28][0])/(shape[8][0]-shape[28][0])-1.19)<.01);
+    await p.locator('#control-face_size').fill('80');
+    const smaller=await contour();
+    assert(Math.abs((smaller[8][0]-smaller[28][0])/(shape[8][0]-shape[28][0])-.8)<.01);
     await p.click('[data-reset-group=faces]');
     await p.click('[data-tab=mask]');
     await p.click('[data-act=suggest]');

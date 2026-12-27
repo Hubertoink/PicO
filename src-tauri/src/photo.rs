@@ -25,6 +25,7 @@ pub struct Edit {
     curve_lut: Vec<[u8; 3]>,
     face_regions: Vec<[f32; 3]>,
     face_contours: Vec<Vec<[f32; 2]>>,
+    face_feathers: Vec<f32>,
     face_light: u8,
     amount: f32,
     ev: f32,
@@ -59,6 +60,7 @@ impl Default for Edit {
             curve_lut: Vec::new(),
             face_regions: Vec::new(),
             face_contours: Vec::new(),
+            face_feathers: Vec::new(),
             face_light: 0,
             amount: 80.,
             ev: 0.,
@@ -453,7 +455,13 @@ pub fn render_quality(
             }
         });
     d.details(&mut rgb)?;
-    crate::faces::brighten(&mut rgb, &e.face_regions, &e.face_contours, e.face_light)?;
+    crate::faces::brighten(
+        &mut rgb,
+        &e.face_regions,
+        &e.face_contours,
+        &e.face_feathers,
+        e.face_light,
+    )?;
     e.creative.grade(&mut rgb)?;
     for layer in e.layers() {
         let load = overlay.context("Overlay-Quelle fehlt")?;
