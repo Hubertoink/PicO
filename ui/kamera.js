@@ -34,8 +34,27 @@ async function changeCameraTarget(){
   }catch(err){toast(String(err))}
   finally{cameraBusy(false)}
 }
+// Match unambiguous companions in the same folder only. Both keep their own id and history.
+function rawCompanions(files){
+  const groups=new Map(),pairs=new Map();
+  for(const f of files){
+    if(f.variant||f.missing)continue;
+    const name=f.path||f.location||f.name;
+    if(!f.raw&&!/\.jpe?g$/i.test(name))continue;
+    const stem=name.replace(/\.[^.]+$/,'');
+    if(!groups.has(stem))groups.set(stem,[]);
+    groups.get(stem).push(f);
+  }
+  for(const group of groups.values()){
+    const [a,b]=group;
+    if(group.length===2&&!!a.raw!==!!b.raw){pairs.set(a,b);pairs.set(b,a)}
+  }
+  return pairs;
+}
 function cameraSelection(summary){
   const {shots,fresh,token}=summary,list=$('#cameraDays'),picker=$('#cameraLimit');
+  const pairs=rawCompanions(shots),index=new Map(shots.map((s,i)=>[s,i]));
+  const mate=i=>index.get(pairs.get(shots[i]));
   const selected=shots.map(s=>!s.known);
   const days=[],format=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   shots.forEach((shot,i)=>{
@@ -71,6 +90,11 @@ function cameraSelection(summary){
       totals[i].setAttribute('aria-label',n+' von '+ids.length+' ausgewählt');
     });
     for(const box of list.querySelectorAll('[data-shot]'))box.checked=selected[+box.dataset.shot];
+    for(const box of list.querySelectorAll('[data-pair]')){
+      const id=+box.dataset.pair,other=mate(id);
+      box.checked=selected[id]&&selected[other];
+      box.indeterminate=selected[id]!==selected[other];
+    }
     sync.disabled=!count;
     sync.innerHTML=ic('download',18)+fileCount(count)+' kopieren'+(bytes?' · '+compactSize(bytes):'');
     $('#cameraNote').textContent=repeats?fileCount(repeats)+(repeats===1?' wird':' werden')+' erneut kopiert.':
@@ -84,8 +108,9 @@ function cameraSelection(summary){
     const mode=picker.value;
     let remaining=mode==='new'?fresh:Number(mode)||0;
     shots.forEach((s,i)=>{
-      selected[i]=mode==='all'||(!s.known&&remaining>0);
-      if(selected[i])remaining--;
+      const other=mate(i),shared=other<i&&selected[other];
+      selected[i]=mode==='all'||(!s.known&&(remaining>0||shared));
+      if(selected[i]&&!shared)remaining--;
     });
     update();
   };
@@ -93,6 +118,9 @@ function cameraSelection(summary){
     picker.value='custom';
     if(target.hasAttribute('data-day')){
       for(const id of days[+target.dataset.day].ids)selected[id]=target.checked;
+    }else if(target.hasAttribute('data-pair')){
+      const id=+target.dataset.pair;
+      selected[id]=selected[mate(id)]=target.checked;
     }else selected[+target.dataset.shot]=target.checked;
     update();
   };
@@ -104,11 +132,19 @@ function cameraSelection(summary){
     files.hidden=!files.hidden;
     button.setAttribute('aria-expanded',String(!files.hidden));
     if(files.hidden){files.replaceChildren();return}
-    files.innerHTML=days[i].ids.map(id=>{
+    const row=id=>{
       const {path,time,known}=shots[id];
       return '<label title="'+esc(path)+'"><input type="checkbox" data-shot="'+id+'"'+(selected[id]?' checked':'')+'>'+
         '<span>'+esc(path.split('/').at(-1))+'</span>'+(known?'<small>Bekannt</small>':'')+'<time>'+esc(time)+'</time></label>';
+    };
+    files.innerHTML=days[i].ids.map(id=>{
+      const other=mate(id);
+      if(other==null||shots[other].day!==shots[id].day)return row(id);
+      if(id>other)return '';
+      return '<div class="cameraPair"><label><input type="checkbox" data-pair="'+id+'"><span>RAW + JPEG</span></label>'+
+        row(id)+row(other)+'</div>';
     }).join('');
+    update();
   };
   sync.onclick=()=>copyCamera(token,shots.map((_,i)=>i).filter(i=>selected[i]));
   update();

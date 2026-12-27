@@ -64,6 +64,9 @@
 .cameraFiles label{padding:7px 8px 7px 24px;cursor:pointer;font-size:12px;border-radius:7px}
 .cameraFiles label span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cameraFiles time{font-variant-numeric:tabular-nums}
+.cameraPair{background:#ffffff06;border-radius:8px;margin:3px 0}
+.cameraPair label:first-child{color:var(--accent);font-weight:600}
+.cameraPair label+label{padding-left:42px}
 #fly #cameraNote{margin:9px 4px 5px}
 #fly #cameraSync{font-variant-numeric:tabular-nums}
 #fly .cameraTarget{width:100%;padding:10px 11px;background:#ffffff09;text-align:left;border-radius:9px;font-size:12px}

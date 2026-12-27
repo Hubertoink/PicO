@@ -769,6 +769,82 @@ test('Overlay stack / global import, independent edits, order, export and restor
     assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
   },root);
 });
+test('RAW / Fuji X-M5 pair, develop, JPEG and TIFF export, restart',{skip:!process.env.PICO_RAW_CHECK},async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/raw-ui-')),card=path.join(root,'Camera','DCIM','100_FUJI'),dest=path.join(root,'Export');
+  fs.mkdirSync(card,{recursive:true});fs.mkdirSync(dest);
+  const raf=fs.readFileSync(path.join(process.env.PICO_RAW_CHECK,'7748.RAF'));
+  const start=raf.readUInt32BE(84),jpg=raf.subarray(start,start+raf.readUInt32BE(88));
+  const rawPath=path.join(card,'DSCF0001.RAF');
+  fs.writeFileSync(rawPath,raf);
+  fs.writeFileSync(path.join(card,'DSCF0001.JPG'),jpg);
+  await run('raw',async page=>{
+    await page.click('#startCamera');
+    await page.waitForSelector('#cameraSync');
+    await page.click('[data-expand="0"]');
+    assert.equal(await page.locator('.cameraPair input:checked').count(),3);
+    await shots(page,'RAW-Import');
+    await page.uncheck('[data-pair]');
+    assert(await page.isDisabled('#cameraSync'));
+    await page.check('[data-pair]');
+    await page.click('#cameraSync');
+    await page.waitForSelector('#grid .rawLabel',{timeout:20000});
+    assert.equal(await page.locator('#grid .tile').count(),1);
+    await page.click('#rawPairs');
+    assert.equal(await page.locator('#grid .tile').count(),2);
+    await page.click('#rawPairs');
+    await page.click('#grid [data-go]');
+    await page.waitForSelector('#picture:visible',{timeout:20000});
+    assert.deepEqual(await page.evaluate(()=>[p.raw,p.camera,p.w,p.h]),[true,'X-M5',6240,4160]);
+    const before=await page.evaluate(()=>stats.mean);
+    await page.evaluate(()=>adjust({ev:65,heat:30,tint:-10,darks:20,lights:-15}));
+    await page.waitForFunction(()=>!painting&&!pending&&frame?.edit?.ev===65);
+    assert.notEqual(await page.evaluate(()=>stats.mean),before);
+    await shots(page,'RAW-Entwicklung');
+    const exportFile=async tiff=>{
+      await page.click('#picture',{button:'right'});
+      await page.click('#fly [data-act=export]');
+      if(tiff)await page.check('#exportTiff');
+      await page.click('#fly [data-act=transfer]');
+      await page.waitForFunction(()=>!busy&&document.querySelector('#deliveryToast.success'),null,{timeout:30000});
+    };
+    await exportFile(true);
+    const tif=fs.readFileSync(path.join(dest,'DSCF0001-PicO.tif'));
+    assert.equal(tif.readUInt32LE(0),0x002a4949);
+    const ifd=tif.readUInt32LE(4),tags=new Map();
+    for(let i=0;i<tif.readUInt16LE(ifd);i++){
+      const entry=ifd+2+12*i;
+      tags.set(tif.readUInt16LE(entry),tif.readUInt32LE(entry+8));
+    }
+    assert.deepEqual([tags.get(256),tags.get(257)],[6240,4160]);
+    assert.deepEqual([0,2,4].map(offset=>tif.readUInt16LE(tags.get(258)+offset)),[16,16,16]);
+    await page.evaluate(()=>adjust({look:1,amount:70,ratio:1}));
+    await page.waitForFunction(()=>!painting&&!pending&&frame?.edit?.look===1);
+    await exportFile(false);
+    const exported=fs.readFileSync(path.join(dest,'DSCF0001-PicO.jpg'));
+    assert.equal(exported.readUInt16BE(0),0xffd8);
+    assert(exported.includes(Buffer.from('X-M5')));
+    const sof=exported.indexOf(Buffer.from([0xff,0xc0]));
+    assert(sof>0);
+    assert.deepEqual([exported.readUInt16BE(sof+5),exported.readUInt16BE(sof+7)],[4160,4160]);
+    assert(fs.readFileSync(rawPath).equals(raf));
+  },root);
+  await run('raw-restart',async page=>{
+    await page.waitForSelector('#picture:visible',{timeout:20000});
+    assert.deepEqual(await page.evaluate(()=>[p.raw,p.e.ev,p.e.heat,p.e.look,p.e.ratio]),[true,65,30,1,1]);
+    for(const [name,count] of [['Separate',2],['DSCF0001',1]]){
+      await page.click('#nameButton');
+      await page.fill('#newName',name);
+      await page.click('#renameSubmit');
+      await page.waitForSelector('dialog',{state:'hidden'});
+      assert.equal(await page.locator('#strip .tile').count(),count);
+    }
+    await page.click('[data-mode=grid]');
+    await page.click('#sideCamera');
+    await page.waitForSelector('.cameraDone');
+    assert(await page.isDisabled('#cameraSync'));
+  },root);
+});
+
 test('Photo zoom / touchpad anchor, 6K detail, edited crop and fit',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/zoom-')),dir=path.join(root,'Fotos');
   fs.mkdirSync(dir);

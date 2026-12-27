@@ -247,7 +247,7 @@ impl Library {
         ))
     }
 
-    fn overlay_image(&self, id: i64) -> Result<Arc<RgbaImage>> {
+    pub(crate) fn overlay_image(&self, id: i64) -> Result<Arc<RgbaImage>> {
         let mut cache = self.overlay_cache.lock().unwrap();
         if let Some(index) = cache.iter().position(|(key, _)| *key == id) {
             let entry = cache.remove(index).unwrap();

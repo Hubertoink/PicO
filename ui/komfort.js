@@ -302,9 +302,15 @@ function renameDialog(){
           item.previousName=old;item.name=result;
         }
       }
-      showName();sidebar(false);
-      const tile=$('#strip .active');
-      if(tile){tile.title=result;tile.querySelector('img').alt=result}
+      const nextPairs=rawCompanions(project.photos);
+      if(nextPairs.size!==companions.size||nextPairs.get(f)!==companions.get(f)){
+        if(!project.filter&&!f.raw&&nextPairs.has(f))project.expandPairs=true;
+        show();
+      }else{
+        showName();sidebar(false);
+        const tile=$('#strip .active');
+        if(tile){tile.title=result;tile.querySelector('img').alt=result}
+      }
       await save();dlg.close();
     }catch(err){
       error.textContent=String(err);

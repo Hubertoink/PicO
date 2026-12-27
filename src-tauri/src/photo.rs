@@ -85,6 +85,17 @@ impl Default for Edit {
     }
 }
 impl Edit {
+    // These controls have already been applied in linear light for a RAW source.
+    pub fn take_raw_controls(&mut self) -> [f32; 5] {
+        [
+            &mut self.ev,
+            &mut self.heat,
+            &mut self.develop.tint,
+            &mut self.lights,
+            &mut self.darks,
+        ]
+        .map(|v| std::mem::take(v) / 100.)
+    }
     // Both lists are stored bottom first. Old edits only have the middle layer.
     fn layers(&self) -> impl Iterator<Item = &crate::overlay::Layer> {
         self.overlay_below
@@ -95,6 +106,14 @@ impl Edit {
     }
 
     pub fn changed(&self) -> bool {
+        self.ratio != 0
+            || self.turn != 0
+            || self.angle != 0.
+            || self.zoom != 100.
+            || self.color_changed()
+    }
+
+    fn color_changed(&self) -> bool {
         self.look != 0 && self.amount != 0.
             || !self.curve_lut.is_empty()
             || self.develop.changed()
@@ -103,10 +122,6 @@ impl Edit {
             || self.creative.changed()
             || self.layers().next().is_some()
             || self.face_light > 0 && !self.face_regions.is_empty()
-            || self.ratio != 0
-            || self.turn != 0
-            || self.angle != 0.
-            || self.zoom != 100.
             || [
                 self.ev,
                 self.contrast,
@@ -318,6 +333,28 @@ pub fn render_quality(
     if !e.changed() {
         return Ok(bytes);
     }
+    let (img, icc) = decode(&bytes)?;
+    let meta = Meta::parse(jpeg_exif(&bytes).unwrap_or_default());
+    drop(bytes);
+    let result = process(img, e, cube, overlay)?;
+    let result = result.into_rgb8();
+    jpeg(
+        &result,
+        quality,
+        meta.encode(result.width(), result.height()),
+        icc,
+    )
+}
+
+pub fn process(
+    mut img: DynamicImage,
+    e: &Edit,
+    cube: Option<&Cube>,
+    overlay: Option<&crate::overlay::ImageSource<'_>>,
+) -> Result<DynamicImage> {
+    if !e.changed() {
+        return Ok(img);
+    }
     if e.look >= 8 {
         cube.context("LUT nicht gefunden")?.check()?
     }
@@ -329,9 +366,6 @@ pub fn render_quality(
         (100.0..=300.0).contains(&e.zoom) && e.turn <= 3 && e.ratio <= 5 && e.angle.abs() <= 150.,
         "Ungültiger Ausschnitt"
     );
-    let (mut img, icc) = decode(&bytes)?;
-    let meta = Meta::parse(jpeg_exif(&bytes).unwrap_or_default());
-    drop(bytes);
     img = match e.turn {
         1 => img.rotate90(),
         2 => img.rotate180(),
@@ -350,6 +384,10 @@ pub fn render_quality(
     let y = (((h - ch) * e.y).round() as u32).min(img.height() - height);
     if width != img.width() || height != img.height() {
         img = img.crop_imm(x, y, width, height)
+    }
+    // Preserve native precision on straight crops and quarter turns.
+    if !e.color_changed() {
+        return Ok(img);
     }
     let mut rgb = img.into_rgb8();
     let gain = (e.ev / 100.).exp2();
@@ -469,7 +507,7 @@ pub fn render_quality(
         layer.apply(&mut rgb, Some(&image))?;
     }
     e.creative.render(&mut rgb)?;
-    jpeg(&rgb, quality, meta.encode(width, height), icc)
+    Ok(DynamicImage::ImageRgb8(rgb))
 }
 
 #[cfg(test)]

@@ -49,9 +49,12 @@ impl Entry {
             let jpeg = self.name().rsplit_once('.').is_some_and(|(_, ext)| {
                 ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg")
             });
-            if jpeg && !root.iter().any(|part| part == "gvfs") {
-                if let Some(time) = card_time(Path::new(&self.locator)) {
-                    return Some(time);
+            if !root.iter().any(|part| part == "gvfs") {
+                let path = Path::new(&self.locator);
+                if jpeg || crate::raw::is_raw(path) {
+                    if let Some(time) = card_time(path) {
+                        return Some(time);
+                    }
                 }
             }
         }
@@ -76,20 +79,31 @@ impl Entry {
             .rsplit_once('.')
             .map(|(_, e)| e.to_lowercase())
             .unwrap_or_default();
-        matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp")
+        matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp") || crate::raw::supported(&ext)
     }
 }
 fn card_time(path: &Path) -> Option<NaiveDateTime> {
+    // Read only the header, even for large RAW files. RAF points to a JPEG
+    // with EXIF; NEF, ARW, CR2 and DNG typically start with a TIFF directory.
+    fn exif(header: &[u8]) -> Option<&[u8]> {
+        if header.starts_with(b"FUJIFILMCCD-RAW") {
+            let offset = u32::from_be_bytes(header.get(84..88)?.try_into().ok()?) as usize;
+            header.get(offset..)
+        } else {
+            Some(header)
+        }
+    }
     let mut file = fs::File::open(path).ok()?.take(131072);
     let mut header = [0; 8192];
     let n = file.read(&mut header).ok()?;
     let header = &header[..n];
-    if let Some(time) = crate::meta::jpeg_original_time(header) {
+    if let Some(time) = exif(header).and_then(crate::meta::jpeg_original_time) {
         return Some(time);
     }
     let mut header = header.to_vec();
     file.read_to_end(&mut header).ok()?;
-    let meta = crate::meta::Meta::parse(crate::meta::jpeg_exif(&header)?);
+    let header = exif(&header)?;
+    let meta = crate::meta::Meta::parse(crate::meta::jpeg_exif(header).unwrap_or(header));
     // Keep the calendar day recorded on the camera, including trips abroad.
     [0x9003, 0x9004, 0x132]
         .into_iter()
@@ -235,6 +249,7 @@ struct Planned {
 #[derive(Serialize)]
 struct Shot {
     path: String,
+    raw: bool,
     day: String,
     time: String,
     size: u64,
@@ -427,6 +442,7 @@ fn prepare(lib: &Library, source: Source) -> Result<(Summary, Plan)> {
         .map(|(time, entry, planned)| {
             (
                 Shot {
+                    raw: crate::raw::is_raw(Path::new(&entry.path)),
                     path: entry.path,
                     day: time.map(|t| t.date().to_string()).unwrap_or_default(),
                     time: time
@@ -539,22 +555,26 @@ fn import_one(
         "Ungültiger Kameradateiname"
     );
     let (stem, ext) = file.rsplit_once('.').context("Dateiendung fehlt")?;
-    let format = image::ImageFormat::from_extension(ext).context("Bildformat unbekannt")?;
-    ensure!(
-        image::guess_format(&bytes)? == format,
-        "Unerwartetes Bildformat"
-    );
-    let (w, h) =
-        image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions()?;
-    ensure!(
-        w > 0 && h > 0 && w as u64 * h as u64 <= 100_000_000,
-        "Ungültige Bildgröße"
-    );
-    if format == image::ImageFormat::Jpeg {
+    if crate::raw::supported(ext) {
+        crate::raw::inspect(rawler::rawsource::RawSource::new_from_slice(&bytes).with_path(file))?;
+    } else {
+        let format = image::ImageFormat::from_extension(ext).context("Bildformat unbekannt")?;
         ensure!(
-            bytes.windows(2).rev().any(|s| s == [255, 217]),
-            "JPEG unvollständig"
+            image::guess_format(&bytes)? == format,
+            "Unerwartetes Bildformat"
         );
+        let (w, h) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format)
+            .into_dimensions()?;
+        ensure!(
+            w > 0 && h > 0 && w as u64 * h as u64 <= 100_000_000,
+            "Ungültige Bildgröße"
+        );
+        if format == image::ImageFormat::Jpeg {
+            ensure!(
+                bytes.windows(2).rev().any(|s| s == [255, 217]),
+                "JPEG unvollständig"
+            );
+        }
     }
     let mut tmp = NamedTempFile::new_in(root)?;
     tmp.write_all(&bytes)?;

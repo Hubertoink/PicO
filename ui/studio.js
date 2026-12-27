@@ -320,12 +320,12 @@ function exportMenu(single=null){
   delivery={single,files};
 }
 function singleSummary(f){
-  const format=changed(f.e)?'Bearbeitet · JPEG '+prefs().quality+' %':f.variant?'KI-Kopie':'Original';
+  const format=f.raw?'RAW → JPEG '+prefs().quality+' %':changed(f.e)?'Bearbeitet · JPEG '+prefs().quality+' %':f.variant?'KI-Kopie':'Original';
   return '<div class="singleSummary"><div class="previews"></div><div><strong title="'+esc(f.name)+'">'+esc(f.name)+'</strong><span>'+format+'</span></div></div>';
 }
 async function overview(local=false){
   const {single,files:picks}=delivery;
-  const n=picks.filter(f=>f.variant||changed(f.e)).length;
+  const n=picks.filter(f=>f.raw||f.variant||changed(f.e)).length;
   if(!picks.length){exportMenu();return}
   delivery.local=local;
   delivery.tagsOnly=false;
@@ -340,12 +340,21 @@ async function overview(local=false){
       '<p>Verbinde PicO mit Immich. Danach kannst du den Import hier bestätigen.</p>';
   const summary=single?singleSummary(single.photo):
     '<div class="previews"></div><strong>'+esc(project.name)+' · '+picks.length+(picks.length===1?' Foto':' Fotos')+'</strong>'+
-    '<div class="row">Unveränderte Originale <b>'+(picks.length-n)+'</b></div><div class="row">Bearbeitet oder KI-Kopie <b>'+n+'</b></div>'+
-    (picks.some(f=>changed(f.e))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'');
+    '<div id="outputCounts"><div class="row">Unveränderte Originale <b>'+(picks.length-n)+'</b></div><div class="row">Entwickelt oder KI-Kopie <b>'+n+'</b></div>'+
+    (picks.some(f=>f.raw||changed(f.e))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'')+'</div>';
+  const formats=local?'<label class="opt"><input type="checkbox" id="exportTiff">Als TIFF exportieren</label>':'';
   menu(single?.anchor||'#share',single?'photoDelivery':'delivery',menuTitle(local?'Lokal herunterladen':'In Immich importieren','destinations')+summary+
+    formats+
     '<div class="deliveryInfo">'+(check?'<p role="status">PicO prüft frühere Uploads …</p>':info)+'</div>'+
     '<button class="primary deliver" data-act="'+(local||remote?'transfer':'settings')+'"'+(check?' disabled':'')+'>'+confirm+'</button>',single?.edge);
   thumbList(picks);
+  if(local){
+    const format=$('.singleSummary span'),label=format?.textContent;
+    $('#exportTiff').onchange=ev=>{
+      if(format)format.textContent=ev.target.checked?'TIFF · verlustfrei':label;
+      else $('#outputCounts').hidden=ev.target.checked;
+    };
+  }
   if(!check)return;
   const f=picks[0],details=fly.querySelector('.deliveryInfo'),button=fly.querySelector('.deliver');
   try{

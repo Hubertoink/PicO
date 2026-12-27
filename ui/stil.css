@@ -98,6 +98,8 @@ main{min-height:0;min-width:0;background:radial-gradient(ellipse at 50% 35%,#242
 .modified{background:var(--changed);color:#412535;left:4px;top:auto;bottom:4px;border-radius:3px;width:17px;height:17px;pointer-events:none}
 #overview{display:flex;height:100%;flex-direction:column;padding:0 5px 0 0}
 #overview .bar{margin:22px 26px;gap:16px}
+#overview #rawPairs{width:auto;flex:none;padding:7px 12px;font-size:12px}
+#grid .rawLabel{top:auto;bottom:36px;left:9px}
 h1{font-size:20px;font-weight:500;color:white;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(178px,18vw,315px),1fr));gap:22px 14px;overflow:auto;align-content:start;padding:4px 24px 24px}
 #grid .tile{background:none;min-width:0;overflow:visible}

@@ -1,6 +1,7 @@
 use crate::{
     meta::{self, Meta},
     photo::{self, Cube, Edit},
+    raw,
 };
 use anyhow::{bail, ensure, Context, Result};
 use chrono::{DateTime, Local, Utc};
@@ -22,6 +23,7 @@ pub fn hash(data: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 pub struct Library {
+    raw_frame: Mutex<Option<raw::Frame>>,
     pub overlay_cache: Mutex<std::collections::VecDeque<(i64, Arc<image::RgbaImage>)>>,
     pub cubes: Mutex<std::collections::HashMap<usize, Arc<Cube>>>,
     pub import_guard: Mutex<()>,
@@ -34,6 +36,7 @@ pub struct Library {
 #[derive(Serialize)]
 pub struct Item {
     pub id: String,
+    raw: bool,
     pub imported: bool,
     variant: bool,
     name: String,
@@ -102,6 +105,7 @@ impl Library {
             CREATE TABLE IF NOT EXISTS deliveries(account TEXT NOT NULL,checksum TEXT NOT NULL,asset TEXT NOT NULL,tags TEXT NOT NULL,PRIMARY KEY(account,checksum));
             CREATE TABLE IF NOT EXISTS film_checksums(id TEXT PRIMARY KEY,recipe TEXT NOT NULL,checksum TEXT NOT NULL);")?;
         Ok(Self {
+            raw_frame: Mutex::default(),
             overlay_cache: Mutex::default(),
             cubes: Mutex::default(),
             import_guard: Mutex::new(()),
@@ -164,13 +168,9 @@ impl Library {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .to_lowercase();
-            match ext.as_str() {
-                "jpg" | "jpeg" | "png" | "webp" => {}
-                "raf" | "cr2" | "cr3" | "arw" | "nef" | "orf" | "rw2" | "dng" => {
-                    raw += 1;
-                    continue;
-                }
-                _ => continue,
+            let is_raw = raw::supported(&ext);
+            if !is_raw && !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+                continue;
             }
             let inspect = || -> Result<_> {
                 let file_name = file.to_str().context("Dateiname")?;
@@ -185,26 +185,33 @@ impl Library {
                     }
                     candidate
                 });
-                let mut header = Vec::new();
-                fs::File::open(file)?
-                    .take(131072)
-                    .read_to_end(&mut header)?;
-                let exif = meta::jpeg_exif(&header).unwrap_or_default();
-                let info = Meta::parse(exif);
-                let (mut w, mut h) = image::image_dimensions(file)?;
-                ensure!(
-                    w > 0 && h > 0 && w as u64 * h as u64 <= 100_000_000,
-                    "Bildgröße"
-                );
-                if meta::swapped(exif) {
-                    std::mem::swap(&mut w, &mut h)
-                }
+                let (w, h, info) = if is_raw {
+                    let data = raw::inspect(rawler::rawsource::RawSource::new(file)?)?;
+                    (data.width, data.height, data.meta)
+                } else {
+                    let mut header = Vec::new();
+                    fs::File::open(file)?
+                        .take(131072)
+                        .read_to_end(&mut header)?;
+                    let exif = meta::jpeg_exif(&header).unwrap_or_default();
+                    let info = Meta::parse(exif);
+                    let (mut w, mut h) = image::image_dimensions(file)?;
+                    ensure!(
+                        w > 0 && h > 0 && w as u64 * h as u64 <= 100_000_000,
+                        "Bildgröße"
+                    );
+                    if meta::swapped(exif) {
+                        std::mem::swap(&mut w, &mut h)
+                    }
+                    (w, h, info)
+                };
                 let time = info
                     .taken()
                     .map(|t| t.with_timezone(&Local))
                     .unwrap_or(DateTime::from(meta.modified()?));
                 let item = Item {
                     id: id.clone(),
+                    raw: is_raw,
                     imported: false,
                     variant: false,
                     name: entry.file_name().to_string_lossy().into_owned(),
@@ -218,6 +225,9 @@ impl Library {
             };
             match inspect() {
                 Ok((p, r)) => {
+                    if p.raw {
+                        raw += 1;
+                    }
                     photos.push(p);
                     rows.push(r)
                 }
@@ -250,7 +260,7 @@ impl Library {
             }
         }
         if photos.is_empty() {
-            bail!("Keine lesbaren JPG-, PNG- oder WebP-Fotos. {raw} RAW-Dateien, {skipped} nicht lesbar.")
+            bail!("Keine lesbaren JPEG-, PNG-, WebP- oder RAW-Fotos. {skipped} Dateien nicht lesbar oder nicht unterstützt.")
         }
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -365,14 +375,94 @@ impl Library {
             [id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
+        let path = Path::new(&path);
         let file = fs::File::open(path)?;
         ensure!(
             stamp(&file.metadata()?)? == expected,
             "Original wurde geändert"
         );
+        if raw::is_raw(path) {
+            let info = raw::inspect(rawler::rawsource::RawSource::new(path)?)?;
+            return Ok(meta::shot_fields(&info.meta, &[], None));
+        }
         let mut header = Vec::new();
         file.take(512 * 1024).read_to_end(&mut header)?;
         Ok(meta::shot(&header))
+    }
+    fn process_image(&self, img: image::DynamicImage, edit: &Edit) -> Result<image::DynamicImage> {
+        let cube = self.load_lut(edit.look)?;
+        photo::process(
+            img,
+            edit,
+            cube.as_deref(),
+            Some(&|id| self.overlay_image(id)),
+        )
+    }
+
+    fn develop_raw(
+        &self,
+        id: &str,
+        size: Option<u32>,
+        mut edit: Edit,
+        input: Option<rawler::rawsource::RawSource>,
+    ) -> Result<(image::DynamicImage, Meta)> {
+        // Serialise demosaicing: a burst of filmstrip requests must not allocate
+        // several full-size float buffers or displace the active editor frame.
+        let mut slot = self.raw_frame.lock().unwrap();
+        let mut temporary;
+        let frame = if slot.as_ref().is_some_and(|f| f.id == id) {
+            slot.as_mut().unwrap()
+        } else {
+            let source = if let Some(source) = input {
+                source
+            } else {
+                let (bytes, path, _) = self.source(id)?;
+                raw::source(&path, bytes)
+            };
+            if size == Some(420) && !edit.changed() {
+                if let Some(img) = raw::thumbnail(&source) {
+                    return Ok((img, Meta::default()));
+                }
+            }
+            if size == Some(420) {
+                temporary = raw::Frame::load(id, source)?;
+                &mut temporary
+            } else {
+                *slot = None;
+                slot.insert(raw::Frame::load(id, source)?)
+            }
+        };
+        let image = frame.develop(size, &mut edit);
+        let meta = frame.meta.clone();
+        drop(slot);
+        Ok((self.process_image(image, &edit)?, meta))
+    }
+
+    pub fn render_preview(&self, id: &str, size: u32, edit: Option<Edit>) -> Result<Vec<u8>> {
+        let Some(edit) = edit.filter(Edit::changed) else {
+            return self.preview(id, size);
+        };
+        ensure!(
+            matches!(size, 420 | 1800 | 3600 | 8192),
+            "Ungültige Vorschau"
+        );
+        let record: Option<(String, String)> = self
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT path,stamp FROM files WHERE id=?1", [id], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()?;
+        if let Some((path, expected)) = record.filter(|(path, _)| raw::is_raw(Path::new(path))) {
+            ensure!(
+                stamp(&fs::metadata(path)?)? == expected,
+                "Original wurde geändert"
+            );
+            let (img, _) = self.develop_raw(id, Some(size), edit, None)?;
+            return photo::jpeg(&img.into_rgb8(), 96, vec![], vec![]);
+        }
+        self.render_photo(self.preview(id, size)?, &edit, 96)
     }
     pub fn preview(&self, id: &str, size: u32) -> Result<Vec<u8>> {
         ensure!(
@@ -386,24 +476,35 @@ impl Library {
                 return Ok(bytes);
             }
         }
-        let (bytes, _, _) = self.source(id)?;
-        // Avoid a lossy intermediate JPEG when the source fits the detail level.
-        // The webview and the edit renderer both apply the original EXIF orientation.
-        if detail && bytes.starts_with(&[0xff, 0xd8]) && bytes.len() <= 64 * 1024 * 1024 {
-            let (w, h) = image::ImageReader::with_format(
-                std::io::Cursor::new(&bytes),
-                image::ImageFormat::Jpeg,
-            )
-            .into_dimensions()?;
-            if w.max(h) <= size {
-                return Ok(bytes);
-            }
-        }
-        let (img, icc) = photo::decode(&bytes)?;
-        let resized = if img.width().max(img.height()) > size {
-            img.thumbnail(size, size)
+        let (bytes, original, _) = self.source(id)?;
+        let (resized, icc) = if raw::is_raw(&original) {
+            let (img, _) = self.develop_raw(
+                id,
+                Some(size),
+                Edit::default(),
+                Some(raw::source(&original, bytes)),
+            )?;
+            (img, vec![])
         } else {
-            img
+            // Avoid a lossy intermediate JPEG when the source fits the detail level.
+            // The webview and the edit renderer both apply the original EXIF orientation.
+            if detail && bytes.starts_with(&[0xff, 0xd8]) && bytes.len() <= 64 * 1024 * 1024 {
+                let (w, h) = image::ImageReader::with_format(
+                    std::io::Cursor::new(&bytes),
+                    image::ImageFormat::Jpeg,
+                )
+                .into_dimensions()?;
+                if w.max(h) <= size {
+                    return Ok(bytes);
+                }
+            }
+            let (img, icc) = photo::decode(&bytes)?;
+            let resized = if img.width().max(img.height()) > size {
+                img.thumbnail(size, size)
+            } else {
+                img
+            };
+            (resized, icc)
         };
         let quality = match size {
             420 => 86,
@@ -425,19 +526,51 @@ impl Library {
         self.delivery(id, edit, 96, true)
     }
     pub fn delivery(&self, id: &str, edit: &Edit, quality: u8, suffix: bool) -> Result<Output> {
+        self.delivery_as(id, edit, quality, suffix, false)
+    }
+    pub fn delivery_as(
+        &self,
+        id: &str,
+        edit: &Edit,
+        quality: u8,
+        suffix: bool,
+        tiff: bool,
+    ) -> Result<Output> {
         let (bytes, path, modified) = self.source(id)?;
-        let meta = Meta::parse(meta::jpeg_exif(&bytes).unwrap_or_default());
+        let is_raw = raw::is_raw(&path);
+        let (bytes, meta) = if is_raw || tiff {
+            let (img, meta) = if is_raw {
+                self.develop_raw(id, None, edit.clone(), Some(raw::source(&path, bytes)))?
+            } else {
+                let meta = Meta::parse(meta::jpeg_exif(&bytes).unwrap_or_default());
+                let (img, _) = photo::decode(&bytes)?;
+                (self.process_image(img, edit)?, meta)
+            };
+            let data = if tiff {
+                let mut out = std::io::Cursor::new(Vec::new());
+                img.write_to(&mut out, image::ImageFormat::Tiff)?;
+                out.into_inner()
+            } else {
+                ensure!((60..=100).contains(&quality), "Ungültige JPEG-Qualität");
+                let exif = meta.clone().encode(img.width(), img.height());
+                photo::jpeg(&img.into_rgb8(), quality, exif, vec![])?
+            };
+            (data, meta)
+        } else {
+            let meta = Meta::parse(meta::jpeg_exif(&bytes).unwrap_or_default());
+            (self.render_photo(bytes, edit, quality)?, meta)
+        };
         let created = meta.taken().unwrap_or(modified).to_rfc3339();
-        let name = if edit.changed() {
+        let name = if is_raw || tiff || edit.changed() {
             format!(
-                "{}{}.jpg",
+                "{}{}.{}",
                 path.file_stem().unwrap().to_string_lossy(),
-                if suffix { "-PicO" } else { "" }
+                if suffix { "-PicO" } else { "" },
+                if tiff { "tif" } else { "jpg" }
             )
         } else {
             path.file_name().unwrap().to_string_lossy().to_string()
         };
-        let bytes = self.render_photo(bytes, edit, quality)?;
         let mime = image::guess_format(&bytes)?.to_mime_type().to_string();
         Ok(Output {
             bytes,
@@ -449,10 +582,12 @@ impl Library {
     }
     pub fn save_copy(&self, parent: &str, w: u32, h: u32, bytes: &[u8]) -> Result<Item> {
         let (source, path, stamp) = self.source(parent)?;
-        let taken = Meta::parse(meta::jpeg_exif(&source).unwrap_or_default())
-            .taken()
-            .unwrap_or(stamp)
-            .to_rfc3339();
+        let info = if raw::is_raw(&path) {
+            raw::inspect(raw::source(&path, source))?.meta
+        } else {
+            Meta::parse(meta::jpeg_exif(&source).unwrap_or_default())
+        };
+        let taken = info.taken().unwrap_or(stamp).to_rfc3339();
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
         let folder:String=tx.query_row("SELECT folder FROM files WHERE id=?1 UNION ALL SELECT folder FROM ai_copies WHERE id=?1",[parent],|r|r.get(0))?;
@@ -494,6 +629,7 @@ impl Item {
             .to_string();
         Ok(Self {
             id,
+            raw: false,
             imported: false,
             variant: true,
             name,

@@ -41,7 +41,7 @@ pub async fn copy_image(
     edit: Edit,
     quality: u8,
 ) -> Cmd<()> {
-    let out = render_delivery(data.inner().clone(), id, edit, Some(quality), None).await?;
+    let out = render_delivery(data.inner().clone(), id, edit, Some(quality), None, false).await?;
     let image = worker(move || Ok(photo::decode(&out.bytes)?.0.into_rgba8())).await?;
     platform::copy(window, Clipboard::Image(image)).await
 }
@@ -67,7 +67,15 @@ pub async fn share_image(
     quality: u8,
     suffix: bool,
 ) -> Cmd<()> {
-    let out = render_delivery(data.inner().clone(), id, edit, Some(quality), Some(suffix)).await?;
+    let out = render_delivery(
+        data.inner().clone(),
+        id,
+        edit,
+        Some(quality),
+        Some(suffix),
+        false,
+    )
+    .await?;
     let (dir, path) = worker(move || stage(out)).await?;
     if platform::share(window, path).await? {
         shares.0.lock().unwrap().push(dir);

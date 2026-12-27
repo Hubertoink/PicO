@@ -124,12 +124,70 @@ fn fields(b: &[u8], start: usize, keep: &[u16]) -> Option<Vec<Field>> {
     Some(list)
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Meta {
     main: Vec<Field>,
     sub: Vec<Field>,
 }
 impl Meta {
+    pub fn from_raw(md: &rawler::decoders::RawMetadata) -> Self {
+        let exif = &md.exif;
+        let mut result = Self::default();
+        let ascii = |tag, value: &str| {
+            let mut raw = value
+                .trim_matches('\0')
+                .as_bytes()
+                .iter()
+                .take(510)
+                .copied()
+                .collect::<Vec<_>>();
+            raw.push(0);
+            Field {
+                tag,
+                kind: 2,
+                count: raw.len() as u32,
+                raw,
+            }
+        };
+        result.main.push(ascii(0x10f, &md.make));
+        result.main.push(ascii(0x110, &md.model));
+        if let Some(date) = exif
+            .date_time_original
+            .as_deref()
+            .or(exif.create_date.as_deref())
+        {
+            result.sub.push(ascii(0x9003, date));
+        }
+        if let Some(lens) = &exif.lens_model {
+            result.sub.push(ascii(0xa434, lens));
+        }
+        if let Some(iso) = exif
+            .iso_speed_ratings
+            .or_else(|| exif.iso_speed.and_then(|n| u16::try_from(n).ok()))
+        {
+            result.sub.push(Field {
+                tag: 0x8827,
+                kind: 3,
+                count: 1,
+                raw: iso.to_le_bytes().to_vec(),
+            });
+        }
+        for (tag, value) in [
+            (0x829a, exif.exposure_time),
+            (0x829d, exif.fnumber),
+            (0x920a, exif.focal_length),
+        ] {
+            if let Some(v) = value.filter(|v| v.d != 0) {
+                result.sub.push(Field {
+                    tag,
+                    kind: 5,
+                    count: 1,
+                    raw: [v.n.to_le_bytes(), v.d.to_le_bytes()].concat(),
+                });
+            }
+        }
+        result
+    }
     pub fn parse(b: &[u8]) -> Self {
         if !b.starts_with(b"MM\0*") && !b.starts_with(b"II*\0") {
             return Self::default();
@@ -283,6 +341,9 @@ fn city(bytes: &[u8]) -> Option<String> {
 pub fn shot(bytes: &[u8]) -> serde_json::Value {
     let b = jpeg_exif(bytes).unwrap_or_default();
     let info = Meta::parse(b);
+    shot_fields(&info, b, city(bytes))
+}
+pub fn shot_fields(info: &Meta, b: &[u8], city: Option<String>) -> serde_json::Value {
     let value = |tag| {
         info.sub
             .iter()
@@ -296,7 +357,7 @@ pub fn shot(bytes: &[u8]) -> serde_json::Value {
         .find(|f| f.tag == 0x8827 && f.kind == 3)
         .and_then(|f| Some(u16::from_le_bytes(f.raw.as_slice().try_into().ok()?)))
         .filter(|n| *n > 0);
-    serde_json::json!({"gps":coordinates(b),"city":city(bytes),"iso":iso,
+    serde_json::json!({"gps":coordinates(b),"city":city,"iso":iso,
         "exposure":value(0x829a),"aperture":value(0x829d),"focal":value(0x920a),
         "lens":info.text(0xa434),"taken":info.taken().is_some()})
 }

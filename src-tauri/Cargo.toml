@@ -1,6 +1,6 @@
 [package]
 name = "pico"
-version = "0.13.23"
+version = "0.14.0"
 description = "PicO – der lokale Fotoarbeitstisch"
 edition = "2021"
 build = "build.rs"
@@ -21,7 +21,8 @@ plist = "1.11"
 quick-xml = "0.42"
 sha2 = "0.10"
 rusqlite = {version = "0.32", features = ["bundled"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff"] }
+rawler = "0.8.0"
 walkdir = "2"
 tempfile = "3"
 chrono = "0.4"

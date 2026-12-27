@@ -17,6 +17,7 @@ mod photo;
 #[cfg(target_os = "linux")]
 mod pinch;
 mod portable;
+mod raw;
 mod rename;
 mod retouch;
 mod sharing;
@@ -170,12 +171,7 @@ async fn preview(
         .map_err(|e| e.to_string())?;
     worker(move || {
         let _p = permit;
-        let original = lib.preview(&id, size)?;
-        let result = if let Some(edit) = edit.filter(Edit::changed) {
-            lib.render_photo(original, &edit, 96)?
-        } else {
-            original
-        };
+        let result = lib.render_preview(&id, size, edit)?;
         Ok(tauri::ipc::Response::new(result))
     })
     .await
@@ -197,6 +193,7 @@ async fn render_delivery(
     edit: Edit,
     quality: Option<u8>,
     suffix: Option<bool>,
+    tiff: bool,
 ) -> Cmd<library::Output> {
     let permit = lib
         .slots
@@ -206,7 +203,13 @@ async fn render_delivery(
         .map_err(|e| e.to_string())?;
     worker(move || {
         let _p = permit;
-        lib.delivery(&id, &edit, quality.unwrap_or(96), suffix.unwrap_or(true))
+        lib.delivery_as(
+            &id,
+            &edit,
+            quality.unwrap_or(96),
+            suffix.unwrap_or(true),
+            tiff,
+        )
     })
     .await
 }
@@ -240,7 +243,7 @@ async fn immich_status(
     quality: Option<u8>,
 ) -> Cmd<Option<Vec<String>>> {
     let lib = data.inner().clone();
-    let out = render_delivery(lib.clone(), id, edit, quality, Some(false)).await?;
+    let out = render_delivery(lib.clone(), id, edit, quality, Some(false), false).await?;
     worker(move || immich::confirmed_tags(&lib, &account, &out)).await
 }
 #[tauri::command]
@@ -253,8 +256,17 @@ async fn deliver(
     quality: Option<u8>,
     suffix: Option<bool>,
     tags_only: Option<bool>,
+    tiff: Option<bool>,
 ) -> Cmd<String> {
-    let out = render_delivery(data.inner().clone(), id, edit, quality, suffix).await?;
+    let out = render_delivery(
+        data.inner().clone(),
+        id,
+        edit,
+        quality,
+        suffix,
+        account.is_none() && tiff.unwrap_or(false),
+    )
+    .await?;
     if let Some(key) = account {
         ensure_tags(&tags).map_err(explain)?;
         immich::send(&data, out, tags, &key, tags_only.unwrap_or(false))

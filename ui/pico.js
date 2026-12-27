@@ -20,7 +20,14 @@ let session={active:null,projects:[],custom:[],mode:'grid'},project,p,group='lig
 let thumbs=new Map(),edits=new Map(),sequence=0,paintRequest,timer,drag,mark,stats,busy=false;
 let server=null,waitSave=Promise.resolve(),revision=0,saveError=null,ready=false;
 const mode=()=>session.mode;
-const filtered=()=>project.photos.filter(f=>!project.filter||f.flag===project.filter);
+let companions=new Map();
+const visiblePhoto=f=>project.expandPairs||!companions.has(f)||f.raw;
+const filtered=()=>project.photos.filter(f=>project.filter?f.flag===project.filter:visiblePhoto(f));
+$('#rawPairs').onclick=()=>{
+  project.expandPairs=!project.expandPairs;
+  if(p&&!visiblePhoto(p))p=companions.get(p);
+  show();save();
+};
 const selected=()=>project.photos.filter(f=>f.flag===1);
 const historyOf=f=>{if(!edits.has(f.id))edits.set(f.id,{past:[],future:[]});return edits.get(f.id)};
 function toast(s){clearTimeout(timer);$('#toast').textContent=s;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,4100)}
@@ -121,6 +128,7 @@ function show(){
   $('#stage').classList.remove('unavailable');
   compare=false;magnify=1;offset={x:0,y:0};drag=null;mark=null;
   project.photos.forEach((f,i)=>{f.idx=i});
+  companions=rawCompanions(project.photos);
   const files=filtered();
   if(!files.includes(p)&&files.length)p=files[0];
   if(p)project.index=project.photos.indexOf(p);
@@ -153,7 +161,7 @@ function show(){
 function sidebar(empty){
   drawFolders();
   $('#filters').innerHTML=['Alle Fotos','Ausgewählt','Aussortiert'].map((s,i)=>
-    '<button data-filter="'+i+'" class="'+(project.filter===i?'active':'')+'">'+ic(['photos','pick','reject'][i])+s+'<small>'+project.photos.filter(f=>!i||f.flag===i).length+'</small></button>').join('');
+    '<button data-filter="'+i+'" class="'+(project.filter===i?'active':'')+'">'+ic(['photos','pick','reject'][i])+s+'<small>'+project.photos.filter(f=>i?f.flag===i:visiblePhoto(f)).length+'</small></button>').join('');
   const list=mode()==='grid';
   drawDiscard();
   $('#tagtitle').hidden=empty;$('#tags').hidden=empty;$('#details').hidden=list||empty;
@@ -194,11 +202,15 @@ function tile(f,big){
     '<span class="badge '+(f.flag===1?'picked':'rejected')+'">'+ic(f.flag===1?'check':'cross',11)+'</span>');
   if(f.missing)el.insertAdjacentHTML('beforeend','<span class="missing">Quelle fehlt</span>');
   if(f.variant)el.insertAdjacentHTML('beforeend','<span class="variantLabel">KI</span>');
+  if(f.raw)el.insertAdjacentHTML('beforeend','<span class="variantLabel rawLabel">'+(companions.has(f)&&!project.expandPairs&&!project.filter?'RAW + JPG':'RAW')+'</span>');
   if(changed(f.e))el.insertAdjacentHTML('beforeend','<span class="modified">'+ic('sliders',12)+'</span>');
   if(!big)filmUploads.bind(el,f);
   return el;
 }
 function renderGrid(){
+  const pairs=$('#rawPairs');
+  pairs.hidden=!companions.size||!!project.filter;
+  pairs.textContent=project.expandPairs?'Paare gruppieren':'Paare aufklappen ('+companions.size/2+')';
   const term=$('#search').value.trim().toLocaleLowerCase();
   const files=filtered().filter(f=>[f.name,...f.tags].join(' ').toLocaleLowerCase().includes(term));
   $('#overview h1').textContent=project.name+' ('+files.length+')';
@@ -264,7 +276,9 @@ function contents(key){
   if(key==='local')return localTools();
   if(key==='crop')return '<div class="ratios">'+ratios.map((r,i)=>'<button data-ratio="'+i+'" aria-pressed="'+(i===p.e.ratio)+'">'+r+'</button>').join('')+'</div><button data-act="rotate" class="outline">'+ic('rotate')+'90° drehen</button>'+slider(['angle','Begradigen',-150,150])+slider(['zoom','Vergrößerung',100,300])+'<p>Ziehe das Foto, um den Ausschnitt zu verschieben.</p>';
   if(key==='analysis')return '<div id="metrics"></div><p>Gemessen an der Vorschau. Die Randwerte zeigen fast schwarze und fast weiße Bildbereiche.</p>';
-  return ui[key].slice(1).map(slider).join('');
+  const rawNote=p.raw&&key==='color'?'<h4 class="toneTitle" title="Bei 0 gilt der Weißabgleich der Kamera.">RAW · Weißabgleich</h4>':
+    p.raw&&key==='light'?'<h4 class="toneTitle">RAW · Entwicklung</h4>':'';
+  return rawNote+ui[key].slice(1).map(slider).join('');
 }
 function panel(){
   if(mode()!=='looks')lookShelf.hide();
@@ -793,10 +807,10 @@ async function openWorkspace(found){
     // Keep old edit recipes even when a drive or part of a folder is missing.
     for(const f of photos)delete f.missing;
     for(const f of missing)f.missing=true;
-    const next={id:found.id,name:found.name,path:found.path,photos:[...photos,...missing],filter:0,index:Math.max(0,photos.findIndex(f=>f.id===activeId))};
+    const next={id:found.id,name:found.name,path:found.path,expandPairs:!!old?.expandPairs,photos:[...photos,...missing],filter:0,index:Math.max(0,photos.findIndex(f=>f.id===activeId))};
     session.projects=[next,...session.projects.filter(x=>x.id!==found.id)];
     session.mode='grid';dlg.close();await activate(next.id);
-    const info=[fileCount(photos.length),found.raw?found.raw+' RAW ausgelassen':'',found.skipped?found.skipped+' nicht lesbar':'',missing.length?missing.length+' ältere Quellen nicht erreichbar':''].filter(Boolean);
+    const info=[fileCount(photos.length),found.raw?found.raw+' RAW':'',found.skipped?found.skipped+' nicht lesbar':'',missing.length?missing.length+' ältere Quellen nicht erreichbar':''].filter(Boolean);
     toast(info.join(' · '));
 }
 function drawFolders(){
@@ -827,6 +841,7 @@ let cancelled=false;
 async function transfer(){
   if(busy||!delivery)return;
   const {files,local,tagsOnly}=delivery,account=local?null:server.account;
+  const tiff=local&&!!$('#exportTiff')?.checked;
   const attach=tagsOnly||(!local&&!!$('#sendTags')?.checked);
   busy=true;cancelled=false;freezeWorkspace(true);fly.inert=true;
   try{
@@ -841,7 +856,7 @@ async function transfer(){
       if(cancelled)break;
       $('#progress').textContent=(i+1)+' / '+files.length+' · '+f.name;
       try{
-        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly});
+        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly,tiff});
         rows.push({f,result,failed:false});
       }catch(e){rows.push({f,result:String(e),failed:true})}
       $('progress').value=i+1;
@@ -889,7 +904,7 @@ function similar(a,b){
   return true;
 }
 async function scanSimilar(){
-  const files=project.photos.filter(f=>!f.missing&&f.flag!==2);
+  const files=project.photos.filter(f=>!f.missing&&f.flag!==2&&visiblePhoto(f));
   const groups=[];let skipped=0;busy=true;cancelled=false;
   try{
     dialog('Ähnliche Fotos suchen','<p id="progress"></p><progress max="'+files.length+'" value="0"></progress><button class="outline" data-act="stop">Anhalten</button>',false);
