@@ -78,6 +78,7 @@ function blendPreset(base,target,strength){
   return edit;
 }
 function withPreset(e,preset,strength=100,tuning={}){
+  e=templateBase(e);
   const base=presetBase(e),target=presetTarget(preset,base,tuning);
   return {...e,...blendPreset(base,target,strength),presetState:presetState(preset,base,strength,tuning)};
 }
@@ -102,7 +103,7 @@ function choosePreset(index){
   hideMenu();
   const preset=session.presets[index],prev=p.e;
   const same=activePreset(prev)===preset;
-  presetInspector=p;favoritesOnly=false;collection='';compare=false;lastTemplate=null;
+  presetInspector=p;favoritesOnly=false;collection='';compare=false;
   if(!same||Object.keys(prev.presetState.tuning).length){
     p.e=withPreset(prev,preset,same?prev.presetState.strength:100);
     commit(prev);

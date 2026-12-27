@@ -118,7 +118,7 @@ function indicateChanges(){
   $('#right [data-act="rotate"]')?.classList.toggle('rotated',nonDefault('turn'));
   $('#right .fine')?.classList.toggle('tuned',lutKeys.some(nonDefault));
   $('#right [data-reset-group=fine]')?.toggleAttribute('hidden',!lutKeys.some(nonDefault));
-  const lookChanged=!!p.e.look||nonDefault('amount')||lutKeys.some(nonDefault);
+  const lookChanged=!!p.e.templateState||!!p.e.look||nonDefault('amount')||lutKeys.some(nonDefault);
   $('#right .activeLook')?.classList.toggle('changed',lookChanged);
   $('[data-mode=looks]').classList.toggle('hasEdit',lookChanged);
 }

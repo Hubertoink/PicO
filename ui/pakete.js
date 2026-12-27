@@ -47,22 +47,33 @@ function layerAction(action,index){
 }
 const blendModes=['Normal','Negativ multiplizieren','Weiches Licht','Ineinanderkopieren','Multiplizieren'];
 let textures=[],templates=[],browsePack='',browsePhoto=null;
-let lastTemplate=null;
 async function loadPacks(){
   [textures,templates]=await invoke('list_extras');
 }
-function templateBase(){
-  return lastTemplate?.photo===p&&lastTemplate.after===p.e?lastTemplate.base:p.e;
+// Store only the controls displaced by a template. The selection travels with
+// the photo and each undo step, independent of the currently browsed shelf.
+function templateBase(e){
+  if(!e.templateState)return e;
+  const {templateState,...rest}=e;
+  return {...rest,...templateState.base};
+}
+function tuneTemplate(prev,e){
+  const state=e.templateState;
+  if(!state||prev.templateState!==state)return;
+  // An explicit slider adjustment should survive switching to a different look.
+  const base={...state.base};
+  for(const key of Object.keys(base))if(prev[key]!==e[key])delete base[key];
+  e.templateState={...state,base};
 }
 function templateEdit(index){
-  const patch=templates[index].edit;
-  return {...templateBase(),...(patch.look?categoryDefaults('look'):{}),...patch};
+  const {digest,edit}=templates[index],base=templateBase(p.e);
+  const patch={...(edit.look?categoryDefaults('look'):{look:0}),...edit};
+  return {...base,...patch,templateState:{digest,base:presetValues(base,Object.keys(patch))}};
 }
 function applyTemplate(index){
-  const base=templateBase(),edit=templateEdit(index),prev=p.e;
-  p.e=edit;compare=false;
+  const prev=p.e;
+  p.e=templateEdit(index);compare=false;
   commit(prev);
-  lastTemplate={photo:p,base,after:p.e,index};
   panel();paint();drawLooks();
 }
 function packSelection(target){
@@ -376,9 +387,10 @@ function showLibraryStatus(){
   const area=$('#personalLibrary');
   if(!area)return;
   const linked=!!personalLibrary.revision;
-  const text=libraryWarning||(linked?'Änderungen werden automatisch gesichert. Eine leere Installation lädt deine Bibliothek beim Start.':
+  const text=libraryWarning||(linked?'Änderungen und neue Importe werden automatisch gesichert. Eine leere Installation lädt deine Bibliothek beim Start.':
     'Sichere deine LUTs, Vorlagen, Overlays, Presets und Favoriten in OneDrive. Fotos und Projekte bleiben lokal.');
   area.innerHTML='<h4>Persönliche Bibliothek</h4><small>'+esc(text)+'</small>'+
+    '<small>Über „Dateien auswählen“ kannst du eine weitere .picolib mit deiner Bibliothek zusammenführen. Dafür brauchst du kein OneDrive.</small>'+
     (personalLibrary.path?'<small class="libraryPath">'+esc(personalLibrary.path)+'</small>'+
     '<button type="button" class="outline" id="backupLibrary">'+ic('save',16)+(linked?'Jetzt sichern':'Automatische Sicherung aktivieren')+'</button>':'');
   const button=area.querySelector('button');
@@ -397,35 +409,65 @@ function showImportedLooks(pack){
   $('#packs')?.focus();
 }
 function packPage(panel){
-  const counts=[['LUTs',session.custom.length],['Vorlagen',templates.length],['Overlays',textures.length]];
+  const counts=[['LUTs',session.custom.length],['Vorlagen',templates.length],['Overlays',textures.length],
+    ['Eigene Presets',session.presets.length],['Favoriten',session.favorites.length]];
   panel.innerHTML='<h3>Paket-Import</h3>'+
-    '<p>Importiere LUTs, Vorlagen und Overlays für alle Arbeitstische. Auch gemischte ZIP-Pakete, etwa von Luminar, kannst du direkt öffnen.</p>'+
+    '<p>Wähle eine PicO-Bibliothek (.picolib), einzelne Dateien oder ZIP-Pakete aus. PicO ergänzt deine Bibliothek und überspringt Duplikate.</p>'+
     '<div class="packPicker"><button class="primary" data-act="cube">'+ic('folderPlus',19)+'Dateien auswählen</button>'+
-    '<small>Mehrfachauswahl · bis 64 MiB pro Datei</small></div>'+
+    '<small>Mehrfachauswahl · bis 64 MiB je Datei, außer .picolib</small></div>'+
     '<div id="packReport" role="status"></div>'+
     '<div class="prefBlock"><h4>Auf diesem Gerät</h4>'+counts.map(([name,n])=>'<div class="row">'+name+'<b>'+n+'</b></div>').join('')+
     '<small>Farbfilter und Vorlagen findest du unter „Looks“, Bilder unter „Kreativ → Overlays“.</small></div>'+
     '<div class="prefBlock" id="personalLibrary" role="status"></div>'+
-    '<div class="prefNote">'+ic('info',17)+'<span>ZIP, CUBE, LNPC, LMPS, LTC, SALPK, SAL, LMP, XMP, JPEG, PNG und WebP. PicO überspringt Duplikate. Deine Fotos bleiben beim Import unverändert.</span></div>';
+    '<div class="prefNote">'+ic('info',17)+'<span>PICOLIB, ZIP, CUBE, LNPC, LMPS, LTC, SALPK, SAL, LMP, XMP, JPEG, PNG und WebP. Deine Fotos und Projekte bleiben beim Import unverändert.</span></div>';
   showLibraryStatus();
+}
+const isLibrary=file=>/\.picolib$/i.test(file.name);
+async function importLibrary(file,index){
+  const chunk=4*1024*1024;
+  try{
+    for(let start=0;start<file.size;start+=chunk){
+      const bytes=await file.slice(start,start+chunk).arrayBuffer();
+      await invoke('library_chunk',bytes);
+      $('progress').value=index+(start+bytes.byteLength)/file.size;
+    }
+  }catch(error){
+    await invoke('import_library',{cancel:true});
+    throw error;
+  }
+  $('#progress').textContent=file.name+' · Bibliotheken zusammenführen …';
+  $('progress').removeAttribute('value');
+  return invoke('import_library',{cancel:false});
 }
 async function importPacks(files){
   if(!files.length)return;
   busy=true;
   const entries=[],assets=[],failures=[];
-  let dupe=0,skip=0,presets=0,updated=0,unsupported=0;
+  let dupe=0,skip=0,presets=0,updated=0,unsupported=0,own=0,favorites=0,converted=0;
   try{
     dialog('Pakete einlesen','<p id="progress"></p><progress value="0" max="'+files.length+'"></progress>',false);
+    if(files.some(isLibrary)){
+      await save();
+      if(saveError)throw Error('Lokale Bibliothek konnte nicht gesichert werden. '+saveError);
+    }
     for(const [i,file] of files.entries()){
       $('#progress').textContent=file.name;
       try{
-        if(file.size>64*1024*1024)throw Error('Datei größer als 64 MiB');
-        const result=await invoke('import_luts',{name:file.name,value:await readData(file)});
-        entries.push(...result.entries);assets.push(...result.overlays);presets+=result.templates+result.updated;
-        updated+=result.updated;
-        dupe+=result.duplicates;skip+=result.skipped;unsupported+=result.unsupported;
-        if(!result.entries.length&&!result.overlays.length&&!result.templates&&!result.updated&&!result.duplicates&&!result.skipped&&!result.unsupported)
-          failures.push(file.name+' · Keine unterstützte LUT, Vorlage oder Bilddatei gefunden.');
+        const library=isLibrary(file);
+        if(!library&&file.size>64*1024*1024)throw Error('Datei größer als 64 MiB');
+        const result=library?await importLibrary(file,i):await invoke('import_luts',{name:file.name,value:await readData(file)});
+        entries.push(...result.entries);assets.push(...result.overlays);
+        dupe+=result.duplicates;presets+=result.templates;
+        if(library){
+          session.presets.push(...result.presets);own+=result.presets.length;
+          session.favorites.push(...result.favorites);favorites+=result.favorites.length;
+        }else{
+          converted+=result.templates+result.updated;
+          presets+=result.updated;updated+=result.updated;
+          skip+=result.skipped;unsupported+=result.unsupported;
+          if(!result.entries.length&&!result.overlays.length&&!result.templates&&!result.updated&&!result.duplicates&&!result.skipped&&!result.unsupported)
+            failures.push(file.name+' · Keine unterstützte LUT, Vorlage oder Bilddatei gefunden.');
+        }
       }catch(e){failures.push(file.name+' · '+String(e))}
       $('progress').value=i+1;
     }
@@ -433,7 +475,7 @@ async function importPacks(files){
     session.custom.push(...entries);
     const previousTemplates=templates;
     if(assets.length||presets)await loadPacks();
-    if(personalLibrary.revision&&(entries.length||assets.length||presets)){
+    if(own||favorites||personalLibrary.revision&&(entries.length||assets.length||presets)){
       packRevision++;
       await save();
     }
@@ -451,16 +493,17 @@ async function importPacks(files){
     if(editing&&(mode()==='looks'||mode()==='edit'&&group==='overlays')){
       panel();drawLooks();
       if(assets.length&&$('#textures'))$('#textures').scrollTop=0;
-    }
-    const count=entries.length+assets.length+presets-updated;
+    }else if(editing&&own)updatePresetCount();
+    const count=entries.length+assets.length+presets-updated+own+favorites;
     const summary=count+' neu · '+(updated?updated+' aktualisiert · ':'')+dupe+' bereits vorhanden · '+(skip+unsupported)+' übersprungen';
     settings('packs');
-    const rows=[[entries.length,'LUTs','toLuts'],[presets,'Vorlagen','toTemplates'],[assets.length,'Overlays','toOverlays']]
+    const rows=[[entries.length,'LUTs','toLuts'],[presets,'Vorlagen','toTemplates'],[assets.length,'Overlays','toOverlays'],
+      [own,'Eigene Presets'],[favorites,'Favoriten']]
       .filter(([n])=>n).map(([n,name,action])=>'<div class="row">'+name+' · '+n+
-        (editing?'<button data-act="'+action+'">'+name+' anzeigen'+ic('right',13)+'</button>':'')+'</div>').join('');
+        (editing&&action?'<button data-act="'+action+'">'+name+' anzeigen'+ic('right',13)+'</button>':'')+'</div>').join('');
     $('#packReport').innerHTML='<strong>'+summary+'</strong>'+rows+
       failures.map(msg=>'<p class="note">'+esc(msg)+'</p>').join('')+
-      (presets?'<small>Vorlagen werden angenähert. KI-Funktionen, Masken und Himmelaustausch bleiben außen vor.</small>':'')+
+      (converted?'<small>Vorlagen aus anderen Programmen werden angenähert. KI-Funktionen, Masken und Himmelaustausch bleiben außen vor.</small>':'')+
       (unsupported?'<p class="note">'+unsupported+' Vorlagen oder Profile ohne übertragbare Regler.</p>':'')+
       (skip?'<p class="note">'+skip+' Dateien konnten nicht gelesen werden.</p>':'');
   }finally{busy=false}

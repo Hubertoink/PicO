@@ -322,7 +322,7 @@ impl Pack {
         Ok(pack)
     }
 }
-fn free() -> &'static Vec<(Label, Arc<Cube>)> {
+pub(crate) fn free() -> &'static Vec<(Label, Arc<Cube>)> {
     static ALL: OnceLock<Vec<(Label, Arc<Cube>)>> = OnceLock::new();
     ALL.get_or_init(|| {
         let pack = Pack::read(include_bytes!("../lightframes-cc0.zip"), "Lightframes.zip")

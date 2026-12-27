@@ -112,7 +112,7 @@ function show(){
   discardRetouch();
   gradeJob=null;
   hideFloating();
-  mutedTool='';eyePress=null;fullPreview=null;lastTemplate=null;browsePhoto=null;
+  mutedTool='';eyePress=null;fullPreview=null;browsePhoto=null;
   const job=++sequence;stroke=null;lookJob++;collection='';
   observer.disconnect();thumbQueue.length=0;
   filmUploads.reset();
@@ -391,7 +391,9 @@ function lookPanel(){
   const all=lookInfo(),selected=all.find(l=>l.id===p.e.look);
   const catalog=lookCatalog(all);
   const groups=catalog.flatMap(kind=>kind.groups);
-  const current=groups.find(g=>g.key===collection)??groups.find(g=>g.key===selected?.collection)??groups[0];
+  const active=p.e.templateState&&templates.find(t=>t.digest===p.e.templateState.digest);
+  const recipe=active&&groups.find(g=>g.template&&g.items.some(t=>t.digest===active.digest));
+  const current=groups.find(g=>g.key===collection)??recipe??groups.find(g=>g.key===selected?.collection)??groups[0];
   lookShelf.catalog=catalog;
   if(!favoritesOnly)collection=current.key;
   const pack=!favoritesOnly&&current.template;
@@ -403,13 +405,14 @@ function lookPanel(){
   const options=catalog.map(g=>'<optgroup label="'+g.title+'">'+g.groups.map(s=>
     '<option '+(s.key===collection?'selected':'')+' value="'+esc(s.key)+'">'+(s.template?'Vorlagen · ':'')+esc(s.name)+' ('+s.items.length+')</option>').join('')+'</optgroup>').join('');
   const items=favoritesOnly?all.filter(l=>session.favorites.includes(l.id)):current.items;
-  const gallery=items.map(t=>pack?'<button data-template="'+t.id+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(lastTemplate?.index===t.id)+'"><span></span><small>'+esc(t.name)+'</small></button>':lookCard(t)).join('');
+  const gallery=items.map(t=>pack?'<button data-template="'+t.id+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(p.e.templateState?.digest===t.digest)+'"><span></span><small>'+esc(t.name)+'</small></button>':lookCard(t)).join('');
   const detail=slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]);
-  return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button id="originalLook" data-act="noLook" aria-pressed="'+(!p.e.look)+'" title="Farbfilter zurücksetzen">Original</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
+  const activeBar='<div class="amount"><div class="activeLook"><span>'+esc(active?.name||selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>';
+  return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button id="originalLook" data-act="noLook" aria-pressed="'+(!p.e.look&&!active)+'" title="Farbfilter oder Vorlage zurücksetzen">Original</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
     (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
     '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
-    (pack&&!p.e.look?'':'<div class="amount"><div class="activeLook"><span>'+esc(selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>'+
-    slider(['amount',pack?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
+    ((pack||active)&&!p.e.look?(active?activeBar+'</div>':''):activeBar+
+    slider(['amount',pack||active?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
     '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>');
 }
 function toggleFine(){
@@ -585,20 +588,20 @@ function fit(){
   $('#stage').classList.toggle('move',magnify>1||group==='crop'&&mode()==='edit');
   positionLayerBox();
 }
-let painting=false,pending=false,fullPreview=null;
+let painting=false,pending=false,fullPreview=null,editRevision=0;
 async function paint(){
   cancelAnimationFrame(paintRequest);
   if(!currentImage||$('#canvasArea').hidden)return;
   if(compare||mutedTool)$('#layerBox').hidden=true;
   if(drag?.layer&&drag.moved&&drawPlacement())return;
   if(painting){pending=true;return}
-  const job=sequence,f=p,original=compare,img=currentImage,omit=mutedTool;
+  const job=sequence,revision=editRevision,f=p,original=compare,img=currentImage,omit=mutedTool;
   const review=gradeJob?.after?gradeJob:null;
   const facePreview=drag?.preview;
-  const stillCurrent=()=>facePreview===drag?.preview&&review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
+  const stillCurrent=()=>revision===editRevision&&facePreview===drag?.preview&&review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
   painting=true;pending=false;
   try{
-    const edit=omit?{...f.e,...categoryDefaults(omit)}:facePreview??f.e;
+    const edit=omit?{...(omit==='look'?templateBase(f.e):f.e),...categoryDefaults(omit)}:facePreview??f.e;
     // Keep one full frame so releasing the eye restores it without rendering twice.
     const key=original||omit?null:JSON.stringify(edit);
     let out=img;
@@ -638,13 +641,13 @@ new ResizeObserver(fit).observe($('#stage'));
 function commit(prev){
   if(!prev||JSON.stringify(prev)===JSON.stringify(p.e))return;
   tunePreset(prev,p.e);
-  lastTemplate=null;
+  tuneTemplate(prev,p.e);
   const h=historyOf(p);h.past.push(prev);h.future.length=0;
   if(h.past.length>50)h.past.shift();
   indicateChanges();save();drawFlags();updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
 }
 function adjust(e){
-  const prev=p.e;p.e={...prev,...e};compare=false;
+  const prev=p.e;p.e={...(Object.hasOwn(e,'look')?templateBase(prev):prev),...e};compare=false;
   if(e.presetState===null)delete p.e.presetState;
   if(e.look)collection='';
   commit(prev);panel();paint();drawLooks();
@@ -652,7 +655,10 @@ function adjust(e){
 function undo(redo){
   const {past,future}=historyOf(p),stack=redo?future:past;
   if(!stack.length)return;
-  (redo?past:future).push(p.e);p.e=stack.pop();compare=false;collection='';browsePhoto=null;lastTemplate=null;
+  // Drop frames requested before this history jump, but keep rendering live slider drags.
+  editRevision++;
+  (redo?past:future).push(p.e);p.e=stack.pop();compare=false;collection='';browsePhoto=null;
+  if(p.e.templateState){favoritesOnly=false;presetInspector=null}
   save();panel();paint();drawLooks();updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
 }
 $('#right').addEventListener('input',ev=>{

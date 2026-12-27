@@ -177,9 +177,15 @@ Unter **Looks → Anpassungen → Auf Auswahl anwenden** überträgst du das akt
 
 Unter **Looks** findest du die sieben **PicO Originals**. **Original** setzt den Farbfilter und seine Feinabstimmung zurück. Die anderen Bearbeitungen bleiben erhalten. PicO ordnet bekannte LUTs nach ihrer Bildwirkung in **Analog Film**, **Cinematic**, **Street & Urban**, **Neon & Night**, **Portrait & Pastel**, **Golden Hour**, **Black & White** und **Artistic** ein. Nur gefüllte Sammlungen erscheinen. Weitere Pakete behalten ihre eigenen Namen. Wenn du auf einer Vorschau verweilst, siehst du die Herkunft der LUT. Vorlagen mit Reglern bleiben separat.
 
+Wenn du eine Vorlage auswählst, ersetzt sie den bisherigen Look. Nur eine in der Vorlage verknüpfte LUT wird mit angewendet. Beim Wechsel zu einem Farbfilter nimmt PicO die Regler der vorherigen Vorlage zurück. Von Hand nachjustierte Regler bleiben erhalten. **Strg+Z** und **Strg+Y** stellen die Auswahl samt Bildwirkung wieder her. Auch nach einem Neustart erkennt PicO neu angewendete Vorlagen. Bei älteren Bearbeitungen bleiben die bisherigen Reglerwerte erhalten.
+
 Mitgeliefert werden acht 3D-LUTs mit je 33³ Einträgen aus dem [Lightframes-Paket](https://www.lightframes.si/free-presets-luts), freigegeben unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Die CUBE-Dateien liegen in `src-tauri/lightframes-cc0.zip`. Private Pakete bleiben außerhalb der Installationsdateien.
 
 ## Persönliche Bibliothek
+
+Über **Einstellungen → Paket-Import → Dateien auswählen** kannst du eine oder mehrere `.picolib`-Dateien von jedem Speicherort importieren. Dafür brauchst du kein OneDrive. Die 64-MiB-Grenze für einzelne Pakete gilt für diese Bibliotheksdateien nicht.
+
+PicO ergänzt deine LUTs, Vorlagen, Overlays, eigenen Presets und Favoriten. Bereits vorhandene Einträge werden übersprungen. Gleichnamige eigene Presets mit unterschiedlichen Einstellungen erhalten einen Namenszusatz wie „(2)“. Verknüpfungen zu Filtern und Overlay-Ebenen bleiben erhalten. Fotos, Projekte und Zugangsdaten sind in einer Bibliothek nicht enthalten. Bei einer fehlerhaften Bibliothek verwirft PicO den Import dieser Datei vollständig.
 
 Über **Einstellungen → Paket-Import → Persönliche Bibliothek** kannst du bei vorhandenem OneDrive-Ordner die automatische Sicherung aktivieren. PicO schreibt importierte LUTs, Reglervorlagen, Overlays, eigene Presets und Favoriten nach `OneDrive/FotoSoftware/PicO-Bibliothek/Bibliothek.picolib`. Fotos, Projektbearbeitungen und Anmeldedaten bleiben lokal. Halte den Ordner privat.
 

@@ -1,7 +1,7 @@
 //! Personal look library. Never copy the project database or a complete session.
 use crate::{
     library::{hash, Library},
-    luts::Label,
+    luts::{free, Label},
     overlay::Asset,
     photo::Cube,
     templates::Template,
@@ -11,16 +11,48 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::{HashMap, HashSet},
     env,
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 use tempfile::NamedTempFile;
 use zip::{write::FileOptions, ZipArchive, ZipWriter};
 
 const MIB: u64 = 1024 * 1024;
 const MANIFEST: &str = "library.json";
+
+// The webview can read the selected file but never needs arbitrary filesystem
+// access. Spool bounded chunks into an anonymous file for ZIP random access.
+#[derive(Default)]
+pub struct Incoming(Mutex<Option<File>>);
+impl Incoming {
+    pub fn append(&self, bytes: &[u8]) -> Result<()> {
+        ensure!(bytes.len() as u64 <= 4 * MIB, "Datenblock zu groß");
+        let mut slot = self.0.lock().unwrap();
+        if slot.is_none() {
+            *slot = Some(tempfile::tempfile()?);
+        }
+        slot.as_mut().unwrap().write_all(bytes)?;
+        Ok(())
+    }
+
+    pub fn take(&self) -> Option<File> {
+        self.0.lock().unwrap().take()
+    }
+}
+
+#[derive(Default, Serialize)]
+pub struct Added {
+    entries: Vec<Label>,
+    overlays: Vec<i64>,
+    templates: usize,
+    presets: Vec<Value>,
+    favorites: Vec<usize>,
+    duplicates: usize,
+}
 
 pub fn location() -> Result<PathBuf> {
     #[cfg(feature = "fixtures")]
@@ -124,6 +156,26 @@ fn manifest(zip: &mut ZipArchive<File>) -> Result<Catalog> {
     Ok(catalog)
 }
 
+fn lut_entry(zip: &mut ZipArchive<File>, i: usize, label: &Label) -> Result<Vec<u8>> {
+    let data = entry(zip, &format!("luts/{i}.json"), 24 * MIB)?;
+    let table: Cube = serde_json::from_slice(&data)?;
+    table.check()?;
+    ensure!(
+        label.id == i + 8 && label.size == table.n,
+        "Ungültige LUT-Zuordnung"
+    );
+    Ok(data)
+}
+
+fn overlay_entry(zip: &mut ZipArchive<File>, item: &Texture) -> Result<Vec<u8>> {
+    let data = entry(zip, &format!("overlays/{}", item.id), 64 * MIB)?;
+    ensure!(
+        item.id > 0 && hash(&data) == item.digest,
+        "Fehlerhaftes Overlay"
+    );
+    Ok(data)
+}
+
 fn restore(
     lib: &Library,
     zip: &mut ZipArchive<File>,
@@ -135,24 +187,14 @@ fn restore(
     let tx = db.transaction()?;
     ensure!(!tx.query_row("SELECT EXISTS(SELECT 1 FROM prefs WHERE k GLOB 'lut-[0-9]*') OR EXISTS(SELECT 1 FROM overlays)",[],|r|r.get::<_,bool>(0))?,"Lokale Bibliothek bereits belegt");
     for (i, label) in cat.luts.iter().enumerate() {
-        let data = entry(zip, &format!("luts/{i}.json"), 24 * MIB)?;
-        let table: Cube = serde_json::from_slice(&data)?;
-        table.check()?;
-        ensure!(
-            label.id == i + 8 && label.size == table.n,
-            "Ungültige LUT-Zuordnung"
-        );
+        let data = lut_entry(zip, i, label)?;
         tx.execute(
             "INSERT INTO prefs(k,v) VALUES(?1,?2)",
             params![format!("lut-{i}"), std::str::from_utf8(&data)?],
         )?;
     }
     for item in &cat.overlays {
-        let data = entry(zip, &format!("overlays/{}", item.id), 64 * MIB)?;
-        ensure!(
-            item.id > 0 && hash(&data) == item.digest,
-            "Fehlerhaftes Overlay"
-        );
+        let data = overlay_entry(zip, item)?;
         let asset = Asset::read(item.name.clone(), item.collection.clone(), data)?;
         tx.execute(
             "INSERT INTO overlays(id,digest,name,collection,data,thumb) VALUES(?1,?2,?3,?4,?5,?6)",
@@ -166,6 +208,12 @@ fn restore(
             ],
         )?;
     }
+    write_catalog(&tx, cat, &mut session)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn write_catalog(tx: &rusqlite::Transaction<'_>, cat: &Catalog, session: &mut Value) -> Result<()> {
     session["presets"] = json!(cat.presets);
     session["favorites"] = json!(cat.favorites);
     for (key, value) in [
@@ -178,8 +226,233 @@ fn restore(
             params![key, value],
         )?;
     }
-    tx.commit()?;
     Ok(())
+}
+
+// Numeric IDs belong to one installation. Translate only incoming references,
+// never renumber existing photos, presets, or their undo history.
+#[derive(Default)]
+struct Links {
+    looks: HashMap<usize, usize>,
+    layers: HashMap<i64, i64>,
+}
+
+impl Links {
+    fn look(&self, id: usize) -> Result<usize> {
+        if id < 8 || free().iter().any(|(label, _)| label.id == id) {
+            return Ok(id);
+        }
+        self.looks.get(&id).copied().context("Verknüpfte LUT fehlt")
+    }
+
+    fn layer(&self, id: i64) -> Result<i64> {
+        if id == 0 {
+            return Ok(0);
+        }
+        self.layers
+            .get(&id)
+            .copied()
+            .context("Verknüpftes Overlay fehlt")
+    }
+
+    fn preset(&self, preset: &mut Value) -> Result<()> {
+        if let Some(deltas) = preset.get("deltas") {
+            ensure!(
+                deltas
+                    .as_object()
+                    .is_some_and(|o| o.values().all(Value::is_number)),
+                "Ungültige Preset-Regler"
+            );
+        }
+        let Some(edit) = preset.get_mut("edit") else {
+            return Ok(());
+        };
+        let obj = edit.as_object_mut().context("Ungültiges Preset")?;
+        if let Some(look) = obj.get_mut("look") {
+            *look = json!(self.look(serde_json::from_value(look.clone())?)?);
+        }
+        if let Some(overlay) = obj.get_mut("overlay") {
+            *overlay = json!(self.layer(serde_json::from_value(overlay.clone())?)?);
+            obj.entry("overlay_free").or_insert(json!(false));
+            obj.entry("overlay_hidden").or_insert(json!(false));
+            obj.entry("overlay_below").or_insert(json!([]));
+            obj.entry("overlay_above").or_insert(json!([]));
+        }
+        for (k, v) in obj {
+            match k.as_str() {
+                "overlay_below" | "overlay_above" => {
+                    for layer in v.as_array_mut().context("Ungültiger Overlay-Stapel")? {
+                        let id = layer["overlay"].as_i64().context("Ungültiges Overlay")?;
+                        layer["overlay"] = json!(self.layer(id)?);
+                        ensure!(
+                            layer
+                                .as_object()
+                                .unwrap()
+                                .values()
+                                .all(|v| v.is_number() || v.is_boolean()),
+                            "Ungültige Overlay-Werte"
+                        );
+                    }
+                }
+                "curve" if !v.is_null() => {
+                    let channels: [Option<Vec<[u8; 2]>>; 4] = serde_json::from_value(v.clone())?;
+                    ensure!(
+                        channels
+                            .iter()
+                            .flatten()
+                            .all(|c| c.len() >= 2 && c.windows(2).all(|p| p[0][0] < p[1][0])),
+                        "Ungültige Gradationskurve"
+                    );
+                }
+                "curve" => {}
+                _ => ensure!(v.is_number() || v.is_boolean(), "Ungültiger Preset-Wert"),
+            }
+        }
+        Ok(())
+    }
+}
+
+fn merge_preset(saved: &mut Vec<Value>, mut preset: Value) -> Result<bool> {
+    let name = preset["name"]
+        .as_str()
+        .context("Preset-Name fehlt")?
+        .to_owned();
+    ensure!(!name.trim().is_empty(), "Preset-Name fehlt");
+    // Two libraries may contain different edits under the same name or ID.
+    let mut suffix = 1;
+    loop {
+        let mut occupied = false;
+        for old in saved.iter().filter(|old| old["name"] == preset["name"]) {
+            if old["edit"] == preset["edit"] && old["deltas"] == preset["deltas"] {
+                return Ok(false);
+            }
+            occupied = true;
+        }
+        if !occupied {
+            break;
+        }
+        suffix += 1;
+        preset["name"] = json!(format!("{name} ({suffix})"));
+    }
+    if preset["id"].as_str().is_none_or(str::is_empty)
+        || saved.iter().any(|p| p["id"] == preset["id"])
+    {
+        preset["id"] = json!(hash(serde_json::to_vec(&preset)?));
+        ensure!(
+            !saved.iter().any(|p| p["id"] == preset["id"]),
+            "Doppelte Preset-ID"
+        );
+    }
+    saved.push(preset);
+    Ok(true)
+}
+
+pub fn merge(lib: &Library, file: File) -> Result<Added> {
+    let mut zip = ZipArchive::new(file).context("Keine lesbare PicO-Bibliothek")?;
+    let incoming = manifest(&mut zip).context("Beschädigte oder unbekannte PicO-Bibliothek")?;
+    let _guard = lib.import_guard.lock().unwrap();
+    let mut session = read_session(lib)?;
+    let mut saved = local(lib, &session)?;
+    let mut added = Added::default();
+    let mut links = Links::default();
+    let mut looks: HashMap<_, _> = saved
+        .luts
+        .iter()
+        .chain(free().iter().map(|(l, _)| l))
+        .map(|l| (l.digest.clone(), l.id))
+        .collect();
+    let mut layers: HashMap<_, _> = saved
+        .overlays
+        .iter()
+        .map(|o| (o.digest.clone(), o.id))
+        .collect();
+    let mut recipes: HashSet<_> = saved.templates.iter().map(|t| t.digest.clone()).collect();
+    let mut db = lib.db.lock().unwrap();
+    let tx = db.transaction()?;
+    for (i, mut label) in incoming.luts.into_iter().enumerate() {
+        let data = lut_entry(&mut zip, i, &label)?;
+        let source = label.id;
+        let id = if let Some(&id) = looks.get(&label.digest) {
+            added.duplicates += 1;
+            id
+        } else {
+            let id = 8 + saved.luts.len();
+            label.id = id;
+            tx.execute(
+                "INSERT INTO prefs(k,v) VALUES(?1,?2)",
+                params![
+                    format!("lut-{}", saved.luts.len()),
+                    std::str::from_utf8(&data)?
+                ],
+            )?;
+            looks.insert(label.digest.clone(), id);
+            added.entries.push(label.clone());
+            saved.luts.push(label);
+            id
+        };
+        links.looks.insert(source, id);
+    }
+    for item in incoming.overlays {
+        let data = overlay_entry(&mut zip, &item)?;
+        let id = if let Some(&id) = layers.get(&item.digest) {
+            added.duplicates += 1;
+            id
+        } else {
+            let asset = Asset::read(item.name, item.collection, data)?;
+            tx.execute(
+                "INSERT INTO overlays(digest,name,collection,data,thumb) VALUES(?1,?2,?3,?4,?5)",
+                params![
+                    asset.digest,
+                    asset.name,
+                    asset.collection,
+                    asset.data,
+                    asset.thumb
+                ],
+            )?;
+            let id = tx.last_insert_rowid();
+            layers.insert(item.digest, id);
+            added.overlays.push(id);
+            id
+        };
+        ensure!(
+            links.layers.insert(item.id, id).is_none(),
+            "Doppelte Overlay-ID"
+        );
+    }
+    for mut template in incoming.templates {
+        if let Some(id) = template.edit.get_mut("look") {
+            *id = links.look((*id).try_into()?)?.try_into()?;
+        }
+        if let Some(id) = template.edit.get_mut("overlay") {
+            *id = links.layer((*id).into())?.try_into()?;
+        }
+        if recipes.insert(template.digest.clone()) {
+            saved.templates.push(template);
+            added.templates += 1;
+        } else {
+            added.duplicates += 1
+        }
+    }
+    let before = saved.presets.len();
+    for mut preset in incoming.presets {
+        links.preset(&mut preset)?;
+        if !merge_preset(&mut saved.presets, preset)? {
+            added.duplicates += 1
+        }
+    }
+    added.presets = saved.presets[before..].to_vec();
+    for source in incoming.favorites {
+        let id = links.look(source)?;
+        if saved.favorites.contains(&id) {
+            added.duplicates += 1
+        } else {
+            saved.favorites.push(id);
+            added.favorites.push(id)
+        }
+    }
+    write_catalog(&tx, &saved, &mut session)?;
+    tx.commit()?;
+    Ok(added)
 }
 
 fn save(lib: &Library, path: &Path, cat: &Catalog, expected: Option<&str>) -> Result<()> {
@@ -231,6 +504,15 @@ fn save(lib: &Library, path: &Path, cat: &Catalog, expected: Option<&str>) -> Re
     Ok(())
 }
 
+fn read_session(lib: &Library) -> Result<Value> {
+    let session = match lib.get("session")? {
+        Some(s) => serde_json::from_str(&s)?,
+        None => json!({"active":null,"projects":[],"custom":[],"mode":"grid"}),
+    };
+    ensure!(session.is_object(), "Ungültige lokale Sitzung");
+    Ok(session)
+}
+
 pub fn access(lib: &Library, path: &Path, write: bool, revision: Option<&str>) -> Result<Status> {
     let _guard = lib.import_guard.lock().unwrap();
     let mut status = Status {
@@ -241,10 +523,7 @@ pub fn access(lib: &Library, path: &Path, write: bool, revision: Option<&str>) -
     if !write && !path.try_exists()? {
         return Ok(status);
     }
-    let session = match lib.get("session")? {
-        Some(s) => serde_json::from_str(&s)?,
-        None => json!({"active":null,"projects":[],"custom":[],"mode":"grid"}),
-    };
+    let session = read_session(lib)?;
     let cat = local(lib, &session)?;
     let empty = cat.luts.is_empty()
         && cat.overlays.is_empty()
@@ -278,6 +557,70 @@ pub fn access(lib: &Library, path: &Path, write: bool, revision: Option<&str>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_import_merges_and_remaps_without_overwriting() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let source = Library::new(&root.path().join("source"))?;
+        let target = Library::new(&root.path().join("target"))?;
+        let path = root.path().join("another.picolib");
+        let cube = b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1";
+        let other = b"LUT_3D_SIZE 2\n1 1 1\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n0 0 0";
+        source.add_luts(cube, "warm.cube")?;
+        source.add_luts(other, "cool.cube")?;
+        target.add_luts(other, "local.cube")?;
+        let a = include_bytes!("../../entwurf/fotos/1.jpg");
+        let b = include_bytes!("../../entwurf/fotos/2.jpg");
+        source.add_luts(a, "first.jpg")?;
+        source.add_luts(b, "second.jpg")?;
+        target.add_luts(b, "mine.jpg")?;
+        source.save(
+            "templates",
+            r#"[{"name":"Farbe","digest":"test","collection":"Pack","edit":{"look":8}}]"#,
+        )?;
+        source.save(
+            "session",
+            &json!({
+                "projects":[{"name":"private"}], "favorites":[8,9,3,1000000],
+                "presets":[{"id":"same","name":"Mix","edit":{"look":9,"overlay":1,
+                    "overlay_below":[{"overlay":2}],"overlay_above":[{"overlay":1}]}}]
+            })
+            .to_string(),
+        )?;
+        let local = json!({"projects":[{"name":"keep","look":8}],"favorites":[8],
+                         "presets":[{"id":"same","name":"Mix","edit":{"look":8}}]});
+        target.save("session", &local.to_string())?;
+        access(&source, &path, true, None)?;
+        let result = merge(&target, File::open(&path)?)?;
+        assert_eq!(result.entries[0].id, 9);
+        assert_eq!(result.overlays, vec![2]);
+        assert_eq!(result.templates, 1);
+        assert_eq!(target.templates()?[0].edit["look"], 9);
+        assert_eq!(result.favorites, vec![9, 3, 1000000]);
+        assert_eq!(result.duplicates, 3);
+        let merged = read_session(&target)?;
+        assert_eq!(merged["projects"], local["projects"]);
+        assert_eq!(merged["presets"][0], local["presets"][0]);
+        let preset = &merged["presets"][1];
+        assert_ne!(preset["id"], "same");
+        assert_eq!(preset["name"], "Mix (2)");
+        assert_eq!(preset["edit"]["look"], 8);
+        assert_eq!(preset["edit"]["overlay"], 2);
+        assert_eq!(preset["edit"]["overlay_below"][0]["overlay"], 1);
+        assert_eq!(preset["edit"]["overlay_above"][0]["overlay"], 2);
+        assert_eq!(merge(&target, File::open(&path)?)?.duplicates, 10);
+        assert_eq!(read_session(&target)?, merged);
+        assert_eq!(target.user_luts()?.len(), 2);
+        assert_eq!(target.overlays()?.len(), 2);
+        // A missing reference discovered after inserting assets rolls back everything.
+        source.save("session", r#"{"favorites":[999]}"#)?;
+        let broken = root.path().join("invalid.picolib");
+        access(&source, &broken, true, None)?;
+        let empty = Library::new(&root.path().join("empty"))?;
+        assert!(merge(&empty, File::open(broken)?).is_err());
+        assert!(empty.user_luts()?.is_empty() && empty.overlays()?.is_empty());
+        Ok(())
+    }
 
     #[test]
     fn snapshot_preserves_links_and_excludes_project_data() -> Result<()> {

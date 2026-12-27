@@ -71,6 +71,30 @@ async fn personal_library(
     worker(move || portable::access(&lib, &portable::location()?, write, revision.as_deref())).await
 }
 #[tauri::command]
+fn library_chunk(
+    incoming: State<'_, portable::Incoming>,
+    request: tauri::ipc::Request<'_>,
+) -> Cmd<()> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Bibliotheksdaten fehlen".into());
+    };
+    incoming.append(bytes).map_err(explain)
+}
+#[tauri::command]
+async fn import_library(
+    data: Data<'_>,
+    incoming: State<'_, portable::Incoming>,
+    cancel: bool,
+) -> Cmd<Option<portable::Added>> {
+    let file = incoming.take();
+    if cancel {
+        return Ok(None);
+    }
+    let file = file.ok_or("Leere PicO-Bibliothek")?;
+    let lib = data.inner().clone();
+    worker(move || portable::merge(&lib, file).map(Some)).await
+}
+#[tauri::command]
 async fn list_luts(data: Data<'_>) -> Cmd<Vec<luts::Label>> {
     let lib = data.inner().clone();
     worker(move || lib.all_luts()).await
@@ -295,6 +319,7 @@ fn main() {
         .manage(grade::Analysis::default())
         .manage(camera::Camera::default())
         .manage(sharing::Shares::default())
+        .manage(portable::Incoming::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -329,6 +354,8 @@ fn main() {
             read_session,
             save_session,
             personal_library,
+            library_chunk,
+            import_library,
             list_luts,
             list_extras,
             overlay_sample,

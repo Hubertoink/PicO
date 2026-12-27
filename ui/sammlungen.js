@@ -91,7 +91,7 @@ function lookCatalog(filters){
 }
 
 function lookThumbnail(template,id){
-  return template?templateEdit(id):{...p.e,amount:95,look:id,mask:[]};
+  return template?templateEdit(id):{...templateBase(p.e),amount:95,look:id,mask:[]};
 }
 
 // The two locally bundled contact sheets have slightly different row heights.

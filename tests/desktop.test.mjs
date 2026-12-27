@@ -65,7 +65,17 @@ async function importFiles(p,files){
   await p.click('[data-page=packs]');
   const chooser=p.waitForEvent('filechooser');
   await p.click('[data-act=cube]');
-  await (await chooser).setFiles(files);
+  const picker=await chooser;
+  if(typeof files==='string'&&fs.statSync(files).size>50*1024*1024){
+    // Playwright's remote file transfer stops at 50 MiB. The isolated WebView
+    // runs locally, so it can read the same test file directly from disk.
+    const cdp=await p.context().newCDPSession(p);
+    try{
+      const {root}=await cdp.send('DOM.getDocument');
+      const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#cube'});
+      await cdp.send('DOM.setFileInputFiles',{nodeId,files:[path.resolve(files)]});
+    }finally{await cdp.detach()}
+  }else await picker.setFiles(files);
   await p.waitForSelector('#packReport strong');
 }
 async function checkDeckMotion(p){
@@ -294,6 +304,136 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
     assert(await p.isHidden('#presetStrength'));
   },root);
 });
+test('Look history / Nacht, Lightroom templates, filter and undo restore the same pixels',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/look-history-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  const dir=process.env.PICO_LUT_CHECK;
+  const pack=dir&&fs.readdirSync(dir).find(n=>/^preset_cinematiccolorlooks.*zip$/i.test(n));
+  const xmp=(name,settings)=>({name:name+'.xmp',mimeType:'application/xml',
+    buffer:Buffer.from('<rdf:Description crs:PresetType="Normal" '+settings+'/>')});
+  const waitImage=p=>p.waitForFunction(()=>!painting&&!pending&&fullPreview?.key===JSON.stringify(p.e));
+  await run('lookUndo',async p=>{
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');await p.evaluate(()=>adjust({vignette:13}));
+    await importFiles(p,pack?path.join(dir,pack):[
+      xmp('Dangerous Neon','crs:Exposure2012="-1.70" crs:IncrementalTemperature="-85" crs:IncrementalTint="-67"'),
+      xmp('Action Spy','crs:Exposure2012="-0.40" crs:GrainAmount="19"')]);
+    await p.click('dialog [data-act=close]');await p.click('[data-mode=looks]');
+    const originals=await p.inputValue('#packs');
+    await p.click('[data-look="7"]');await p.locator('[data-k=amount]').fill('100');
+    await waitImage(p);
+    await p.evaluate(()=>window.night=$('#photo').toDataURL());
+    const group=await p.evaluate(()=>lookCatalog(lookInfo())[1].groups.find(g=>g.items.some(t=>t.edit.heat===-85)).key);
+    await p.selectOption('#packs',group);
+    const neon=p.locator('[data-template]').filter({hasText:'Dangerous Neon'});
+    const spy=p.locator('[data-template]').filter({hasText:'Action Spy'});
+    await neon.click();await waitImage(p);
+    await p.evaluate(()=>window.neon=$('#photo').toDataURL());
+    await spy.click();await p.keyboard.press('Control+z');await waitImage(p);
+    assert.equal(await p.inputValue('#packs'),group);
+    assert.equal(await neon.getAttribute('aria-pressed'),'true');
+    assert.equal(await p.innerText('.activeLook span'),'Dangerous Neon');
+    assert.equal(await p.getAttribute('#originalLook','aria-pressed'),'false');
+    assert.deepEqual(await p.evaluate(()=>[p.e.look,p.e.ev,p.e.heat,p.e.tint,$('#photo').toDataURL()===window.neon]),[0,-170,-85,-67,true]);
+    await p.keyboard.press('Control+z');await waitImage(p);
+    const checkNight=async()=>assert.deepEqual(await p.evaluate(()=>[p.e.look,p.e.amount,p.e.vignette,$('#photo').toDataURL()===window.night]),[7,100,13,true]);
+    await checkNight();
+    await p.keyboard.press('Control+y');await waitImage(p);
+    assert.equal(await neon.getAttribute('aria-pressed'),'true');
+    await spy.click();
+    assert.deepEqual(await p.evaluate(()=>[p.e.ev,p.e.heat,p.e.tint]),[-40,0,0]);
+    await p.selectOption('#packs',originals);await p.click('[data-look="7"]');await waitImage(p);
+    await checkNight();
+    await p.keyboard.press('Control+z');
+    assert.equal(await spy.getAttribute('aria-pressed'),'true');
+  },root);
+  await run('lookRestart',async p=>{
+    await p.waitForSelector('#picture:visible');
+    await p.click('[data-mode=looks]');
+    await p.waitForSelector('[data-template][aria-pressed=true]');
+    assert.match(await p.innerText('[data-template][aria-pressed=true]'),/Action Spy/);
+    await p.evaluate(()=>adjust({ev:12}));
+    await p.click('#originalLook');await waitImage(p);
+    assert.deepEqual(await p.evaluate(()=>[p.e.look,p.e.ev,p.e.grain,p.e.vignette,!!p.e.templateState]),[0,12,0,13,false]);
+    await p.keyboard.press('Control+z');await waitImage(p);
+    assert.equal(await p.innerText('.activeLook span'),'Action Spy');
+  },root);
+});
+test('Manual library import / file picker, merge, repeat and restart',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/library-import-'));
+  const backup=path.join(root,'FotoSoftware','PicO-Bibliothek','Bibliothek.picolib');
+  const chosen=path.join(root,'Andere.PICOLIB'),cube=path.join(root,'Extra.cube');
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  fs.writeFileSync(cube,'LUT_3D_SIZE 2\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1');
+  await run('source',async p=>{
+    await importFiles(p,cube);
+    await p.evaluate(async()=>{
+      session.favorites.push(8);
+      session.presets.push({name:'Sommer',id:'summer',edit:{look:8,amount:75}});
+      await save();
+    });
+    await p.click('#backupLibrary');
+    await p.waitForFunction(()=>personalLibrary.revision);
+    fs.copyFileSync(backup,chosen);
+  },root);
+  const target=fs.mkdtempSync(path.resolve('output/library-target-'));
+  fs.cpSync(path.join(root,'Fotos'),path.join(target,'Fotos'),{recursive:true});
+  fs.writeFileSync(cube,fs.readFileSync(cube,'utf8').replace('0 0 0','0.1 0 0'));
+  const check=async p=>assert.deepEqual(await p.evaluate(()=>[
+    session.custom.length,session.presets.map(s=>s.edit.look),session.favorites,p.e.ev,p.e.look
+  ]),[10,[9],[9],23,0]);
+  await run('merge',async p=>{
+    assert((await p.getAttribute('#cube','accept')).split(',').includes('.picolib'));
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');await p.evaluate(()=>adjust({ev:23}));
+    await importFiles(p,[cube,chosen]);
+    assert.match(await p.innerText('#packReport'),/4 neu/);
+    await check(p);
+    await p.click('dialog [data-act=close]');
+    await importFiles(p,chosen);
+    assert.match(await p.innerText('#packReport'),/0 neu · 3 bereits vorhanden/);
+    await p.click('dialog [data-act=close]');
+    await importFiles(p,{name:'kaputt.picolib',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});
+    assert.match(await p.innerText('#packReport'),/kaputt.picolib.*Keine lesbare PicO-Bibliothek/);
+    await check(p);
+  },target);
+  await run('mergeRestart',async p=>{
+    await p.waitForSelector('#picture:visible');await check(p);
+    await p.click('[data-mode=looks]');await p.click('#favoriteLooks');
+    await p.waitForSelector('#looks [data-look="9"] img');
+    await p.click('[data-act=presets]');await p.click('[data-preset="0"]');
+    assert.deepEqual(await p.evaluate(()=>[p.e.look,p.e.amount]),[9,75]);
+  },target);
+});
+
+test('Manual library import / installed library through package picker',{skip:!process.env.PICO_LIBRARY_CHECK},async()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'PicO-check-'));
+  try{
+    const file=path.join(root,'Mitgebracht.picolib');
+    fs.copyFileSync(process.env.PICO_LIBRARY_CHECK,file);
+    await run('manualLibrary',async p=>{
+      p.setDefaultTimeout(90000);
+      await importFiles(p,file);
+      assert.match(await p.innerText('#packReport'),/142 neu/);
+      assert.doesNotMatch(await p.innerText('#packReport'),/Vorlagen aus anderen Programmen/);
+      assert.deepEqual(await p.evaluate(()=>[session.custom.length,templates.length,textures.length,session.presets.length]),[64,50,35,1]);
+      assert.equal(await p.evaluate(()=>templates.filter(t=>t.edit.look&&!session.custom.some(l=>l.id===t.edit.look)).length),0);
+      await shots(p,'Bibliothek-Import');
+      await p.click('dialog [data-act=close]');
+      await importFiles(p,file);
+      assert.match(await p.innerText('#packReport'),/0 neu · 142 bereits vorhanden/);
+    },root);
+    assert.deepEqual(fs.readFileSync(file),fs.readFileSync(process.env.PICO_LIBRARY_CHECK));
+  }finally{
+    await delay(800);
+    assert.equal(path.dirname(root),path.resolve(os.tmpdir()));
+    assert(path.basename(root).startsWith('PicO-check-'));
+    await fs.promises.rm(root,{recursive:true,force:true,maxRetries:6,retryDelay:300});
+  }
+});
+
 test('Personal library / isolated restore and automatic backup',{skip:!process.env.PICO_LIBRARY_CHECK},async()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'PicO-check-'));
   try{
