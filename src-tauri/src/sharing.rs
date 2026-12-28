@@ -64,7 +64,7 @@ pub async fn copy_image(
         None,
     )
     .await?;
-    let image = worker(move || Ok(photo::decode(&out.bytes)?.0.into_rgba8())).await?;
+    let image = worker(move || Ok(photo::decode_output(&out.bytes)?.0.into_rgba8())).await?;
     platform::copy(window, Clipboard::Image(image)).await
 }
 

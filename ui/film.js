@@ -4,7 +4,7 @@
 const filmUploads=(()=>{
   const strip=document.getElementById('strip'),pending=new Set();
   let cache=new WeakMap(),generation=0,running=false,timer;
-  const key=f=>JSON.stringify([server.account,prefs().quality,f.e]);
+  const key=f=>JSON.stringify([server.account,prefs().quality,f.upscale,f.e]);
   function display(tile,f,sent){
     tile.title=f.name+(sent?' · Diese Fassung wurde an Immich übertragen':'');
     tile.querySelector('.immichBadge')?.remove();
@@ -45,7 +45,7 @@ const filmUploads=(()=>{
   function bind(tile,f){
     if(!server||f.missing)return;
     if(f.remote&&f.remote!==server.account)return;
-    if(f.remote&&!changed(f.e)){display(tile,f,true);return}
+    if(f.remote&&!hasEdits(f)){display(tile,f,true);return}
     const saved=cache.get(f);
     if(saved&&saved.version===key(f))display(tile,f,saved.sent);
     else visible.observe(tile);

@@ -912,6 +912,7 @@ fn trash_one(
             [state.to_string()],
         )?;
     }
+    Library::remove_upscales(&tx, &ids)?;
     move_to_bin(&path)?;
     tx.commit()?;
     drop(db);

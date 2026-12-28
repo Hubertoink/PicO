@@ -117,8 +117,9 @@ Rechts zeigen die sechs Tabs die Grundlagen, den Farbmischer, die lokale Maske, 
 
 Für ein einzelnes Foto klickst du im Raster, im Filmstreifen oder auf dem großen Bild mit der rechten Maustaste und wählst **Lokal herunterladen** oder **In Immich importieren**. Der Dateiname im Menü zeigt, welches Foto du exportierst. Deine Markierungen und das im Editor geöffnete Foto bleiben erhalten.
 
-Im selben Menü findest du drei weitere Aktionen.
+Im selben Menü findest du weitere Aktionen.
 
+- **[KI-Vergrößerung](#fotos-lokal-mit-ki-vergrößern)** zeigt einen direkten Vergleich und lässt dich die höhere Auflösung für das Foto in PicO übernehmen.
 - **Bild kopieren** legt das Foto mit deinen Bearbeitungen in voller Auflösung in die Zwischenablage. Mit **Strg + V** kannst du es in eine andere App einfügen.
 - **Bildpfad kopieren** kopiert den vollständigen Pfad der Originaldatei. Bei internen KI-Kopien ohne eigene Datei ist der Eintrag deaktiviert.
 - **Teilen …** öffnet unter Windows das Teilen-Menü und unter Linux die App-Auswahl. Du entscheidest, an welche App du die Datei übergibst. PicO verwendet die gleichen Einstellungen wie beim Export und entfernt die temporären Kopien beim Beenden. Unbearbeitete Originale können Standortdaten enthalten.
@@ -267,9 +268,15 @@ PicO verwendet zwei eigene kleine neuronale Netze für Helligkeitskorrekturen. D
 
 ## Fotos lokal mit KI vergrößern
 
-Wähle für ein einzelnes Foto oder eine Auswahl **Lokal herunterladen → Auflösung → KI · 2×** oder **KI · 4×**. Ein Ausschnitt von 1.200 × 800 Pixeln ergibt damit 2.400 × 1.600 oder 4.800 × 3.200 Pixel. PicO vergrößert das fertig bearbeitete Bild einschließlich Zuschnitt und Overlays. Für jeden neuen Export ist wieder **Originalgröße** voreingestellt. Der Immich-Import bleibt unverändert.
+Klicke im Raster, im Filmstreifen oder auf dem großen Foto mit der rechten Maustaste auf ein Bild. Wähle **KI-Vergrößerung → 2×** oder **4×** und dann **Vergrößern und vergleichen**. Während PicO rechnet, erscheint eine Lichtwelle auf dem Foto. Die Seitenmenüs weichen vorübergehend dem Vergleich. Die obere Leiste und der Filmstreifen bleiben sichtbar. Ziehe die Trennlinie, zoome mit **Strg + Mausrad** und verschiebe den vergrößerten Ausschnitt mit gedrückter mittlerer Maustaste.
 
-Die KI-Ausgabe ist ein JPEG mit der eingestellten Qualität oder ein TIFF mit 8 Bit je Farbkanal. Für eine RAW-Entwicklung mit 16 Bit wähle **Originalgröße** und beachte die Hinweise unter [RAW-Fotos entwickeln](#raw-fotos-entwickeln). Die KI kann Details ergänzen, die im Original fehlen. Prüfe besonders Gesichter, Schrift und feine Muster.
+**Übernehmen** ersetzt die Bildbasis dieses Fotos in PicO. PicO speichert das vergrößerte, unbeschnittene Bild verlustfrei in der lokalen Datenbank. Die Originaldatei bleibt unverändert. Beide Ansichten im Vergleich zeigen deine aktuellen Bearbeitungen. Zuschnitt, Masken und Effekte bleiben separat einstellbar und werden nur einmal angewendet. Auch beim Wechsel von 2× auf 4× beginnt PicO wieder mit dem Original. Über **KI-Vergrößerung → Zurück zum Original** entfernst du die Vergrößerung und behältst deine Bearbeitungen.
+
+Mit **Verwerfen** oder **Esc** kehrst du ohne Änderung zur bisherigen Ansicht zurück. Während der Berechnung kannst du mit **Abbrechen** oder **Esc** stoppen.
+
+Für eine einmalige Vergrößerung beim Export wählst du **Lokal herunterladen → Auflösung → KI · 2×** oder **KI · 4×**. PicO vergrößert den gewählten Ausschnitt und wendet anschließend die Effekte und Overlays an. Ein Ausschnitt von 1.200 × 800 Pixeln ergibt damit 2.400 × 1.600 oder 4.800 × 3.200 Pixel. Bei bereits übernommenen Vergrößerungen exportiert **Aktuelle Größe** das Foto ohne weiteren KI-Durchlauf.
+
+Die KI-Ausgabe beim Export ist ein JPEG mit der eingestellten Qualität oder ein TIFF mit 8 Bit je Farbkanal. Bei RAW-Fotos verwendet die KI eine neutrale Entwicklung des Originals. Für eine RAW-Entwicklung mit 16 Bit kehre zum Original zurück, wähle **Originalgröße** und beachte die Hinweise unter [RAW-Fotos entwickeln](#raw-fotos-entwickeln). Die KI kann Details ergänzen, die im Original fehlen. Prüfe besonders Gesichter, Schrift und feine Muster.
 
 PicO rechnet lokal ohne Modelldownload oder API-Schlüssel. Große Fotos können mehrere Minuten dauern. Die Grenze liegt bei 120 Megapixeln und 65.535 Pixeln pro Seite im Ergebnis. Mit **Abbrechen** stoppst du die Vergrößerung nach der laufenden Kachel. Schon gespeicherte Dateien bleiben erhalten.
 

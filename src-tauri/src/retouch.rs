@@ -98,7 +98,7 @@ fn url(bytes: &[u8]) -> String {
 fn prepare(lib: &Library, parent: String, edit: &Edit) -> Result<Preview> {
     let out = lib.output(&parent, edit)?;
     let exif = jpeg_exif(&out.bytes).unwrap_or_default().to_vec();
-    let (img, _) = photo::decode(&out.bytes)?;
+    let (img, _) = photo::decode_output(&out.bytes)?;
     let size = dimensions(img.width(), img.height())?;
     // Downsize for the API without cropping, stretching or transmitting camera metadata.
     let frame = if img.width() > size.0 || img.height() > size.1 {

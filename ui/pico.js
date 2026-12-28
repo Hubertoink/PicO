@@ -115,7 +115,7 @@ function bindThumb(im,f){
   im.dataset.id=f.id;im.photo=f;im.alt=f.name;
   if(thumbs.has(f.id))im.src=thumbs.get(f.id);else observer.observe(im);
 }
-function show(){
+function show(keepView=false){
   endMiddlePan();
   clearDetail();
   focusDetails=[];
@@ -124,12 +124,13 @@ function show(){
   gradeJob=null;
   hideFloating();
   mutedTool='';eyePress=null;fullPreview=null;browsePhoto=null;
-  const job=++sequence;stroke=null;lookJob++;collection='';
+  const job=++sequence;stroke=null;lookJob++;
+  if(!keepView){collection='';magnify=1;offset={x:0,y:0}}
   observer.disconnect();thumbQueue.length=0;
   filmUploads.reset();
   currentImage=null;$('#picture').style.visibility='hidden';$('#ambience').classList.remove('loaded');
   $('#stage').classList.remove('unavailable');
-  compare=false;magnify=1;offset={x:0,y:0};drag=null;mark=null;
+  compare=false;drag=null;mark=null;
   project.photos.forEach((f,i)=>{f.idx=i});
   companions=rawCompanions(project.photos);
   const files=filtered();
@@ -204,8 +205,9 @@ function tile(f,big){
     '<button class="badge '+(f.flag===1?'picked':'')+'" data-flag="1" data-idx="'+idx+'" title="Auswählen">'+ic('check',14)+'</button><button class="badge reject '+(f.flag===2?'rejected':'')+'" data-flag="2" data-idx="'+idx+'" title="Aussortieren">'+ic('cross',14)+'</button>':
     '<span class="badge '+(f.flag===1?'picked':'rejected')+'">'+ic(f.flag===1?'check':'cross',11)+'</span>');
   if(f.missing)el.insertAdjacentHTML('beforeend','<span class="missing">Quelle fehlt</span>');
-  if(f.variant)el.insertAdjacentHTML('beforeend','<span class="variantLabel">KI</span>');
-  if(f.raw)el.insertAdjacentHTML('beforeend','<span class="variantLabel rawLabel">'+(companions.has(f)&&!project.expandPairs&&!project.filter?'RAW + JPG':'RAW')+'</span>');
+  if(f.upscale)el.insertAdjacentHTML('beforeend','<span class="variantLabel">KI '+f.upscale+'×</span>');
+  else if(f.variant)el.insertAdjacentHTML('beforeend','<span class="variantLabel">KI</span>');
+  else if(f.raw)el.insertAdjacentHTML('beforeend','<span class="variantLabel rawLabel">'+(companions.has(f)&&!project.expandPairs&&!project.filter?'RAW + JPG':'RAW')+'</span>');
   if(changed(f.e))el.insertAdjacentHTML('beforeend','<span class="modified">'+ic('sliders',12)+'</span>');
   if(!big)filmUploads.bind(el,f);
   return el;
@@ -279,8 +281,8 @@ function contents(key){
   if(key==='local')return localTools();
   if(key==='crop')return '<div class="ratios">'+ratios.map((r,i)=>'<button data-ratio="'+i+'" aria-pressed="'+(i===p.e.ratio)+'">'+r+'</button>').join('')+'</div><button data-act="rotate" class="outline">'+ic('rotate')+'90° drehen</button>'+slider(['angle','Begradigen',-150,150])+slider(['zoom','Vergrößerung',100,300])+'<p>Ziehe das Foto, um den Ausschnitt zu verschieben.</p>';
   if(key==='analysis')return '<div id="metrics"></div><p>Gemessen an der Vorschau. Die Randwerte zeigen fast schwarze und fast weiße Bildbereiche.</p>';
-  const rawNote=p.raw&&key==='color'?'<h4 class="toneTitle" title="Bei 0 gilt der Weißabgleich der Kamera.">RAW · Weißabgleich</h4>':
-    p.raw&&key==='light'?'<h4 class="toneTitle">RAW · Entwicklung</h4>':'';
+  const rawNote=p.raw&&!p.upscale&&key==='color'?'<h4 class="toneTitle" title="Bei 0 gilt der Weißabgleich der Kamera.">RAW · Weißabgleich</h4>':
+    p.raw&&!p.upscale&&key==='light'?'<h4 class="toneTitle">RAW · Entwicklung</h4>':'';
   return rawNote+ui[key].slice(1).map(slider).join('');
 }
 function panel(){
@@ -762,6 +764,7 @@ async function loadDetail(){
   }
 }
 function fit(){
+  if(!$('#upscaleView').hidden)return;
   const c=$('#photo'),box=$('#stage'),margin=8;
   if(!box.clientWidth||!box.clientHeight)return;
   const width=frame?.width||c.width,height=frame?.height||c.height;
@@ -940,6 +943,7 @@ $('#stage').onpointerdown=ev=>{
   drag={crop,x:ev.clientX,y:ev.clientY,e:{...p.e},offset:{...offset}};
 };
 $('#stage').onpointermove=ev=>{
+  if(busy)return;
   if(!drag){hoverFace(ev);return}
   if(drag.middle){
     if(drag.pointer!==ev.pointerId)return;
@@ -982,6 +986,7 @@ async function openWorkspace(found){
     const previous=new Map(old?.photos.map(f=>[f.id,f]));
     const activeId=old?.photos[old.index]?.id;
     const photos=found.photos.map(f=>({...(previous.get(f.id)??{e:neutral(),tags:[],flag:0}),...f}));
+    await syncUpscales(photos);
     const present=new Set(photos.map(f=>f.id));
     const missing=(old?.photos||[]).filter(f=>!present.has(f.id));
     // Keep old edit recipes even when a drive or part of a folder is missing.
@@ -1168,13 +1173,14 @@ const actions={
   blur:()=>selectDetail(-1),focus:()=>selectDetail(1),
   clearMask:()=>{displayMask=true;paintMode='add';resetCategory('local')},
   remember,presets,library,more:moreActions,background:backgroundMenu,share:exportMenu,destinations:()=>exportMenu(delivery.single),
+  upscaleMenu,startUpscale,resetUpscale,
   copyImage:()=>photoAction('copy_image'),copyPath:()=>photoAction('copy_path'),shareImage:()=>photoAction('share_image'),
   dismiss:()=>hideMenu(true),
   closeDelivery:()=>closeDeliveryToast(),
   includeCurrent:()=>{flag(p,1);exportMenu()},
   camera:()=>cameraMenu('detect'),trashBatch:()=>confirmTrash(true),trashPhoto:()=>confirmTrash(false),
   shotInfo:shotMenu,shotPick:()=>flag(p,1),shotReject:()=>flag(p,2),
-  include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||changed(f.e)))f.flag=1;show();save();exportMenu()},
+  include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||hasEdits(f)))f.flag=1;show();save();exportMenu()},
   browseImmich,open:openFolder,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
   import:()=>overview(false),export:()=>overview(true),stop:()=>{cancelled=true},similar:scanSimilar,
   stopUpscale:()=>{cancelled=true;return invoke('stop_upscale')},
@@ -1313,6 +1319,7 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
     const saved=await invoke('read_session');
     if(saved){
       session=JSON.parse(saved);
+      await syncUpscales(session.projects.flatMap(folder=>folder.photos));
       for(const folder of session.projects)for(const f of folder.photos){f.e=restoreEdit(f.e);f.tags.forEach(tagColor)}
     }
     session.custom=await invoke('list_luts');

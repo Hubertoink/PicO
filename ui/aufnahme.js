@@ -18,7 +18,7 @@ function coordinatesOf(info){
 }
 function shotSummary(photo,info){
   const place=info?.city||coordinatesOf(info);
-  const title=photo.w+' × '+photo.h+' px';
+  const title=(photo.upscale?'KI '+photo.upscale+'× · ':'')+photo.w+' × '+photo.h+' px';
   $('#shotSize').innerHTML=ic(photo.variant?'stars':'camera',15)+'<span>'+esc([title,photo.camera].filter(Boolean).join(' · '))+'</span>';
   $('#shotPlace').innerHTML=ic(place?'pin':'date',15)+'<span>'+esc(place||photo.date)+'</span>';
   $('#shotInfo').title=[photo.name,title,photo.camera,photo.date,place,'Bildinformationen öffnen'].filter(Boolean).join(' · ');

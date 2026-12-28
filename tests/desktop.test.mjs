@@ -1027,6 +1027,123 @@ test('LocalSR / optional local upscale, PNG to JPEG, cropped TIFF and original',
   },root);
 });
 
+test('Working upscale / compare, discard, replace, reopen and restore the original',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/working-upscale-'));
+  const dir=path.join(root,'Fotos'),dest=path.join(root,'Export');
+  fs.mkdirSync(dir);fs.mkdirSync(dest);
+  const source=fs.readFileSync('tests/astronaut.png');
+  fs.writeFileSync(path.join(dir,'A.png'),source);
+  fs.writeFileSync(path.join(dir,'B.png'),source);
+  const menu=async(page,selector)=>{
+    await page.click(selector,{button:'right'});
+    await page.click('#fly [data-act=upscaleMenu]');
+  };
+  const compare=async page=>{
+    await page.click('[data-act=startUpscale]');
+    await page.waitForSelector('#acceptUpscale:enabled',{timeout:90000});
+    assert.equal(await page.isVisible('dialog'),false);
+    assert.equal(await page.isVisible('#editActions'),false);
+    assert(await page.evaluate(()=>$('#stage .wipe').clientHeight>$('#stage').clientHeight*.94&&
+      $('#strip').inert&&$('#strip .active')&&$('#film').clientHeight&&$('header nav').clientHeight&&
+      getComputedStyle($('#right')).opacity==='0'&&$('#aiGlow').hidden));
+  };
+  const state=page=>page.evaluate(()=>project.photos.map(f=>[f.w,f.h,f.upscale||1,f.e.zoom,f.e.ev,f.flag]));
+  const original=[[512,512,1,100,0,0],[512,512,1,200,70,1]];
+  const enlarged=[original[0],[1024,1024,2,200,70,1]];
+  await run('workingUpscale',async page=>{
+    await page.click('#welcome [data-act=open]');
+    await page.click('#grid [data-go="1"]');
+    await page.waitForSelector('#picture:visible');
+    await page.evaluate(()=>{adjust({zoom:200,ev:70,ratio:2});flag(p,1)});
+    await menu(page,'#picture');
+    await page.selectOption('#workingScale','4');
+    assert.match(await page.innerText('#workingSize'),/2048 × 2048 px/);
+    await page.click('[data-act=startUpscale]');
+    assert.equal(await page.isVisible('dialog'),false);
+    await page.waitForSelector('#stage .wipe #aiGlow:visible');
+    assert.equal(await page.isVisible('#toast'),false);
+    await page.screenshot({path:'output/KI-Welle.jpg',quality:92});
+    await page.click('#discardUpscale');
+    await page.waitForSelector('#upscaleView',{state:'hidden',timeout:30000});
+    assert.deepEqual(await state(page),original);
+    await page.click('[data-mode=looks]');
+    await menu(page,'#picture');
+    await compare(page);
+    assert.deepEqual(await page.evaluate(()=>[$('#beforePhoto').naturalWidth,$('#afterPhoto').naturalWidth]),[205,410]);
+    await page.click('.chooseView [data-split="0"]');
+    assert.equal(await page.inputValue('#split'),'0');
+    await page.click('.chooseView [data-split="50"]');
+    await page.click('#reviewZoom');
+    const pane=await page.locator('.wipe').boundingBox();
+    const transform=()=>page.evaluate(()=>$('#afterPhoto').style.transform);
+    const centered=await transform();
+    await page.mouse.move(pane.x+pane.width/2,pane.y+pane.height/2);
+    await page.mouse.down({button:'middle'});
+    await page.mouse.move(pane.x+pane.width/2+55,pane.y+pane.height/2+60);
+    await page.mouse.up({button:'middle'});
+    assert.notEqual(await transform(),centered);
+    assert.equal(await transform(),await page.evaluate(()=>$('#beforePhoto').style.transform));
+    await shots(page,'KI-Vergleich');
+    await page.click('#discardUpscale');
+    await page.waitForSelector('#upscaleView',{state:'hidden'});
+    assert.equal(await page.evaluate(()=>mode()),'looks');
+    assert.deepEqual(await state(page),original);
+    await page.click('#strip [data-go="0"]');
+    await menu(page,'#strip [data-go="1"]');
+    await compare(page);
+    assert.equal(await page.getAttribute('#strip .active','data-go'),'1');
+    await shots(page,'KI-Aufloesung');
+    await page.setViewportSize({width:948,height:620});
+    await shots(page,'KI-Aufloesung-klein');
+    assert(await page.evaluate(()=>$('#strip').getBoundingClientRect().right<$('#discardUpscale').getBoundingClientRect().left&&
+      $('header nav').getBoundingClientRect().right<$('.chooseView').getBoundingClientRect().left));
+    await page.setViewportSize({width:1340,height:820});
+    await page.click('#acceptUpscale');
+    await page.waitForSelector('#upscaleView',{state:'hidden'});
+    assert.equal(await page.evaluate(()=>mode()),'looks');
+    assert.equal(await page.evaluate(()=>p.name),'A.png');
+    assert.equal(await page.getAttribute('#strip .active','data-go'),'0');
+    assert.deepEqual(await state(page),enlarged);
+    assert.deepEqual(fs.readdirSync(dest),[]);
+  },root);
+  await run('workingReopen',async page=>{
+    assert.deepEqual(await state(page),enlarged);
+    await page.click('#strip [data-go="1"]');
+    await page.waitForFunction(()=>$('#photo').width===410&&$('#photo').height===512);
+    await page.click('#picture',{button:'right'});
+    await page.click('#fly [data-act=export]');
+    await page.click('#fly [data-act=transfer]');
+    await page.waitForSelector('#deliveryToast.success');
+    const jpg=fs.readFileSync(path.join(dest,'B-PicO.jpg'));
+    const sof=jpg.indexOf(Buffer.from([0xff,0xc0]));
+    assert.deepEqual([jpg.readUInt16BE(sof+7),jpg.readUInt16BE(sof+5)],[410,512]);
+    await closeNotice(page);
+    await page.keyboard.press('Escape');
+    await menu(page,'#grid [data-go="0"]');
+    await compare(page);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#upscaleView',{state:'hidden'});
+    await page.waitForSelector('#grid [data-go="1"]');
+    assert.deepEqual(await state(page),enlarged);
+    await menu(page,'#grid [data-go="1"]');
+    await page.click('[data-act=resetUpscale]');
+    await page.click('#restoreOriginal');
+    await page.waitForFunction(()=>!busy);
+    assert.deepEqual(await state(page),original);
+    await page.click('#grid [data-go="1"]');
+    await page.waitForSelector('#picture:visible');
+    await page.evaluate(()=>{magnify=1.5;fit()});
+    await menu(page,'#picture');
+    await page.selectOption('#workingScale','4');
+    await compare(page);
+    await page.click('#acceptUpscale');
+    await page.waitForFunction(()=>!busy&&frame?.width===819&&frame.height===1024);
+    assert.deepEqual(await page.evaluate(()=>[mode(),magnify,p.upscale,p.e.ev,p.e.zoom]),['edit',1.5,4,70,200]);
+    assert.deepEqual(await page.evaluate(()=>[p.w,p.h]),[2048,2048]);
+    assert.deepEqual(fs.readFileSync(path.join(dir,'B.png')),source);
+  },root);
+});
+
 test('Overlay stack / global import, independent edits, order, export and restore',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/overlays-'));
   const dest=path.join(root,'Export');
@@ -2917,8 +3034,8 @@ test('Single photo export, Immich history and tags without changing the selectio
       await shots(p,'Einzelexport');
       assert.equal(await p.innerText('#fly .flyTitle strong'),'3.jpg');
       const menu=await p.locator('#fly').boundingBox();
-      assert(menu.width<=230&&menu.height<200);
-      assert.equal(await p.locator('#fly .menuRow').count(),5);
+      assert(menu.width<=230&&menu.height<230);
+      assert.equal(await p.locator('#fly .menuRow').count(),6);
       await p.click('#fly [data-act=copyPath]');
       await p.waitForFunction(()=>!busy);
       assert.equal(fs.readFileSync(path.join(root,'Clipboard.txt'),'utf8'),path.join(dir,'3.jpg'));

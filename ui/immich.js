@@ -151,6 +151,8 @@ function browseImmich(){
         const previous=new Map(old?.photos.map(f=>[f.id,f]));
         found.photos=found.photos.map((f,i)=>({...previous.get(f.id)??{e:neutral(),tags:photos[i].tags,flag:0},...f}));
         for(const f of old?.photos||[])if(f.variant)found.photos.push(f);
+        await syncUpscales(found.photos);
+        if(!alive(id))return;
         const title=heading+(tab!=='day'&&q.day?' · '+formatDay(q.day):'');
         const next={id:found.id,name:title,path:'Immich · '+title,remote:account,photos:found.photos,filter:0,index:0,expandPairs:!!old?.expandPairs};
         session.projects=[next,...session.projects.filter(x=>x.id!==next.id)];

@@ -190,7 +190,7 @@ window.picoPinch=(phase,scale,clientX,clientY)=>{
   start.target.dispatchEvent(new CustomEvent('pico-pinch',{detail:{factor,clientX:start.clientX,clientY:start.clientY}}));
 };
 function zoomPhoto(ratio,ev){
-  if(!currentImage||dlg.open||$('#canvasArea').hidden||drag||stroke)return;
+  if(!currentImage||dlg.open||!$('#upscaleView').hidden||$('#canvasArea').hidden||drag||stroke)return;
   const next=limit(magnify*ratio,1,12);
   if(next===magnify)return;
   const box=$('#stage').getBoundingClientRect();

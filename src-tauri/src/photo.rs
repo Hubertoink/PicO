@@ -85,6 +85,18 @@ impl Default for Edit {
     }
 }
 impl Edit {
+    // Export-only enlargement keeps the chosen output bounds. Leave all
+    // filters, masks and overlays for the full-resolution pass.
+    pub fn take_crop(&mut self) -> Self {
+        let mut crop = Self::default();
+        std::mem::swap(&mut crop.ratio, &mut self.ratio);
+        std::mem::swap(&mut crop.turn, &mut self.turn);
+        std::mem::swap(&mut crop.angle, &mut self.angle);
+        std::mem::swap(&mut crop.zoom, &mut self.zoom);
+        std::mem::swap(&mut crop.x, &mut self.x);
+        std::mem::swap(&mut crop.y, &mut self.y);
+        crop
+    }
     // These controls have already been applied in linear light for a RAW source.
     pub fn take_raw_controls(&mut self) -> [f32; 5] {
         [
@@ -177,13 +189,22 @@ impl Cube {
     }
 }
 pub fn decode(bytes: &[u8]) -> Result<(DynamicImage, Vec<u8>)> {
+    decode_bounded(bytes, 100_000_000)
+}
+
+// LocalSR outputs can be larger than imported files.
+pub fn decode_output(bytes: &[u8]) -> Result<(DynamicImage, Vec<u8>)> {
+    decode_bounded(bytes, 120_000_000)
+}
+
+fn decode_bounded(bytes: &[u8], max_pixels: u64) -> Result<(DynamicImage, Vec<u8>)> {
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut decoder = reader.into_decoder()?;
     let (w, h) = decoder.dimensions();
     ensure!(
         w > 0
             && h > 0
-            && w as u64 * h as u64 <= 100_000_000
+            && w as u64 * h as u64 <= max_pixels
             && decoder.total_bytes() <= 420_000_000,
         "Bild zu groß"
     );

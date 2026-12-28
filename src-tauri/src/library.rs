@@ -19,6 +19,8 @@ use std::{
 use tempfile::NamedTempFile;
 use walkdir::WalkDir;
 
+pub mod enlargement;
+
 pub fn hash(data: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(data))
 }
@@ -32,6 +34,7 @@ pub struct Library {
     cache: PathBuf,
     pub target: Mutex<Option<ExportTarget>>,
     pub upscale_stop: Arc<std::sync::atomic::AtomicBool>,
+    draft: Mutex<Option<enlargement::Draft>>,
     pub slots: Arc<tokio::sync::Semaphore>,
     pub retouch: Mutex<crate::retouch::Workspace>,
 }
@@ -84,6 +87,13 @@ pub(crate) fn path_key(path: &str) -> String {
 fn valid_id(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|c| c.is_ascii_hexdigit())
 }
+fn fit_preview(img: image::DynamicImage, size: u32) -> image::DynamicImage {
+    if img.width().max(img.height()) > size {
+        img.thumbnail(size, size)
+    } else {
+        img
+    }
+}
 impl Library {
     pub fn new(home: &Path) -> Result<Self> {
         let cache = home.join("Vorschauen");
@@ -103,6 +113,9 @@ impl Library {
               name TEXT NOT NULL,w INTEGER NOT NULL,h INTEGER NOT NULL,
               taken TEXT NOT NULL,bytes BLOB NOT NULL);
             CREATE INDEX IF NOT EXISTS copies_by_folder ON ai_copies(folder);
+            CREATE TABLE IF NOT EXISTS upscales(
+              id TEXT PRIMARY KEY, factor INTEGER NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL,
+              png BLOB NOT NULL, icc BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS overlays(id INTEGER PRIMARY KEY,digest TEXT UNIQUE NOT NULL,
                 name TEXT NOT NULL,collection TEXT NOT NULL,data BLOB NOT NULL,thumb BLOB NOT NULL);
@@ -118,6 +131,7 @@ impl Library {
             cache,
             target: Mutex::new(None),
             upscale_stop: Arc::default(),
+            draft: Mutex::default(),
             slots: Arc::new(tokio::sync::Semaphore::new(3)),
             retouch: Mutex::default(),
         })
@@ -305,11 +319,12 @@ impl Library {
         let ids = {
             let mut db = self.db.lock().unwrap();
             let tx = db.transaction()?;
-            let mut q = tx.prepare("SELECT id FROM files WHERE folder=?1 UNION ALL SELECT id FROM ai_copies WHERE folder=?1")?;
+            let mut q = tx.prepare("SELECT id FROM files WHERE folder=?1 UNION ALL SELECT id FROM ai_copies WHERE folder=?1 UNION ALL SELECT id FROM immich_sources WHERE folder=?1")?;
             let ids = q
                 .query_map([folder], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(q);
+            Self::remove_upscales(&tx, &ids)?;
             tx.execute("DELETE FROM immich_sources WHERE folder=?1", [folder])?;
             tx.execute("DELETE FROM files WHERE folder=?1", [folder])?;
             tx.execute("DELETE FROM ai_copies WHERE folder=?1", [folder])?;
@@ -338,6 +353,9 @@ impl Library {
             if valid_id(&id) {
                 for n in [420, 1800] {
                     let _ = fs::remove_file(self.cache.join(format!("{id}-{n}.jpg")));
+                    for factor in [2, 4] {
+                        let _ = fs::remove_file(self.cache.join(format!("{id}-{factor}x-{n}.jpg")));
+                    }
                 }
             }
         }
@@ -464,6 +482,9 @@ impl Library {
             matches!(size, 420 | 1800 | 3600 | 8192),
             "Ungültige Vorschau"
         );
+        if self.upscale_factor(id)?.is_some() {
+            return self.render_photo(self.preview(id, size)?, &edit, 96);
+        }
         if crate::immich::browse::lookup(self, id)?.is_some_and(|s| s.photo.raw) {
             let (img, _) = self.develop_raw(id, Some(size), edit, None)?;
             return photo::jpeg(&img.into_rgb8(), 96, vec![], vec![]);
@@ -492,48 +513,52 @@ impl Library {
             "Ungültige Vorschau"
         );
         let remote = crate::immich::browse::lookup(self, id)?;
-        if let Some(src) = &remote {
+        let factor = self.upscale_factor(id)?;
+        if let Some(src) = remote.as_ref().filter(|_| factor.is_none()) {
             if size == 420 {
                 return src.bytes(self, true);
             }
         }
         let detail = size > 1800;
-        let transient = detail || remote.is_some();
-        let path = self.cache.join(format!("{id}-{size}.jpg"));
+        let transient = detail || (remote.is_some() && factor.is_none());
+        let path = self.cache.join(match factor {
+            Some(f) => format!("{id}-{f}x-{size}.jpg"),
+            None => format!("{id}-{size}.jpg"),
+        });
         if !transient {
             if let Ok(bytes) = fs::read(&path) {
                 return Ok(bytes);
             }
         }
-        let (bytes, original, _) = self.source(id)?;
-        let (resized, icc) = if raw::is_raw(&original) {
-            let (img, _) = self.develop_raw(
-                id,
-                Some(size),
-                Edit::default(),
-                Some(raw::source(&original, bytes)),
-            )?;
-            (img, vec![])
+        let (resized, icc) = if factor.is_some() {
+            let (img, icc) = self.upscaled_image(id)?;
+            (fit_preview(img, size), icc)
         } else {
-            // Avoid a lossy intermediate JPEG when the source fits the detail level.
-            // The webview and the edit renderer both apply the original EXIF orientation.
-            if detail && bytes.starts_with(&[0xff, 0xd8]) && bytes.len() <= 64 * 1024 * 1024 {
-                let (w, h) = image::ImageReader::with_format(
-                    std::io::Cursor::new(&bytes),
-                    image::ImageFormat::Jpeg,
-                )
-                .into_dimensions()?;
-                if w.max(h) <= size {
-                    return Ok(bytes);
-                }
-            }
-            let (img, icc) = photo::decode(&bytes)?;
-            let resized = if img.width().max(img.height()) > size {
-                img.thumbnail(size, size)
+            let (bytes, original, _) = self.source(id)?;
+            if raw::is_raw(&original) {
+                let (img, _) = self.develop_raw(
+                    id,
+                    Some(size),
+                    Edit::default(),
+                    Some(raw::source(&original, bytes)),
+                )?;
+                (img, vec![])
             } else {
-                img
-            };
-            (resized, icc)
+                // Avoid a lossy intermediate JPEG when the source fits the detail level.
+                // The webview and the edit renderer both apply the original EXIF orientation.
+                if detail && bytes.starts_with(&[0xff, 0xd8]) && bytes.len() <= 64 * 1024 * 1024 {
+                    let (w, h) = image::ImageReader::with_format(
+                        std::io::Cursor::new(&bytes),
+                        image::ImageFormat::Jpeg,
+                    )
+                    .into_dimensions()?;
+                    if w.max(h) <= size {
+                        return Ok(bytes);
+                    }
+                }
+                let (img, icc) = photo::decode(&bytes)?;
+                (fit_preview(img, size), icc)
+            }
         };
         let quality = match size {
             420 => 86,
@@ -568,20 +593,39 @@ impl Library {
     ) -> Result<Output> {
         let (bytes, path, modified) = self.source(id)?;
         let is_raw = raw::is_raw(&path);
-        let render = is_raw || tiff || upscale.is_some();
+        let enlarged = self.upscale_factor(id)?.is_some();
+        let render = enlarged || is_raw || tiff || upscale.is_some();
         let (bytes, meta) = if render {
-            let (img, meta, icc) = if is_raw {
-                let (img, meta) =
-                    self.develop_raw(id, None, edit.clone(), Some(raw::source(&path, bytes)))?;
+            let mut effects = upscale.as_ref().map(|_| edit.clone());
+            let crop = effects.as_mut().map(Edit::take_crop);
+            let first_pass = crop.as_ref().unwrap_or(edit);
+            let (img, meta, icc) = if enlarged {
+                let meta = if is_raw {
+                    raw::inspect(raw::source(&path, bytes))?.meta
+                } else {
+                    Meta::parse(meta::jpeg_exif(&bytes).unwrap_or_default())
+                };
+                let (img, icc) = self.upscaled_image(id)?;
+                (self.process_image(img, first_pass)?, meta, icc)
+            } else if is_raw {
+                let (img, meta) = self.develop_raw(
+                    id,
+                    None,
+                    first_pass.clone(),
+                    Some(raw::source(&path, bytes)),
+                )?;
                 (img, meta, vec![])
             } else {
                 let meta = Meta::parse(meta::jpeg_exif(&bytes).unwrap_or_default());
                 let (img, icc) = photo::decode(&bytes)?;
                 drop(bytes);
-                (self.process_image(img, edit)?, meta, icc)
+                (self.process_image(img, first_pass)?, meta, icc)
             };
-            let img = match upscale {
-                Some(job) => image::DynamicImage::ImageRgb8(job.run(img.into_rgb8())?),
+            let img = match upscale.zip(effects) {
+                Some((job, effects)) => self.process_image(
+                    image::DynamicImage::ImageRgb8(job.run(img.into_rgb8())?),
+                    &effects,
+                )?,
                 None => img,
             };
             let data = if tiff {

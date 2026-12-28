@@ -188,6 +188,7 @@ pub fn film_badge(
         env!("CARGO_PKG_VERSION"),
         quality,
         &edit,
+        lib.upscale_factor(id)?,
     ))?);
     let cached: Option<String> = {
         let db = lib.db.lock().unwrap();

@@ -291,7 +291,10 @@ async fn deliver(
         if a != &s.account {
             return Err("Immich-Konto geändert".into());
         }
-        if version.unwrap_or(false) && !edit.changed() {
+        if version.unwrap_or(false)
+            && !edit.changed()
+            && data.upscale_factor(&id).map_err(explain)?.is_none()
+        {
             return Err("Bitte zuerst das Foto bearbeiten.".into());
         }
     }
@@ -329,10 +332,14 @@ async fn deliver(
         }
         let lib = data.inner().clone();
         worker(move || {
-            lib.target.lock().unwrap().as_mut()
+            lib.target
+                .lock()
+                .unwrap()
+                .as_mut()
                 .ok_or_else(|| anyhow::anyhow!("Bitte Zielordner wählen"))?
                 .write(&out)
-        }).await
+        })
+        .await
     }
 }
 fn ensure_tags(tags: &[String]) -> Result<()> {
@@ -444,6 +451,10 @@ fn main() {
             export_folder,
             sharing::open_export,
             stop_upscale,
+            library::enlargement::prepare_upscale,
+            library::enlargement::finish_upscale,
+            library::enlargement::reset_upscale,
+            library::enlargement::upscale_sizes,
             upscale::test_hardware,
             sharing::copy_path,
             sharing::copy_image,

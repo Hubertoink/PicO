@@ -39,7 +39,7 @@ dialog:has(.comparePane){width:min(880px,94vw);max-height:94dvh;padding:22px 24p
 #genError{color:#ffac8c;line-height:1.5;overflow-wrap:anywhere}
 #genError:empty{display:none}
 .comparePane{display:flex;justify-content:center;align-items:center}
-.wipe{position:relative;overflow:hidden}
+.wipe{position:relative;overflow:hidden;aspect-ratio:var(--ratio);width:min(100%,calc(46vh * var(--ratio)))}
 .wipe img{transform-origin:top left}
 .wipe img,.divider,#split{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
 .beforeClip{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--pos)) 0 0);pointer-events:none}
@@ -52,3 +52,33 @@ dialog:has(.comparePane){width:min(880px,94vw);max-height:94dvh;padding:22px 24p
 .chooseView button[aria-pressed=true]{color:#eeeef0;background:#ffffff0e;border-color:#ffffff05}
 .reviewNote{font-size:13px;margin:8px 0 14px;color:#bcbcc2;line-height:1.6}
 
+/* Compare in the normal stage. Keep the header and filmstrip in place. */
+body.upscaling #surround{display:block}
+body.upscaling #deliveryNotice{bottom:var(--film)}
+body.upscaling #deliveryNotice .noticeCard{display:none}
+body.upscaling #layout :is(#rail,#left,#right,#lookShelf,#overview){opacity:0;pointer-events:none}
+body.upscaling #layout.wide #canvasArea{position:absolute;inset:0}
+body.upscaling #stage{margin:0 8px;cursor:default}
+body.upscaling #stage>:not(#upscaleView),body.upscaling #stage::before,
+body.upscaling #shot,body.upscaling .topActions>:is(#editActions,#share,[data-act=settings]){display:none}
+body.upscaling .brand #nameButton{display:flex}
+body.upscaling #nameButton .pen{visibility:hidden}
+#upscaleView{position:absolute;inset:5px 0;container-type:size}
+#upscaleView .comparePane{height:100%}
+#upscaleView .wipe{width:min(100%,calc(100cqh * var(--ratio)));box-shadow:0 7px 36px #0002}
+body.upscaling .topActions .chooseView{margin:0;gap:3px}
+body.upscaling .chooseView button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
+body.upscaling .chooseView button{padding-inline:7px}
+#upscaleInfo,#upscaleActions{position:absolute;display:flex;align-items:center;font-size:13px}
+#upscaleInfo{left:var(--edge);width:var(--dock);flex-direction:column;align-items:flex-start;gap:5px}
+#upscaleInfo strong{display:flex;align-items:center;gap:7px;font-weight:550}
+#upscaleInfo svg{color:var(--accent)}
+#upscaleInfo span{font-size:12px;color:#d4d3d7}
+#upscaleInfo progress{width:85%;max-width:210px;margin:0;height:6px;accent-color:var(--accent)}
+#upscaleActions{right:var(--edge);gap:10px}
+#upscaleActions button{height:36px;border-radius:9px}
+@media(max-width:1210px){
+  body.upscaling .chooseView button[data-split="50"]{font-size:0;gap:0}
+  body.upscaling .chooseView #reviewZoom{font-size:11px;padding-inline:3px}
+  body.upscaling .chooseView .line{display:none}
+}

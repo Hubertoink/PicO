@@ -321,7 +321,7 @@ async function photoAction(command){
 }
 function exportMenu(single=null){
   const files=single?[single.photo]:selected();
-  if(!files.length&&p?.remote&&!$('#canvasArea').hidden&&changed(p.e))files.push(p);
+  if(!files.length&&p?.remote&&!$('#canvasArea').hidden&&hasEdits(p))files.push(p);
   const n=files.length;
   const title=single?single.photo.name:n?n+(n===1?' Foto ausgewählt':' Fotos ausgewählt'):'Exportieren';
   const disabled=n?'':' disabled';
@@ -330,28 +330,29 @@ function exportMenu(single=null){
   const size=single?17:23;
   const actions='<button class="menuRow destination" data-act="import"'+disabled+'><img width="'+size+'" height="'+size+'" alt="" src="immich-logo.svg">'+(n&&files.every(f=>f.remote)?'In Immich speichern':'In Immich importieren')+ic('right',14)+'</button>'+
       '<button class="menuRow destination" data-act="export"'+disabled+'>'+ic('download',size)+'Lokal herunterladen'+ic('right',14)+'</button>'+hint;
-  const extras=single?'<hr><button class="menuRow" data-act="copyImage">'+ic('copy',size)+'Bild kopieren</button>'+
+  const extras=single?'<button class="menuRow destination" data-act="upscaleMenu"'+(single.photo.missing?' disabled':'')+'>'+ic('stars',size)+'KI-Vergrößerung'+ic('right',14)+'</button>'+
+    '<hr><button class="menuRow" data-act="copyImage">'+ic('copy',size)+'Bild kopieren</button>'+
     '<button class="menuRow" data-act="copyPath" '+(single.photo.remote?'disabled title="Immich-Fotos haben keinen lokalen Dateipfad"':single.photo.variant?'disabled title="KI-Kopien haben keinen eigenen Dateipfad"':'title="Pfad zur Originaldatei kopieren"')+'>'+ic('path',size)+'Bildpfad kopieren</button>'+
     '<button class="menuRow" data-act="shareImage" title="App zum Teilen auswählen">'+ic('send',size)+'Teilen …</button>':'';
-  const more=!single&&project.photos.filter(f=>!f.flag&&(f.variant||changed(f.e))).length;
+  const more=!single&&project.photos.filter(f=>!f.flag&&(f.variant||hasEdits(f))).length;
   menu(single?.anchor||'#share',single?'photoExport':'export',menuTitle(title)+actions+extras+(more?'<button class="menuRow newPreset" data-act="include">'+ic('plus',16)+'Bearbeitete hinzufügen ('+more+')</button>':''),single?.edge);
   if(single)fly.querySelector('.flyTitle strong').title=title;
   delivery={single,files};
 }
-function singleSummary(f){
-  const format=f.raw?'RAW → JPEG '+prefs().quality+' %':changed(f.e)?'Bearbeitet · JPEG '+prefs().quality+' %':f.variant?'KI-Kopie':'Original';
-  return '<div class="singleSummary"><div class="previews"></div><div><strong title="'+esc(f.name)+'">'+esc(f.name)+'</strong><span>'+format+'</span></div></div>';
+function singleSummary(f,description){
+  const format=f.upscale?'KI · '+f.upscale+'× · JPEG '+prefs().quality+' %':f.raw?'RAW → JPEG '+prefs().quality+' %':hasEdits(f)?'Bearbeitet · JPEG '+prefs().quality+' %':f.variant?'KI-Kopie':'Original';
+  return '<div class="singleSummary"><div class="previews"></div><div><strong title="'+esc(f.name)+'">'+esc(f.name)+'</strong><span>'+(description||format)+'</span></div></div>';
 }
 async function overview(local=false){
   const {single,files:picks}=delivery;
-  const n=picks.filter(f=>f.raw||f.variant||changed(f.e)).length;
+  const n=picks.filter(f=>f.raw||f.variant||hasEdits(f)).length;
   if(!picks.length){exportMenu();return}
   delivery.local=local;
   delivery.tagsOnly=false;
   const tagged=picks.some(f=>f.tags.length);
   const remote=!local&&server;
   const fromImmich=remote&&picks.every(f=>f.remote===remote.account);
-  const canStack=fromImmich&&picks.every(f=>changed(f.e));
+  const canStack=fromImmich&&picks.every(f=>hasEdits(f));
   const check=remote&&!fromImmich&&picks.length===1;
   const confirm=local?'Zielordner wählen':fromImmich?'In Immich speichern':server?'Jetzt importieren':'Immich einrichten';
   const info=local?(single?'<p>Volle Auflösung. Vorhandene Dateien bleiben erhalten.</p>':'<p>Volle Auflösung. Gleiche Dateinamen erhalten eine Nummer. Tags bleiben in PicO.</p>'):
@@ -362,13 +363,13 @@ async function overview(local=false){
   const summary=single?singleSummary(single.photo):
     '<div class="previews"></div><strong>'+esc(project.name)+' · '+picks.length+(picks.length===1?' Foto':' Fotos')+'</strong>'+
     '<div id="outputCounts"><div class="row">Unveränderte Originale <b>'+(picks.length-n)+'</b></div><div class="row">Entwickelt oder KI-Kopie <b>'+n+'</b></div>'+
-    (picks.some(f=>f.raw||changed(f.e))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'')+'</div>';
+    (picks.some(f=>f.raw||hasEdits(f))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'')+'</div>';
   const versionPicker=canStack?'<div class="immSave"><select id="immSaveMode" aria-label="In Immich speichern"><option value="version">Als Hauptbild stapeln</option><option value="copy">Als Kopie speichern</option></select>'+
     '<div id="immStackNote"><p>Das Original bleibt im Stapel. Das neue Bild wird zum Titelbild.</p>'+
     '<label class="opt"><input type="checkbox" id="immAlbums">Alben übernehmen, auch geteilte</label>'+
     (server.tags?'<label class="opt"><input type="checkbox" id="immSourceTags">Immich-Tags übernehmen</label>':'')+'</div></div>':'';
   const formats=local?'<label class="exportScale">Auflösung<select id="exportScale">'+
-    '<option value="1">Originalgröße</option><option value="2">KI · 2×</option><option value="4">KI · 4×</option></select></label>'+
+    '<option value="1">'+(picks.some(f=>f.upscale)?'Aktuelle Größe':'Originalgröße')+'</option><option value="2">KI · 2×</option><option value="4">KI · 4×</option></select></label>'+
     '<label class="opt"><input type="checkbox" id="exportTiff">Als TIFF exportieren</label>':'';
   menu(single?.anchor||'#share',single?'photoDelivery':'delivery',menuTitle(local?'Lokal herunterladen':fromImmich?'In Immich speichern':'In Immich importieren','destinations')+summary+versionPicker+
     formats+
@@ -398,7 +399,7 @@ async function overview(local=false){
         const {cw,ch}=cropInfo({width:f.w,height:f.h},f.e);
         return [Math.max(1,Math.round(cw))*factor,Math.max(1,Math.round(ch))*factor];
       });
-      const large=sizes.filter(([w,h])=>w*h>120000000||Math.max(w,h)>65535).length;
+      const large=sizes.filter(([w,h])=>tooLargeForUpscale(w,h)).length;
       const size=picks.length===1&&sizes.length?'ca. '+sizes[0].join(' × ')+' px':'';
       const output=[size,format?'':type].filter(Boolean).join(' · ');
       const note=large?(picks.length>1?large+' von '+picks.length+' zu groß. ':'')+

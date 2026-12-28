@@ -119,33 +119,47 @@ function retouchComparison(job){
     comparisonView()+
     '<p class="reviewNote">Kontrolliere besonders Gesichter, Schrift und feine Details. Die KI-Kopie ('+result.size+' px) wird als eigenes Foto mit den gleichen Tags lokal gespeichert. Das Ausgangsfoto bleibt erhalten.</p><div id="genError" role="alert"></div>'+
     '<div class="actions"><button data-act="close">Verwerfen</button><button class="primary" data-act="acceptCopy">'+ic('plus')+'Als Kopie übernehmen</button></div>');
-  initComparison(preview,result);
+  $('#beforePhoto').src=preview.url;$('#afterPhoto').src=result.url;
+  $('.wipe').style.setProperty('--ratio',result.w/result.h);
+  dlg.addEventListener('close',initComparison(),{once:true});
 }
 function comparisonView(){
   return '<div class="comparePane"><div class="wipe" title="Strg + Mausrad zum Zoomen"><img id="afterPhoto" alt="KI-Vorschlag"><div class="beforeClip"><img id="beforePhoto" alt="Bisheriger Bildstand"></div><span class="divider"></span><input id="split" type="range" min="0" max="100" value="50" aria-label="Anteil vorher"></div></div>'+
     '<div class="chooseView"><button data-split="100">Vorher</button><button data-split="50" aria-pressed="true">'+ic('compare',15)+'Vergleichen</button><button data-split="0">Nachher</button><span class="line"></span><button id="reviewZoom" title="Mit Strg + Mausrad zoomen oder zum Einpassen klicken">Strg + Mausrad</button></div>';
 }
-function initComparison(preview,result){
+function initComparison(){
   const wipe=$('.wipe');
-  wipe.style.aspectRatio=result.w+' / '+result.h;
-  wipe.style.width='min(100%,'+(46*result.w/result.h)+'vh)';
-  $('#beforePhoto').src=preview.url;$('#afterPhoto').src=result.url;
-  let scale=1,tx=0,ty=0;
+  let scale=1,tx=0,ty=0,pan=null;
+  const move=()=>{
+    for(const image of wipe.querySelectorAll('img'))image.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';
+  };
   const zoom=(next,x,y)=>{
     const project=(offset,pos,length)=>limit(pos-(pos-offset)*next/scale,length*(1-next),0);
     tx=project(tx,x,wipe.clientWidth);ty=project(ty,y,wipe.clientHeight);
     scale=next;
-    for(const image of $$('.wipe img'))image.style.transform='translate('+tx+'px,'+ty+'px) scale('+next+')';
+    move();
     $('#reviewZoom').textContent=next===1?'Strg + Mausrad':'Einpassen · '+next.toLocaleString('de-DE',{maximumFractionDigits:1})+'×';
   };
   bindZoom(wipe,(factor,ev)=>{
     const box=wipe.getBoundingClientRect();
     zoom(limit(scale*factor,1,12),ev.clientX-box.x,ev.clientY-box.y);
   });
+  wipe.onpointerdown=ev=>{
+    if(ev.button!==1||scale===1)return;
+    ev.preventDefault();wipe.setPointerCapture(ev.pointerId);
+    pan={id:ev.pointerId,x:ev.clientX-tx,y:ev.clientY-ty};
+    wipe.style.cursor='grabbing';
+  };
+  wipe.onpointermove=ev=>{
+    if(pan?.id!==ev.pointerId)return;
+    tx=limit(ev.clientX-pan.x,wipe.clientWidth*(1-scale),0);
+    ty=limit(ev.clientY-pan.y,wipe.clientHeight*(1-scale),0);
+    move();
+  };
+  wipe.onlostpointercapture=()=>{pan=null;wipe.style.cursor=''};
   $('#reviewZoom').onclick=()=>zoom(scale===1?2:1,wipe.clientWidth/2,wipe.clientHeight/2);
   const observer=new ResizeObserver(()=>{if(wipe.isConnected&&scale>1)zoom(1,0,0)});
   observer.observe(wipe);
-  dlg.addEventListener('close',()=>observer.disconnect(),{once:true});
   const split=$('#split'),update=()=>{
     wipe.style.setProperty('--pos',split.value+'%');
     $('.divider').hidden=+split.value===0||+split.value===100;
@@ -155,6 +169,7 @@ function initComparison(preview,result){
   split.oninput=update;
   for(const b of $$('.chooseView [data-split]'))b.onclick=()=>{split.value=b.dataset.split;update()};
   update();
+  return ()=>observer.disconnect();
 }
 async function acceptRetouch(){
   const job=retouchJob;
@@ -181,7 +196,7 @@ function discardRetouch(){
 }
 document.querySelector('dialog').addEventListener('close',()=>{
   if(document.querySelector('dialog').open)return;
-  if($('.comparePane')){
+  if($('.modal .comparePane')){
     $('.modal').replaceChildren();
     if(retouchJob?.result){
       retouchJob.result=null;
