@@ -22,12 +22,19 @@ const toneKeys=Object.values(toneTools).flatMap(rows=>rows.slice(1).map(([k])=>k
 const toneOptions=toneKeys.filter(k=>k.startsWith('split_')||k.startsWith('pivot_')||k.startsWith('dusk_'));
 const maskPrefixes=['local','bg_local'];
 const maskDefaults=Object.fromEntries(maskPrefixes.flatMap(k=>[
-  [k,0],[k+'_ev',0],[k+'_contrast',0],[k+'_sat',0],[k+'_off',false]
+  [k,0],[k+'_ev',0],[k+'_contrast',0],[k+'_sat',0],[k+'_off',false],
+  [k+'_focus',''],[k+'_strength',0],[k+'_wide',false]
 ]));
 const maskKeys=['mask','invert','feather',...Object.keys(maskDefaults)];
 function maskLayer(e,k){
   if(e[k+'_off'])return {};
-  return {detail:e[k],ev:e[k+'_ev'],contrast:e[k+'_contrast'],sat:e[k+'_sat']};
+  const layer={detail:e[k],ev:e[k+'_ev'],contrast:e[k+'_contrast'],sat:e[k+'_sat']};
+  const focus=e[k+'_focus'],strength=e[k+'_strength'];
+  if((focus==='defocus'||focus==='motion')&&strength>0){
+    Object.assign(layer,{focus,strength,detail:0});
+    if(e[k+'_wide'])layer.wide=true;
+  }
+  return layer;
 }
 function restoreEdit(saved){
   const e={...neutral(),...saved};
@@ -126,6 +133,7 @@ function engineEdit(f,e){
   const face_contours=faces.map(face=>faceOutline(face.points,faceScale(face,e.face_size),face.pins));
   const face_feathers=faces.map(face=>face.fitted ? .18*(1-Math.max(0,e.face_size-100)/100) : .18);
   const {curve,presetState,templateState,...values}=e;
+  if(maskPrefixes.some(k=>e[k+'_focus']&&e[k+'_strength']&&!e[k+'_off']))values.focus_device=prefs().hardware;
   return {...values,curve_lut:curveTable(curve),face_regions,face_contours,face_feathers,hsl:bands.map((_,i)=>['h','s','l'].map(k=>e[k+i]||0)),mask:e.mask.map(project),mask_layers:maskPrefixes.map(k=>maskLayer(e,k))};
 }
 function scaledOutline(points,scale,x=points[0][0],y=points[0][1]){

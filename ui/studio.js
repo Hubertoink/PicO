@@ -367,7 +367,9 @@ async function overview(local=false){
     '<div id="immStackNote"><p>Das Original bleibt im Stapel. Das neue Bild wird zum Titelbild.</p>'+
     '<label class="opt"><input type="checkbox" id="immAlbums">Alben übernehmen, auch geteilte</label>'+
     (server.tags?'<label class="opt"><input type="checkbox" id="immSourceTags">Immich-Tags übernehmen</label>':'')+'</div></div>':'';
-  const formats=local?'<label class="opt"><input type="checkbox" id="exportTiff">Als TIFF exportieren</label>':'';
+  const formats=local?'<label class="exportScale">Auflösung<select id="exportScale">'+
+    '<option value="1">Originalgröße</option><option value="2">KI · 2×</option><option value="4">KI · 4×</option></select></label>'+
+    '<label class="opt"><input type="checkbox" id="exportTiff">Als TIFF exportieren</label>':'';
   menu(single?.anchor||'#share',single?'photoDelivery':'delivery',menuTitle(local?'Lokal herunterladen':fromImmich?'In Immich speichern':'In Immich importieren','destinations')+summary+versionPicker+
     formats+
     '<div class="deliveryInfo">'+(check?'<p role="status">PicO prüft frühere Uploads …</p>':info)+'</div>'+
@@ -383,10 +385,27 @@ async function overview(local=false){
     select.onchange();
   }
   if(local){
-    const format=$('.singleSummary span'),label=format?.textContent;
-    $('#exportTiff').onchange=ev=>{
-      if(format)format.textContent=ev.target.checked?'TIFF · verlustfrei':label;
-      else $('#outputCounts').hidden=ev.target.checked;
+    const format=$('.singleSummary span'),label=format?.textContent,scale=$('#exportScale'),tiff=$('#exportTiff');
+    const details=fly.querySelector('.deliveryInfo'),button=fly.querySelector('.deliver');
+    scale.onchange=tiff.onchange=()=>{
+      const factor=Number(scale.value),ai=factor>1;
+      const type=tiff.checked?'TIFF · 8 Bit':'JPEG '+prefs().quality+' %';
+      if(format)format.textContent=ai?type:tiff.checked?'TIFF · verlustfrei':label;
+      else $('#outputCounts').hidden=tiff.checked||ai;
+      button.disabled=false;
+      if(!ai){details.innerHTML=info;return}
+      const sizes=picks.filter(f=>f.w&&f.h).map(f=>{
+        const {cw,ch}=cropInfo({width:f.w,height:f.h},f.e);
+        return [Math.max(1,Math.round(cw))*factor,Math.max(1,Math.round(ch))*factor];
+      });
+      const large=sizes.filter(([w,h])=>w*h>120000000||Math.max(w,h)>65535).length;
+      const size=picks.length===1&&sizes.length?'ca. '+sizes[0].join(' × ')+' px':'';
+      const output=[size,format?'':type].filter(Boolean).join(' · ');
+      const note=large?(picks.length>1?large+' von '+picks.length+' zu groß. ':'')+
+        'Max. 120 MP und 65.535 px pro Seite. Wähle einen kleineren Ausschnitt oder eine geringere Auflösung.':
+        'LocalSR Photo S · '+upscaleDevices[prefs().hardware]+'. Große Fotos können mehrere Minuten dauern.';
+      details.innerHTML=(output?'<p>'+output+'</p>':'')+'<p role="status">'+note+'</p>';
+      button.disabled=large>0;
     };
   }
   if(!check)return;
@@ -458,7 +477,13 @@ function showDeliveryToast(local,destination,rows,openCount){
     '<details><summary>'+(stats.length?'<span>'+stats.join(' · ')+'</span>':'')+
     '<span>Details '+ic('down',13)+'</span></summary>'+
     '<div class="results"><p>'+esc(destination)+'</p>'+
-    rows.map(r=>'<div class="'+(r.failed?'note':'')+'"><b>'+esc(r.f.name)+'</b><span>'+esc(r.result)+'</span></div>').join('')+
+    rows.map(r=>{
+      const source='<b>'+esc(r.f.name)+'</b>';
+      if(!local||r.failed)return '<div class="'+(r.failed?'note':'')+'">'+source+'<span>'+esc(r.result)+'</span></div>';
+      const name=esc(r.result);
+      return '<button data-open-export="'+name+'" title="In der Standard-App öffnen" aria-label="'+name+' öffnen">'+
+        source+'<span>'+name+'</span>'+(r.device?' · '+esc(r.device):'')+'</button>';
+    }).join('')+
     (failed&&!local?'<p>Beim Wiederholen überspringt PicO bestätigte Uploads und versucht fehlende Tags erneut.</p>':'')+
     '</div></details>';
   mountNotice(card);

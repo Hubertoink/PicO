@@ -125,7 +125,7 @@ Im selben Menü findest du drei weitere Aktionen.
 
 Der Exportbutton oben rechts gilt weiterhin für die gesamte Auswahl. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
 
-Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Unter Linux und Omarchy kannst du dafür auch zwei Finger auf dem Touchpad auseinander- oder zusammenziehen. Die Bedienelemente behalten ihre Größe. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt.
+Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Halte die **mittlere Maustaste** gedrückt und ziehe das Foto, um die Ansicht zu verschieben. Das funktioniert auch bei aktivem Pinsel, Radierer und Zuschnitt. Beim Loslassen kannst du direkt weiterarbeiten. **Einpassen** im Zoommenü zentriert das Foto wieder. Unter Linux und Omarchy kannst du zum Zoomen auch zwei Finger auf dem Touchpad auseinander- oder zusammenziehen. Die Bedienelemente behalten ihre Größe. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt.
 
 Die Prozentanzeige bezieht sich auf die Pixel des aktuellen Bildausschnitts und berücksichtigt die Display-Skalierung. Über **100 % · 1:1** im Zoommenü kannst du Details in Originalgröße prüfen, wenn diese Stufe im Zoombereich liegt. PicO zeigt zuerst eine schnelle Vorschau und lädt bei Bedarf mehr Details aus der Originaldatei nach, bis maximal 8.192 Pixel an der langen Seite. Bei einem 6K-Foto steht damit die volle Auflösung zur Verfügung. Die Exportauflösung bleibt unverändert.
 
@@ -254,6 +254,41 @@ Die Erkennung nutzt [PPHumanSeg aus dem OpenCV Zoo](https://github.com/opencv/op
 
 Das Modell in `src-tauri/pphumanseg.onnx` ist die unveränderte Datei `human_segmentation_pphumanseg_2023mar.onnx` (SHA-256 `552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24`). [Lizenz und Copyright](ui/PPHumanSeg-LICENSE.txt) sind in der App enthalten. Das Testporträt in `tests/astronaut.png` zeigt Eileen Collins (NASA, gemeinfrei, über [scikit-image](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut)).
 
+### KI-Fokus für einzelne Personen
+
+1. Öffne **Bearbeiten → Lokale Maske**. Male mit dem Pinsel über den unscharfen Bereich. Bei einem Porträt kannst du auch **Personen auswählen → KI-Fokus für Personen** wählen. Das startet mit **Fehlfokus** bei 55 %. Auf Gruppenbildern erfasst die Automatik mehrere Personen. Nutze den Radierer oder markiere gezielt nur ein Gesicht mit dem Pinsel.
+2. Wähle **Vordergrund** oder **Hintergrund** und unter **KI-Fokus** den passenden Modus. **Fehlfokus** eignet sich für leicht weiche Konturen, **Bewegung** für kurze Wischspuren. Prüfe bei starker Vergrößerung besonders die Augen, Haare und Gesichtskanten.
+3. Regle die **Stärke** zwischen 0 und 100 %. Bleiben die Konturen weich, aktiviere **Größere Unschärfe**. PicO kombiniert dann die feinen Details mit einer zweiten Berechnung für breitere Konturen. Diese Option ist pro Ebene gespeichert und standardmäßig aus.
+4. Bei 25 % Zoom sind feine Unterschiede oft kaum sichtbar. Mit **1:1** neben KI-Fokus springst du bei größeren Fotos zur Auswahl in Originalgröße. Mit **Einpassen** siehst du wieder das ganze Foto. Halte das Auge direkt neben **KI-Fokus** gedrückt oder klicke es an, um nur diese Korrektur der gewählten Ebene auszublenden. Ein weiterer Klick oder Esc beendet den Vergleich. Erneutes Anklicken des aktiven Modus entfernt die Korrektur.
+
+KI-Fokus, Schärfen und Weichzeichnen schließen sich innerhalb einer Ebene aus. Du kannst zum Beispiel Fehlfokus im Vordergrund korrigieren und den Hintergrund weichzeichnen. Die Ebenen teilen sich die Maske und ihre weiche Kante. Das Original bleibt erhalten. Die Korrektur wird mit dem Foto gespeichert, lässt sich rückgängig machen und wird beim Export in der Auflösung des Ausschnitts neu berechnet. In der verkleinerten Vorschau kann sie deshalb anders wirken. Eine Vergrößerung beim Export ist optional.
+
+PicO verwendet zwei eigene kleine neuronale Netze für Helligkeitskorrekturen. Das [Trainingsskript](tools/train-focus.py) erzeugt synthetische Kanten, Strukturen und Unschärfen. Die Modelle arbeiten lokal ohne Download, API-Schlüssel oder Gesichtsgenerierung. Die Hardwarewahl unter **Einstellungen → Export** gilt für Vorschau und Export. Stark verfehlter Fokus und lange Bewegungsspuren lassen sich nur begrenzt korrigieren. Reduziere bei Rauschen oder hellen Säumen die Stärke.
+
+## Fotos lokal mit KI vergrößern
+
+Wähle für ein einzelnes Foto oder eine Auswahl **Lokal herunterladen → Auflösung → KI · 2×** oder **KI · 4×**. Ein Ausschnitt von 1.200 × 800 Pixeln ergibt damit 2.400 × 1.600 oder 4.800 × 3.200 Pixel. PicO vergrößert das fertig bearbeitete Bild einschließlich Zuschnitt und Overlays. Für jeden neuen Export ist wieder **Originalgröße** voreingestellt. Der Immich-Import bleibt unverändert.
+
+Die KI-Ausgabe ist ein JPEG mit der eingestellten Qualität oder ein TIFF mit 8 Bit je Farbkanal. Für eine RAW-Entwicklung mit 16 Bit wähle **Originalgröße** und beachte die Hinweise unter [RAW-Fotos entwickeln](#raw-fotos-entwickeln). Die KI kann Details ergänzen, die im Original fehlen. Prüfe besonders Gesichter, Schrift und feine Muster.
+
+PicO rechnet lokal ohne Modelldownload oder API-Schlüssel. Große Fotos können mehrere Minuten dauern. Die Grenze liegt bei 120 Megapixeln und 65.535 Pixeln pro Seite im Ergebnis. Mit **Abbrechen** stoppst du die Vergrößerung nach der laufenden Kachel. Schon gespeicherte Dateien bleiben erhalten.
+
+PicO verwendet [LocalSR Photo S von Hermes Reisner](https://github.com/HerRei/localsr-models/releases/tag/v1) unter [CC BY 4.0](ui/LocalSR-LICENSE.txt). Das unveränderte FP32-Modell `4xLocalSRPhoto_PULSE-64x8.onnx` liegt als `src-tauri/localsr_photo_s.onnx` bei. PicO berechnet überlappende Kacheln in vierfacher Auflösung. Für 2× verkleinert PicO jede Kachel anschließend mit Lanczos3 und übernimmt nur den inneren Bereich.
+
+### Hardware für KI-Vergrößerung und KI-Fokus
+
+Unter Windows öffnest du **Einstellungen → Export → KI-Vergrößerung und KI-Fokus → Hardware testen**. Der Test verwendet das mitgelieferte Manarola-Foto. Nach einem Aufwärmdurchlauf misst PicO pro Modell den Mittelwert aus zwei Durchläufen inklusive Datenübertragung. Eine Testkachel misst bei der Vergrößerung 192 × 192 Pixel, bei Fehlfokus und Bewegung jeweils 256 × 256 Pixel. Startzeit, Kachelüberlappung, Maskengröße und Dateiausgabe beeinflussen die Gesamtdauer eines Fotos.
+
+**Automatisch** wählt für jedes Modell das Gerät mit der kürzesten gemessenen Kachelzeit, das die Bildprüfung besteht. Die Ergebnisse gelten bis zum Beenden oder zum nächsten Test. Ohne vorherigen Test prüft PicO die Geräte bei der ersten Verwendung des jeweiligen Modells. Das kann durch die NPU-Kompilierung einige Sekunden dauern.
+
+- **GPU** verwendet Windows ML mit DirectX. Die Rechenzeit hängt von Grafikkarte und Treiber ab.
+- **NPU** ist experimentell für AMD Phoenix und Hawk Point (PCI 1022:1502). Getestet mit [AMD-Treiberpaket 376](https://ryzenai.docs.amd.com/en/1.8/inst.html) und [AMD Ryzen AI 1.5 für Windows](https://github.com/amd/RyzenAI-SW/tree/v1.7.1/Ryzen-AI-CVML-Library/windows/onnx/ryzen15). Die AMD-Laufzeit wird separat installiert. PicO verwendet `RYZEN_AI_INSTALLATION_PATH` oder, falls nicht gesetzt, `%LOCALAPPDATA%\PicO\RyzenAI`. Für die getestete Version liegen die AMD-DLLs und `vaip_config_npu_1.json` unter `deployment`, die Firmware unter `voe-4.0-win_amd64/xclbins/phoenix/4x4.xclbin`. Nach der Installation PicO neu starten und **Hardware testen** anklicken. PicO prüft die Zuordnung der Faltungen zur NPU im AMD-Bericht, die Vitis-AI-Ausführung im Laufzeitprofil und die Bildqualität. Einzelne Operationen laufen auf der CPU.
+- **CPU** funktioniert auch unter Linux und benötigt keine zusätzliche Installation. Die manuelle CPU-Wahl überspringt den Gerätetest.
+
+Bei Ausfall eines Geräts berechnet PicO die betroffene Maskenebene oder Vergrößerung mit einem anderen Gerät vollständig neu. Fortschritt und Exportdetails zeigen bei der Vergrößerung das tatsächlich verwendete Gerät.
+
+Für die AMD-NPU enthält PicO drei INT8-Modelle mit fester Eingabegröße. Die Konvertierungsskripte für [LocalSR](tools/localsr-int8.py) und [KI-Fokus](tools/focus-int8.py) verwenden die Beispielbilder aus `entwurf/fotos` zur Kalibrierung. Bei LocalSR bleiben Interpolation, letzte Faltung und Bildrekonstruktion in FP32. Durch die geringere Genauigkeit können sich feine Details verändern. Der Hardwaretest setzt für die Vergrößerung mindestens 32 dB PSNR für die NPU und 45 dB für die GPU gegenüber der CPU-Ausgabe voraus. Bei KI-Fokus muss der quadratische Mittelwert des Fehlers unter 1,5 Helligkeitsstufen und unter 45 % der Referenzkorrektur liegen.
+
 ## Rückmeldung zum Export
 
 Bei einem einzelnen Foto zeigt PicO schon vor der Bestätigung an, ob du genau diese Fassung bereits an Immich übertragen hast. Mit **Nur Tags ergänzen** kannst du bei Bedarf fehlende Tags nachtragen. Bei mehreren Fotos überspringt PicO bekannte Fassungen automatisch und nennt sie im Ergebnis.
@@ -261,6 +296,8 @@ Bei einem einzelnen Foto zeigt PicO schon vor der Bestätigung an, ob du genau d
 PicO vergleicht die Prüfsumme der fertigen Datei mit dem lokalen Übertragungsprotokoll für diese Serveradresse und diesen API-Schlüssel. Umbenennen allein ändert die Prüfsumme nicht. Eine andere Bearbeitung oder JPEG-Qualität kann eine neue Datei ergeben. Die Vorabprüfung erfasst nur hier protokollierte Übertragungen. Sie fragt den aktuellen Bestand auf dem Server nicht ab.
 
 Bei lokalem Export und Immich erscheint rechts unten eine kurze Meldung. Öffne **Details** für Ziel und Ergebnis je Foto. Die Meldung bleibt bei Fehlern und angehaltenen Übertragungen stehen. Bei Erfolg verschwindet sie nach fünf Sekunden. Die Zeit pausiert, solange du die Maus darüber hältst, mit der Tastatur in der Meldung navigierst oder die Details geöffnet hast. **Esc** oder das **X** schließt sie sofort. Die Animation berücksichtigt die Einstellung für reduzierte Bewegung.
+
+Nach einem lokalen Export öffnest du die gespeicherte Datei direkt in der Standard-App. Klicke unter **Details** auf die Dateizeile oder wähle sie mit **Tab** aus und drücke **Enter**. Auch bei einem Formatwechsel oder einer automatisch nummerierten Kopie öffnet PicO die exportierte Fassung.
 
 ## Fotos aus Immich bearbeiten
 

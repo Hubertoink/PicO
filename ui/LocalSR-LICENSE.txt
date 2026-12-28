@@ -1,0 +1,34 @@
+LocalSR models by Hermes Reisner (https://github.com/HerRei/localsr-models), CC BY 4.0
+LocalSR Photo S, 4xLocalSRPhoto_PULSE-64x8.onnx (FP32), unmodified
+https://github.com/HerRei/localsr-models/releases/tag/v1
+SHA-256 ad4a2484e61f08298ac02838134fffabceb369932111ead60ed29837a0d11cd9
+
+PicO modification: localsr_photo_s_int8.onnx is derived from the above FP32
+model by fixing the input size to 192 x 192 and applying INT8 quantization
+to the learned branch up to the final FP32 reconstruction convolution
+(tools/localsr-int8.py). The same CC BY 4.0 terms apply.
+SHA-256 775d3bd1d0207f094482214718c3d74658e015f9a6df5d2954e05dcd40195185
+
+The LocalSR model weights in this project are licensed under the Creative Commons Attribution 4.0
+International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+Full legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+This covers the LocalSR PULSE weights published in this repository's releases (and on
+https://huggingface.co/HerRei/localsr-models), in every published format:
+
+  - the *.safetensors files, and
+  - their ONNX exports, *.onnx (FP32) and *_fp16.onnx (FP16), made from the same weights with export_onnx.py.
+
+For example 4xLocalSRPhoto_PULSE-64x8.safetensors, 4xLocalSRPhoto_PULSE-64x8.onnx and
+4xLocalSRPhoto_PULSE-64x8_fp16.onnx are one model under one licence.
+
+Copyright (c) 2026 Hermes Reisner
+
+When you use or share the weights, or anything derived from them, give credit, for example:
+
+    LocalSR models by Hermes Reisner (https://github.com/HerRei/localsr-models), CC BY 4.0
+
+and say whether you changed them.
+
+The code in this repository (pulse_arch.py, upscale.py, export_onnx.py) is under the MIT licence in LICENSE.

@@ -20,17 +20,25 @@ pub struct MaskLayer {
     contrast: f32,
     sat: f32,
     detail: f32,
+    focus: Option<crate::focus::Mode>,
+    strength: u8,
+    wide: bool,
 }
 
 impl MaskLayer {
     fn active(&self) -> bool {
-        self.ev != 0. || self.contrast != 0. || self.sat != 0. || self.detail != 0.
+        self.ev != 0.
+            || self.contrast != 0.
+            || self.sat != 0.
+            || self.detail != 0.
+            || (self.focus.is_some() && self.strength > 0)
     }
 }
 
 // Precompute the tone transform and any blurred source once per layer.
 struct PreparedLayer {
     blur: Option<Vec<u8>>,
+    focus: Option<crate::focus::Correction>,
     gain: f32,
     offset: f32,
     chroma: f32,
@@ -47,7 +55,8 @@ impl PreparedLayer {
             }
         }
         let l = 0.2126 * src[0] + 0.7152 * src[1] + 0.0722 * src[2];
-        let value = (l + self.sharp * edge) * self.gain + self.offset;
+        let correction = self.focus.as_ref().map_or(0., |f| f.delta(i));
+        let value = (l + self.sharp * edge + correction) * self.gain + self.offset;
         src.map(|channel| value + self.chroma * (channel - l))
     }
 }
@@ -70,6 +79,7 @@ pub struct Develop {
     pub clarity: f32,
     pub glow: f32,
     pub mask_layers: [MaskLayer; 2],
+    pub focus_device: crate::upscale::Device,
     pub feather: f32,
     pub invert: bool,
     pub mask: Vec<Stroke>,
@@ -92,6 +102,7 @@ impl Default for Develop {
             clarity: 0.,
             glow: 0.,
             mask_layers: Default::default(),
+            focus_device: Default::default(),
             feather: 28.,
             invert: false,
             mask: vec![],
@@ -226,22 +237,39 @@ impl Develop {
             .iter()
             .any(|l| l.detail > 0.)
             .then(|| blurred_luma(rgb, (self.radius * 0.1 * scale).round() as usize));
-        let layers = [0, 1].map(|index| {
+        let prepare = |index: usize| -> Result<PreparedLayer> {
             let layer = self.mask_layers[index];
+            let focus = layer
+                .focus
+                .filter(|_| layer.strength > 0)
+                .map(|mode| {
+                    crate::focus::Correction::prepare(
+                        rgb,
+                        &mask,
+                        index == 1,
+                        mode,
+                        layer.strength,
+                        layer.wide,
+                        self.focus_device,
+                    )
+                })
+                .transpose()?;
             let blur = (layer.detail < 0.).then(|| {
                 let radius = (-layer.detail * scale * 0.27).round().max(1.) as usize;
                 masked_blur(rgb, &mask, index == 1, radius)
             });
             let contrast = 1. + layer.contrast / 110.;
             let gain = (layer.ev / 100.).exp2() * contrast;
-            PreparedLayer {
+            Ok(PreparedLayer {
                 blur,
+                focus,
                 gain,
                 offset: 128. * (1. - contrast),
                 chroma: gain * (1. + layer.sat / 100.),
                 sharp: layer.detail.max(0.) * 0.026,
-            }
-        });
+            })
+        };
+        let layers = [prepare(0)?, prepare(1)?];
         rgb.as_mut()
             .par_chunks_exact_mut(3)
             .enumerate()

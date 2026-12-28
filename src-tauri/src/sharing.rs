@@ -1,9 +1,7 @@
 //! Single-photo actions use the same full-resolution output as local export.
 use crate::{library, photo, render_delivery, worker, Cmd, Data, Edit};
-#[cfg(any(feature = "fixtures", target_os = "linux"))]
-use anyhow::Context;
-use anyhow::{ensure, Result};
-use std::{path::Path, sync::Mutex};
+use anyhow::{Context, Result};
+use std::sync::Mutex;
 use tauri::{State, WebviewWindow};
 use tempfile::TempDir;
 
@@ -20,6 +18,21 @@ impl Shares {
 enum Clipboard {
     Text(String),
     Image(image::RgbaImage),
+}
+
+#[tauri::command]
+pub async fn open_export(window: WebviewWindow, data: Data<'_>, name: String) -> Cmd<()> {
+    let lib = data.inner().clone();
+    let path = worker(move || {
+        lib.target
+            .lock()
+            .unwrap()
+            .as_ref()
+            .context("Kein lokaler Export verfügbar.")?
+            .photo(&name)
+    })
+    .await?;
+    platform::open(window, path).await
 }
 
 #[tauri::command]
@@ -41,16 +54,21 @@ pub async fn copy_image(
     edit: Edit,
     quality: u8,
 ) -> Cmd<()> {
-    let out = render_delivery(data.inner().clone(), id, edit, Some(quality), None, false).await?;
+    let out = render_delivery(
+        data.inner().clone(),
+        id,
+        edit,
+        Some(quality),
+        None,
+        false,
+        None,
+    )
+    .await?;
     let image = worker(move || Ok(photo::decode(&out.bytes)?.0.into_rgba8())).await?;
     platform::copy(window, Clipboard::Image(image)).await
 }
 
 fn stage(out: library::Output) -> Result<(TempDir, std::path::PathBuf)> {
-    ensure!(
-        Path::new(&out.name).file_name() == Some(out.name.as_ref()),
-        "Ungültiger Bildname"
-    );
     let dir = tempfile::Builder::new().prefix("PicO-").tempdir()?;
     let name = library::write_copy(dir.path(), &out)?;
     let path = dir.path().join(name);
@@ -74,6 +92,7 @@ pub async fn share_image(
         Some(quality),
         Some(suffix),
         false,
+        None,
     )
     .await?;
     let (dir, path) = worker(move || stage(out)).await?;
@@ -110,6 +129,16 @@ mod platform {
             .context("Testordner fehlt")?
             .into())
     }
+    pub async fn open(_: WebviewWindow, path: PathBuf) -> Cmd<()> {
+        worker(move || {
+            fs::write(
+                root()?.join("Opened.txt"),
+                path.to_string_lossy().as_bytes(),
+            )?;
+            Ok(())
+        })
+        .await
+    }
     pub async fn copy(_: WebviewWindow, value: Clipboard) -> Cmd<()> {
         worker(move || {
             match value {
@@ -132,7 +161,11 @@ mod platform {
 #[cfg(all(windows, not(feature = "fixtures")))]
 mod platform {
     use super::*;
-    use std::{cell::RefCell, path::PathBuf};
+    use anyhow::ensure;
+    use std::{
+        cell::RefCell,
+        path::{Path, PathBuf},
+    };
     use windows::{
         core::{factory, AgileReference, Interface, HSTRING},
         ApplicationModel::DataTransfer::{
@@ -146,6 +179,22 @@ mod platform {
         },
     };
     use windows_collections::IIterable;
+
+    pub async fn open(window: WebviewWindow, path: PathBuf) -> Cmd<()> {
+        use windows::{
+            core::w,
+            Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        };
+        on_ui(window, move |window| {
+            let file = HSTRING::from(path.as_os_str());
+            // Use the owning window and pass the file directly to its registered handler.
+            let result = unsafe {
+                ShellExecuteW(Some(window.hwnd()?), w!("open"), &file, None, None, SW_SHOWNORMAL)
+            };
+            ensure!(result.0 as isize > 32, "Das Foto konnte nicht geöffnet werden. Prüfe die Standard-App für diesen Dateityp.");
+            Ok(())
+        }).await
+    }
 
     pub async fn copy(_: WebviewWindow, value: Clipboard) -> Cmd<()> {
         worker(move || {
@@ -247,6 +296,15 @@ mod platform {
         prelude::*,
     };
     use std::path::PathBuf;
+
+    pub async fn open(window: WebviewWindow, path: PathBuf) -> Cmd<()> {
+        on_ui(window, move |_| {
+            let file = gio::File::for_path(path);
+            gio::AppInfo::launch_default_for_uri(&file.uri(), None::<&gio::AppLaunchContext>)?;
+            Ok(())
+        })
+        .await
+    }
 
     pub async fn copy(window: WebviewWindow, value: Clipboard) -> Cmd<()> {
         on_ui(window, move |_| {

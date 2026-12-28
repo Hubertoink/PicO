@@ -25,6 +25,8 @@ function switchMode(next){
 }
 
 const dateStyles={iso:'JJJJ-MM-TT',compact:'JJJJMMTT',de:'TT.MM.JJJJ'};
+const upscaleDevices={auto:'Automatisch',npu:'NPU · AMD Ryzen AI',gpu:'GPU · DirectX',cpu:'CPU'};
+let hardwareResults=null;
 const separators={'_':'Unterstrich  _','-':'Bindestrich  –',' ':'Leerzeichen'};
 const backdropModes={solid:'Einfarbig',blur:'Foto weichzeichnen',checker:'Schachbrett'};
 const backdropTones={black:['Schwarz','#101012'],coal:['Anthrazit','#202023'],slate:['Graphit','#323236'],grey:['Grau','#505054']};
@@ -35,6 +37,7 @@ function prefs(){
     ...(v.omarchy===false?{omarchy:false}:{}),
     autoUpdate:v.autoUpdate===true,
     quality:Number.isInteger(v.quality)&&v.quality>=60&&v.quality<=100?v.quality:96,
+    hardware:appInfo?.system==='linux'?'cpu':Object.hasOwn(upscaleDevices,v.hardware)?v.hardware:'auto',
     suffix:v.suffix!==false,tags:v.tags!==false,
     background:Object.hasOwn(backdropModes,v.background)?v.background:'solid',
     tone:Object.hasOwn(backdropTones,v.tone)?v.tone:'coal',
@@ -190,11 +193,45 @@ function exportPage(panel){
     '<button id="defaultQuality" title="Auf 96 % zurücksetzen" aria-label="Auf 96 % zurücksetzen">'+ic('reset')+'</button></div>'+
     '<input type="range" min="60" max="100" step="1" id="jpegQuality" value="'+config.quality+'">'+
     '<div class="scale"><span>Kleinere Datei</span><span>Höchste Qualität</span></div>'+
-    '<small>Nur bearbeitete Fotos werden als JPEG neu gespeichert. Unbearbeitete Originale bleiben in ihrem ursprünglichen Format und ihrer Qualität erhalten.</small></div>'+
+    '<small>Diese Qualität gilt für bearbeitete und vergrößerte JPEG-Ausgaben. Unveränderte Originale behalten ihr Format und ihre Qualität.</small></div>'+
     '<div class="prefBlock"><label class="opt"><input type="checkbox" id="useSuffix" '+(config.suffix?'checked':'')+'>„-PicO“ an bearbeitete Dateinamen anhängen</label>'+
     '<samp id="exportExample"></samp></div>'+
     '<div class="prefBlock"><label class="opt"><input type="checkbox" id="defaultTags" '+(config.tags?'checked':'')+'>Tags beim Immich-Import vorauswählen</label>'+
-    '<small>Du kannst die Auswahl vor jedem Import ändern.</small></div>'+autoSaveNote();
+    '<small>Du kannst die Auswahl vor jedem Import ändern.</small></div>'+
+    '<div class="prefBlock"><label for="upscaleHardware">KI-Vergrößerung und KI-Fokus</label>'+
+    '<select id="upscaleHardware">'+options(upscaleDevices,config.hardware)+'</select>'+
+    '<button class="outline" id="hardwareTest">Hardware testen</button>'+
+    '<small>PicO misst die Zeit pro Testkachel. Automatisch wählt für jedes Modell das schnellste geprüfte Gerät. Bei Ausfall springt ein anderes Gerät ein.</small>'+
+    '<samp id="hardwareReport" role="status" hidden></samp></div>'+autoSaveNote();
+  const hardware=$('#upscaleHardware'),test=$('#hardwareTest'),report=$('#hardwareReport');
+  if(appInfo.system==='linux')hardware.closest('.prefBlock').hidden=true;
+  const showResults=()=>{
+    if(!hardwareResults)return;
+    report.hidden=false;
+    const labels={upscale:'Vergrößerung · 192 × 192',defocus:'Fehlfokus · 256 × 256',motion:'Bewegung · 256 × 256'};
+    report.textContent=Object.entries(labels).map(([task,label])=>{
+      const rows=hardwareResults.filter(r=>r.task===task);
+      const available=rows.filter(r=>r.ms!=null).sort((a,b)=>a.ms-b.ms);
+      const selected=available.find(r=>r.device===hardware.value)||available[0];
+      return label+'\nAktiv · '+selected.device.toUpperCase()+'\n'+rows.map(r=>
+        r.device.toUpperCase()+' · '+(r.error||r.ms.toLocaleString('de-DE',{maximumFractionDigits:2})+' ms')).join('\n');
+    }).join('\n\n');
+  };
+  const refreshFocus=()=>{
+    if(!p||!maskPrefixes.some(k=>p.e[k+'_focus']))return;
+    fullPreview=null;focusDetails=[];editRevision++;paint();updateThumb(p);
+  };
+  hardware.onchange=()=>{setPref('hardware',hardware.value);showResults();refreshFocus()};
+  test.onclick=async()=>{
+    test.disabled=true;
+    report.hidden=false;report.textContent='PicO prüft Vergrößerung, Fehlfokus und Bewegung …';
+    try{
+      hardwareResults=await invoke('test_hardware');
+      showResults();refreshFocus();
+    }catch(e){report.textContent=String(e)}
+    finally{test.disabled=false}
+  };
+  showResults();
   const range=$('#jpegQuality'),suffix=$('#useSuffix');
   function update(){
     $('#jpegValue').value=range.value+' %';

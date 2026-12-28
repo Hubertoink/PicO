@@ -275,6 +275,29 @@ test('Look shelf / collections only, right-side selection and free space',async(
     });
     assert(await fits());assert.deepEqual(await rect(),before);
     await checkDeckMotion(p);
+    // Exercise the WebKitGTK layout independently of the optional theme palette.
+    const system=await p.evaluate(()=>appInfo.system);
+    const setPlatform=platform=>p.evaluate(value=>{
+      appInfo.system=value;lookShelf.refresh();
+      const card=$('#lookShelf .deckLayer+.deckLayer .shelfCard');
+      return [getComputedStyle(card.parentElement).filter,$('#shelfCards').scrollHeight];
+    },platform);
+    const [shadow,height]=await setPlatform('windows');
+    assert.match(shadow,/drop-shadow/);
+    const [linuxShadow,linuxHeight]=await setPlatform('linux');
+    assert.equal(linuxShadow,'none');
+    assert(Math.abs(height-linuxHeight)<=1);
+    await checkDeckMotion(p);
+    assert(await p.evaluate(()=>{
+      const [a,b]=$$('#shelfCards .deck:first-of-type .shelfCard');
+      const r=a.getBoundingClientRect();
+      return [.08,.5,.92].every(t=>{
+        const x=r.left+r.width*t,y=r.bottom-r.width*.08*t;
+        const cardAt=dy=>document.elementFromPoint(x,y+dy)?.closest('.shelfCard');
+        return cardAt(-3)===a&&cardAt(3)===b;
+      });
+    }));
+    await setPlatform(system);
     assert(await p.evaluate(()=>{
       const shelf=getComputedStyle($('#lookShelf')),right=getComputedStyle($('#right'));
       return shelf.backgroundImage!=='none'&&shelf.backgroundImage===right.backgroundImage&&
@@ -370,7 +393,11 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
     assert.equal(await p.inputValue('#presetStrength'),'50');
     await p.click('#strip [data-go="0"]');await p.waitForSelector('#picture:visible');
     await p.click('[data-mode=edit]');await p.waitForSelector('#control-ev');
-    await strength(p,100);assert.equal(await p.inputValue('#control-ev'),'50');
+    const exposure=await p.locator('#control-ev').elementHandle();
+    await p.click('[data-act=resetStrength]');
+    assert(await exposure.evaluate(el=>el.isConnected));
+    assert.equal(await p.inputValue('#presetStrength'),'100');
+    assert.equal(await p.inputValue('#control-ev'),'50');
     await p.setViewportSize({width:948,height:620});await p.click('[data-mode=looks]');
     if(!await p.isVisible('#packs'))await p.click('.presetBrowse');
     assert.equal(await p.locator('#right [data-act=batch]').count(),0);
@@ -673,6 +700,212 @@ test('Twilight / mixed Neo kit, grading, export and restore',{skip:!process.env.
     assert.deepEqual(await values(p),[26,65,50,208,40,35]);
   },root);
 });
+test('Slider reset / stable panel, single value, group and reduced motion',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/slider-reset-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/3.jpg',path.join(root,'Fotos','Foto.jpg'));
+  await run('sliderReset',async page=>{
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');
+    await page.click('[data-tab=tones]');await page.click('[data-group=split]');
+    await page.fill('#control-split_hhue','164');
+    await page.fill('#control-split_amount','18');
+    await page.fill('#control-split_balance','-32');
+    await page.locator('[data-reset-key=split_hhue]').scrollIntoViewIfNeeded();
+    await page.evaluate(async()=>{
+      const box=$('#right .controls');
+      await Promise.all(box.getAnimations().map(a=>a.finished));
+      window.resetNodes=[box,$('#hist'),$('#control-split_hhue'),$('#control-split_amount')];
+      window.resetScroll=$('#right').scrollTop;
+      window.resetAnimations=()=>box.getAnimations({subtree:true}).filter(a=>a.id==='sliderReset');
+      document.addEventListener('click',event=>{
+        if(!event.target.closest('[data-reset-key],[data-reset-group]'))return;
+        for(const a of resetAnimations()){a.pause();a.currentTime=55}
+      });
+    });
+    await page.click('[data-reset-key=split_hhue]');
+    const stable=()=>page.evaluate(()=>resetNodes.every(n=>n.isConnected)&&$('#right').scrollTop===resetScroll&&
+      !$('#right .controls').getAnimations().length);
+    assert(await stable());
+    assert.deepEqual(await page.evaluate(()=>[p.e.split_hhue,$('#control-split_hhue').value,$('#vsplit_hhue').textContent,p.e.split_amount]),[0,'0','0°',18]);
+    assert.deepEqual(await page.evaluate(()=>resetAnimations().map(a=>a.effect.target.dataset.k)),['split_hhue']);
+    const hue=page.locator('#control-split_hhue');
+    assert(await hue.evaluate(el=>parseFloat(getComputedStyle(el).getPropertyValue('--reset-offset'))>0));
+    await hue.screenshot({path:'output/Reset-in-Bewegung.png'});
+    await hue.press('ArrowRight');
+    assert.equal(await page.evaluate(()=>resetAnimations().length),0);
+    assert.equal(await hue.inputValue(),'1');
+    await page.click('[data-reset-group=split]');
+    assert(await stable());
+    assert.deepEqual(await page.evaluate(()=>resetAnimations().map(a=>a.effect.target.dataset.k).sort()),['split_amount','split_balance','split_hhue']);
+    assert.deepEqual(await page.evaluate(()=>[p.e.split_amount,p.e.split_balance,p.e.split_hhue]),[50,0,0]);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await page.evaluate(()=>[p.e.split_amount,p.e.split_balance,p.e.split_hhue]),[18,-32,1]);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await hue.fill('164');
+    await hue.dblclick();
+    assert.equal(await hue.inputValue(),'0');
+    assert.equal(await hue.evaluate(el=>el.getAnimations().length),0);
+    assert.equal(await page.evaluate(()=>p.e.split_amount),18);
+    await page.click('[data-group=mixer]');
+    await page.fill('#control-h1','20');
+    await page.fill('#control-s1','-60');
+    const swatches=await page.locator('.bands').elementHandle();
+    await page.click('[data-act=bandreset]');
+    assert(await swatches.evaluate(el=>el.isConnected));
+    assert.deepEqual(await page.evaluate(()=>[p.e.h1,p.e.s1,$('#vh1').textContent,$('[data-act=bandreset]').disabled]),[0,0,'0°',true]);
+    await page.click('[data-tab=crop]');
+    await page.click('[data-ratio="2"]');
+    await page.fill('#control-zoom','135');
+    const zoom=await page.locator('#control-zoom').elementHandle();
+    await page.click('[data-reset-group=crop]');
+    assert(await zoom.evaluate(el=>el.isConnected&&el.value==='100'));
+    assert.equal(await page.getAttribute('[data-ratio="0"]','aria-pressed'),'true');
+  },root);
+});
+
+test('Export toast / open the saved copy by mouse and keyboard',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/open-export-'));
+  const dest=path.join(root,'Export'),photos=path.join(root,'Fotos'),opened=path.join(root,'Opened.txt');
+  fs.mkdirSync(dest);fs.mkdirSync(photos);
+  const name='Küste & Meer · 1.jpg',copy='Küste & Meer · 1 (1).jpg';
+  fs.copyFileSync('entwurf/fotos/3.jpg',path.join(photos,name));
+  fs.copyFileSync('entwurf/fotos/4.jpg',path.join(dest,name));
+  await run('openExport',async page=>{
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');
+    await page.click('#picture',{button:'right'});await page.click('#fly [data-act=export]');await page.click('#fly [data-act=transfer]');
+    await page.click('#deliveryToast.success summary');
+    const row=page.getByRole('button',{name:copy+' öffnen',exact:true});
+    assert.equal(await row.locator('b').textContent(),name);
+    await row.locator('span').click();
+    const check=async()=>{
+      for(let i=0;i<80&&!fs.existsSync(opened);i++)await delay(50);
+      assert.equal(fs.readFileSync(opened,'utf8'),path.join(dest,copy));
+    };
+    await check();
+    await shots(page,'Export-Datei');
+    fs.unlinkSync(opened);
+    await row.press('Enter');await check();
+    fs.renameSync(path.join(dest,copy),path.join(dest,'verschoben.jpg'));
+    await row.click();
+    await page.locator('#toast').filter({hasText:'nicht mehr verfügbar'}).waitFor();
+    await page.evaluate(()=>showDeliveryToast(true,'Test',[{f:{name:'A'},result:'Fehler',failed:true}],0));
+    assert.equal(await page.locator('#deliveryToast [data-open-export]').count(),0);
+    await page.evaluate(()=>showDeliveryToast(false,'Test',[{f:{name:'B'},result:'hochgeladen',failed:false}],0));
+    assert.equal(await page.locator('#deliveryToast [data-open-export]').count(),0);
+  },root);
+});
+
+test('LocalSR / optional local upscale, PNG to JPEG, cropped TIFF and original',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/localsr-'));
+  const dest=path.join(root,'Export'),photos=path.join(root,'Fotos');
+  fs.mkdirSync(dest);fs.mkdirSync(photos);
+  const source=fs.readFileSync('tests/astronaut.png');
+  fs.writeFileSync(path.join(photos,'Foto.png'),source);
+  await run('localsr',async page=>{
+    await page.click('header [data-act=settings]');
+    await page.click('[data-page=export]');
+    assert.equal(await page.inputValue('#upscaleHardware'),'auto');
+    await page.click('#hardwareTest');
+    await page.waitForFunction(()=>!document.querySelector('#hardwareTest').disabled,null,{timeout:120000});
+    const report=await page.innerText('#hardwareReport');
+    console.log(report);
+    const groups=report.split('\n\n');
+    assert.equal(groups.length,3);
+    for(const [index,name] of ['Vergrößerung','Fehlfokus','Bewegung'].entries()){
+      assert(groups[index].startsWith(name));
+      assert.match(groups[index],/CPU · \d+(,\d+)? ms/);
+      assert.match(groups[index],/NPU · /);
+    }
+    const fastest=groups[0].match(/Aktiv · (\w+)/)[1];
+    await page.selectOption('#upscaleHardware','npu');
+    const npuAvailable=/NPU · \d+(,\d+)? ms/.test(groups[0]);
+    const selected=(await page.innerText('#hardwareReport')).split('\n\n');
+    for(const [i,group] of groups.entries()){
+      const expected=/NPU · \d+(,\d+)? ms/.test(group)?'NPU':group.match(/Aktiv · (\w+)/)[1];
+      assert(selected[i].includes('Aktiv · '+expected));
+    }
+    await page.locator('#hardwareReport').scrollIntoViewIfNeeded();
+    await shots(page,'LocalSR-Hardware');
+    await page.click('dialog [data-act=close]');
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');
+    const open=async()=>{
+      await page.click('#picture',{button:'right'});
+      await page.click('#fly [data-act=export]');
+      assert.equal(await page.inputValue('#exportScale'),'1');
+    };
+    const save=async(expected,filename)=>{
+      await page.click('#fly [data-act=transfer]');
+      await page.waitForFunction(()=>!busy&&document.querySelector('#deliveryToast'),null,{timeout:60000});
+      assert(await page.isVisible('#deliveryToast.success'),await page.textContent('#deliveryToast'));
+      if(expected)assert((await page.textContent('#deliveryToast .results')).includes(expected));
+      if(filename){
+        await page.click('#deliveryToast summary');
+        await page.locator('#deliveryToast [data-open-export]').click();
+        const opened=path.join(root,'Opened.txt');
+        for(let i=0;i<80&&!fs.existsSync(opened);i++)await delay(50);
+        assert.equal(fs.readFileSync(opened,'utf8'),path.join(dest,filename));
+      }
+      await closeNotice(page);
+    };
+    await open();
+    await page.selectOption('#exportScale','2');
+    assert.match(await page.textContent('.deliveryInfo'),/1024 × 1024/);
+    await shots(page,'LocalSR');
+    await page.click('#fly [data-act=transfer]');
+    await page.waitForFunction(()=>document.querySelector('#fly progress')?.value>0);
+    await page.click('#fly [data-act=stopUpscale]');
+    await page.waitForSelector('#deliveryToast.attention');
+    assert.match(await page.textContent('.deliveryHeadline'),/Angehalten/);
+    assert.deepEqual(fs.readdirSync(dest),[]);
+    await closeNotice(page);
+    await open();
+    await page.selectOption('#exportScale','2');
+    await save(npuAvailable?'NPU':'NPU → '+fastest,'Foto-PicO.jpg');
+    const jpeg=fs.readFileSync(path.join(dest,'Foto-PicO.jpg'));
+    const sof=jpeg.indexOf(Buffer.from([0xff,0xc0]));
+    assert(sof>0);
+    assert.deepEqual([jpeg.readUInt16BE(sof+7),jpeg.readUInt16BE(sof+5)],[1024,1024]);
+    await open();await save();
+    assert.deepEqual(fs.readFileSync(path.join(dest,'Foto.png')),source);
+    await page.click('header [data-act=settings]');
+    await page.click('[data-page=export]');
+    assert.equal(await page.inputValue('#upscaleHardware'),'npu');
+    await page.selectOption('#upscaleHardware','cpu');
+    await page.click('dialog [data-act=close]');
+    await page.evaluate(()=>adjust({ratio:2,zoom:200}));
+    await open();
+    await page.selectOption('#exportScale','4');
+    await page.check('#exportTiff');
+    assert.match(await page.textContent('.deliveryInfo'),/820 × 1024/);
+    await save('CPU');
+    const tif=fs.readFileSync(path.join(dest,'Foto-PicO.tif'));
+    const ifd=tif.readUInt32LE(4),tags=new Map();
+    for(let i=0;i<tif.readUInt16LE(ifd);i++){
+      const entry=ifd+2+12*i;
+      tags.set(tif.readUInt16LE(entry),tif.readUInt32LE(entry+8));
+    }
+    assert.deepEqual([tags.get(256),tags.get(257)],[820,1024]);
+    await page.click('header [data-act=settings]');
+    await page.click('[data-page=export]');
+    await page.selectOption('#upscaleHardware','auto');
+    await page.click('dialog [data-act=close]');
+    await open();
+    await page.selectOption('#exportScale','4');
+    await page.check('#exportTiff');
+    await save(' · '+fastest);
+    const automatic=fs.readFileSync(path.join(dest,'Foto-PicO (1).tif'));
+    assert.equal(automatic.length,tif.length);
+    let squared=0;
+    for(let i=0;i<tif.length;i++)squared+=(automatic[i]-tif[i])**2;
+    assert(squared/tif.length<(fastest==='NPU'?45:3),'Unexpected deviation from CPU export');
+    assert.deepEqual(fs.readFileSync(path.join(photos,'Foto.png')),source);
+  },root);
+});
+
 test('Overlay stack / global import, independent edits, order, export and restore',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/overlays-'));
   const dest=path.join(root,'Export');
@@ -842,6 +1075,57 @@ test('RAW / Fuji X-M5 pair, develop, JPEG and TIFF export, restart',{skip:!proce
     await page.click('#sideCamera');
     await page.waitForSelector('.cameraDone');
     assert(await page.isDisabled('#cameraSync'));
+  },root);
+});
+
+test('Middle mouse / move the view without changing tools, mask, crop or history',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/pan-')),dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  fs.copyFileSync('tests/astronaut.png',path.join(dir,'Portrait.png'));
+  await run('pan',async page=>{
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');
+    const position=()=>page.evaluate(()=>{
+      const {x,y}=$('#picture').getBoundingClientRect();return [x,y];
+    });
+    const state=()=>page.evaluate(()=>[JSON.stringify(p.e),historyOf(p).past.length,paintMode,magnify,mutedTool]);
+    const pan=async(dx,dy)=>{
+      const start=await position(),before=await state();
+      const box=await page.locator('#stage').boundingBox();
+      const x=box.x+box.width/2,y=box.y+box.height/2;
+      await page.mouse.move(x,y);await page.mouse.down({button:'middle'});
+      assert(await page.evaluate(()=>drag?.middle&&$('#stage').hasPointerCapture(drag.pointer)&&
+        $('#tip').hidden&&getComputedStyle($('#picture')).cursor==='grabbing'));
+      await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up({button:'middle'});
+      assert.deepEqual(await position(),[start[0]+dx,start[1]+dy]);
+      assert.deepEqual(await state(),before);
+      assert(await page.evaluate(()=>!drag&&!stroke&&!$('#stage').classList.contains('panning')));
+    };
+    const fitted=await position();
+    await page.click('[data-tab=crop]');await page.click('[data-ratio="1"]');
+    await page.waitForFunction(()=>!painting&&frame?.edit?.ratio===1);
+    await pan(44,-25);
+    await page.click('#zoom');await page.click('[data-scale="1"]');
+    assert.deepEqual(await position(),fitted);
+    await page.click('[data-tab=mask]');
+    await page.click('#zoom');await page.click('[data-scale="2"]');
+    await pan(-38,24);
+    await page.click('#picture');
+    await page.waitForSelector('#maskLayers');
+    assert.equal(await page.evaluate(()=>p.e.mask.length),1);
+    await page.click('[data-tool=erase]');await pan(24,18);
+    await page.click('#picture');
+    assert.deepEqual(await page.evaluate(()=>p.e.mask.map(s=>s.erase)),[false,true]);
+    await page.click('[data-preview=local]');await page.waitForSelector('#before:visible');
+    await pan(20,-10);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!mutedTool&&!painting);
+    const box=await page.locator('#stage').boundingBox();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down({button:'middle'});await page.mouse.move(10,10);
+    await page.mouse.up({button:'middle'});
+    assert(await page.evaluate(()=>!drag&&!stroke&&p.e.mask.length===2&&paintMode==='erase'));
   },root);
 });
 
@@ -1216,7 +1500,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await p.fill('#address',saved);
     assert(!(await p.isChecked('#http')));
     await p.click('[data-act=close]');
-    assert.deepEqual(await p.evaluate(()=>prefs()),{accent:'#72d9c1',autoUpdate:true,quality:88,suffix:true,tags:true,date:'compact',sep:'-',background:'blur',tone:'slate'});
+    assert.deepEqual(await p.evaluate(()=>prefs()),{accent:'#72d9c1',autoUpdate:true,quality:88,hardware:'auto',suffix:true,tags:true,date:'compact',sep:'-',background:'blur',tone:'slate'});
     await p.waitForSelector('body.hasUpdate');
     await p.click('#updateToast .updateLink');
     assert(await p.isVisible('#updateInstall'));
@@ -2152,6 +2436,136 @@ test('Face points / insert, pull, cancel, remove, undo and reopen',async()=>{
     assert.equal((await shape(p)).length,37);
     await p.mouse.dblclick(x+Math.min(box.width,box.height)*.1,y);
     assert.equal((await shape(p)).length,0);
+  },root);
+});
+
+test('KI-Fokus / stable brush panel, soft portrait and 1:1 comparison',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/brush-')),dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  await run('brush',async page=>{
+    const data=await page.evaluate(async src=>{
+      const photo=new Image();photo.src=src;await photo.decode();
+      const c=surface(2520,2328),ctx=c.getContext('2d');
+      ctx.filter='blur(4px)';ctx.drawImage(photo,123,31,210,194,0,0,c.width,c.height);
+      return c.toDataURL('image/jpeg',.98).split(',')[1];
+    },'data:image/png;base64,'+fs.readFileSync('tests/astronaut.png').toString('base64'));
+    fs.writeFileSync(path.join(dir,'Portrait.jpg'),Buffer.from(data,'base64'));
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');await page.click('[data-tab=mask]');
+    await page.locator('#brush').fill('40');
+    const stroke=async(x,y)=>{
+      const rect=await page.locator('#picture').boundingBox();
+      await page.mouse.move(rect.x+x*rect.width,rect.y+y*rect.height);
+      await page.mouse.down();await page.mouse.move(rect.x+(x+.03)*rect.width,rect.y+y*rect.height,{steps:4});
+      await page.mouse.up();
+    };
+    await stroke(.44,.35);
+    await page.waitForSelector('#maskLayers');
+    await page.setViewportSize({width:980,height:620});
+    await page.locator('[data-tool=erase]').scrollIntoViewIfNeeded();
+    const panel=await page.evaluateHandle(()=>({
+      controls:$('#right .controls'),brush:$('#brush'),tile:$('#maskLayers canvas'),scroll:$('#right').scrollTop,
+      mask:$('#maskLayers canvas').toDataURL()
+    }));
+    await page.click('[data-tool=erase]');await stroke(.4,.35);
+    assert(await page.evaluate(old=>old.mask!==old.tile.toDataURL()&&p.e.mask[1].erase,panel));
+    await page.click('[data-tool=add]');await stroke(.44,.35);
+    await page.keyboard.press('Control+z');await page.keyboard.press('Control+y');
+    await page.click('[data-act=overlay]');await page.click('[data-act=overlay]');
+    assert(await page.evaluate(old=>old.brush===$('#brush')&&old.controls===$('#right .controls')&&
+      old.tile===$('#maskLayers canvas')&&old.scroll===$('#right').scrollTop&&p.e.mask.length===3&&
+      !p.e.mask[2].erase&&!$('#mask').hidden,panel));
+    await page.setViewportSize({width:1340,height:820});
+    await page.click('[data-restore-focus=defocus]');
+    await page.locator('#control-local_strength').fill('100');
+    const settled=()=>page.waitForFunction(()=>!painting&&!pending&&frame?.edit&&fullPreview?.key===JSON.stringify(p.e));
+    await settled();
+    const sample=()=>page.evaluate(()=>{
+      const ctx=surface(630,582).getContext('2d');
+      ctx.imageSmoothingQuality='high';ctx.drawImage($('#photo'),0,0,630,582);
+      return Array.from(ctx.getImageData(215,160,140,80).data);
+    });
+    const fine=await sample();
+    await page.click('[data-act=wideFocus]');await settled();
+    assert.equal(await page.getAttribute('[data-act=wideFocus]','aria-pressed'),'true');
+    const wide=await sample();
+    const difference=wide.reduce((acc,v,i)=>acc+Math.abs(v-fine[i]),0)/wide.length;
+    console.log('Quarter-size mean channel difference',difference);
+    assert(difference>.3);
+    assert(await page.evaluate(()=>$('#right').scrollHeight<=$('#right').clientHeight+1));
+    await shots(page,'Fokus-Breit');
+    await page.click('[data-act=focusZoom]');
+    await page.waitForFunction(()=>$('#detailPhoto')?.naturalWidth===2520);
+    assert.equal(await page.innerText('#zoomText'),'100 %');
+    const after=await page.locator('#detailPhoto').elementHandle();
+    await page.click('[data-preview=kiFocus]');
+    await page.waitForFunction(()=>mutedTool==='kiFocus'&&$('#detailPhoto')?.naturalWidth===2520);
+    assert(await page.evaluate(after=>after!==$('#detailPhoto'),after));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(after=>after===$('#detailPhoto'),after);
+    await page.click('[data-act=focusZoom]');
+    assert(await page.evaluate(()=>magnify===1&&!$('#detailPhoto')&&p.e.local_wide));
+  },root);
+});
+
+test('KI-Fokus / person, comparison, strength, independent layers and restore',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/focus-'));
+  const dest=path.join(root,'Export'),photos=path.join(root,'Fotos');
+  fs.mkdirSync(dest);fs.mkdirSync(photos);
+  fs.copyFileSync('tests/astronaut.png',path.join(photos,'Test.png'));
+  const wait=page=>page.waitForFunction(()=>!painting&&!pending&&frame?.edit&&fullPreview?.key===JSON.stringify(p.e));
+  const version=page=>page.evaluate(()=>document.querySelector('#photo').toDataURL());
+  await run('focus',async page=>{
+    await page.evaluate(()=>setPref('hardware','npu'));
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');
+    await page.click('[data-tab=mask]');
+    await page.click('[data-act=suggest]');
+    await page.click('[data-use=defocus]');
+    await wait(page);
+    assert.equal(await page.evaluate(()=>engineEdit(p,p.e).focus_device),'npu');
+    assert.equal(await page.inputValue('#control-local_strength'),'55');
+    assert(await page.isHidden('#mask'));
+    const restored=await version(page);
+    await shots(page,'KI-Fokus');
+    await page.click('[data-preview=kiFocus]');
+    await page.waitForFunction(()=>!painting&&mutedTool==='kiFocus'&&frame?.edit?.local_strength===0);
+    const before=await version(page);
+    assert(before!==restored);
+    await page.keyboard.press('Escape');
+    await wait(page);
+    assert((await version(page))===restored);
+    await page.locator('#control-local_strength').fill('0');await wait(page);
+    assert((await version(page))===before);
+    assert.equal(await page.evaluate(()=>changed(p.e)),false);
+    await page.locator('#control-local_strength').fill('72');
+    await page.click('[data-restore-focus=motion]');await wait(page);
+    assert.equal(await page.inputValue('#control-local_strength'),'72');
+    assert((await version(page))!==restored);
+    await page.click('[data-act=wideFocus]');
+    await page.click('[data-act=blur]');
+    assert.equal(await page.locator('#control-local_strength').count(),0);
+    await page.keyboard.press('Control+z');
+    await page.click('[data-mask-layer=bg_local]');
+    await page.click('[data-restore-focus=defocus]');
+    await page.locator('#control-bg_local_strength').fill('30');
+    await page.click('[data-mask-eye=bg_local]');
+    await wait(page);
+    assert.deepEqual(await page.evaluate(()=>engineEdit(p,p.e).mask_layers),
+      [{ev:0,contrast:0,sat:0,detail:0,focus:'motion',strength:72,wide:true},{}]);
+    await page.setViewportSize({width:948,height:620});
+    assert(await page.evaluate(()=>$$('#right, .focusTools, .focusTitle').every(el=>el.scrollWidth<=el.clientWidth+1)));
+  },root);
+  await run('focusRestore',async page=>{
+    await page.waitForSelector('#picture:visible');
+    assert(await page.evaluate(()=>p.e.local_wide&&!p.e.bg_local_wide));
+    assert.deepEqual(await page.evaluate(()=>[p.e.local_focus,p.e.local_strength,p.e.bg_local_focus,p.e.bg_local_strength,p.e.bg_local_off]),['motion',72,'defocus',30,true]);
+    await page.click('#picture',{button:'right'});
+    await page.click('#fly [data-act=export]');await page.check('#exportTiff');
+    await page.click('#fly [data-act=transfer]');
+    await page.waitForSelector('#deliveryToast.success');
+    assert(fs.statSync(path.join(dest,'Test-PicO.tif')).size>=512*512*3);
+    assert.deepEqual(fs.readFileSync(path.join(photos,'Test.png')),fs.readFileSync('tests/astronaut.png'));
   },root);
 });
 

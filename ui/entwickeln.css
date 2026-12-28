@@ -43,6 +43,15 @@
 .maskRow:has([data-mask-eye][aria-pressed=false]) [data-mask-layer],.maskAdjust:disabled{opacity:.5}
 #maskLayers+.maskopts{margin-bottom:7px}
 .maskAdjust{border:0;min-width:0;padding:0;margin:0}
+.focusTools{border-top:1px solid var(--thin);padding-top:5px;margin-top:8px}
+.focusTitle{display:flex;align-items:center;gap:6px;min-height:26px;font-size:12px;font-weight:550}
+.focusTitle>svg{color:var(--accent)}
+.focusTitle [data-act=focusZoom]{margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums;padding:4px 8px;color:var(--accent);background:var(--tint)}
+.focusTitle [data-act=focusZoom][hidden]+.toolEye{margin-left:auto}
+.focusTools [data-act=wideFocus]{font-size:11px;padding:4px 6px;gap:6px;color:#ceced3;margin:0 0 3px}
+.focusTools [data-act=wideFocus] svg{border-radius:4px;border:1px solid currentColor}
+.focusTools [data-act=wideFocus][aria-pressed=false] svg{fill:transparent;border-color:#808088}
+#right .focusTools [aria-pressed=true]:not(.toolEye){color:var(--accent);background:var(--tint)}
 .maskAdjust .segments,.maskBrush .segments{margin:4px 0 6px}
 .maskAdjust .segments button,.maskBrush .segments button,#maskLayers+.maskopts button{padding-block:6px}
 .maskBrush{border-top:1px solid var(--thin);padding-top:6px;margin-top:5px}
@@ -54,8 +63,16 @@
 #right:has(#maskLayers) .toolTabs{margin-bottom:2px}
 #right:has(#maskLayers) .slider{margin:1px 0}
 #right:has(#maskLayers) .slider input{height:16px}
+@media(max-height:860px){
+  #right:has(#maskLayers) #personal{padding-block:9px}
+  #right:has(#maskLayers) .toolTabs button{padding-block:10px}
+  #right:has(#maskLayers) .section{padding-block:8px}
+  #right:has(#maskLayers) .controls{padding-bottom:0}
+  #right:has(#maskLayers) .maskActions{margin-bottom:0}
+}
 .maskAdjust input[data-k$="_ev"]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#18181b,#86868b,#eee)}
 #picture.paint{cursor:crosshair;touch-action:none}
+#stage.panning,#stage.panning #picture,#stage.panning #picture *{cursor:grabbing!important}
 #mask,#tip{position:absolute;inset:0;pointer-events:none}
 #mask{width:100%;height:100%;opacity:.55}
 #tip{inset:auto;transform:translate(-50%,-50%);border:1px solid #fff;box-shadow:0 0 0 1px #0006;border-radius:50%}

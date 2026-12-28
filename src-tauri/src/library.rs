@@ -30,7 +30,8 @@ pub struct Library {
     pub import_guard: Mutex<()>,
     pub db: Mutex<Connection>,
     cache: PathBuf,
-    pub target: Mutex<Option<PathBuf>>,
+    pub target: Mutex<Option<ExportTarget>>,
+    pub upscale_stop: Arc<std::sync::atomic::AtomicBool>,
     pub slots: Arc<tokio::sync::Semaphore>,
     pub retouch: Mutex<crate::retouch::Workspace>,
 }
@@ -116,6 +117,7 @@ impl Library {
             db: Mutex::new(db),
             cache,
             target: Mutex::new(None),
+            upscale_stop: Arc::default(),
             slots: Arc::new(tokio::sync::Semaphore::new(3)),
             retouch: Mutex::default(),
         })
@@ -553,7 +555,7 @@ impl Library {
         self.delivery(id, edit, 96, true)
     }
     pub fn delivery(&self, id: &str, edit: &Edit, quality: u8, suffix: bool) -> Result<Output> {
-        self.delivery_as(id, edit, quality, suffix, false)
+        self.delivery_as(id, edit, quality, suffix, false, None)
     }
     pub fn delivery_as(
         &self,
@@ -562,16 +564,25 @@ impl Library {
         quality: u8,
         suffix: bool,
         tiff: bool,
+        upscale: Option<crate::upscale::Job>,
     ) -> Result<Output> {
         let (bytes, path, modified) = self.source(id)?;
         let is_raw = raw::is_raw(&path);
-        let (bytes, meta) = if is_raw || tiff {
-            let (img, meta) = if is_raw {
-                self.develop_raw(id, None, edit.clone(), Some(raw::source(&path, bytes)))?
+        let render = is_raw || tiff || upscale.is_some();
+        let (bytes, meta) = if render {
+            let (img, meta, icc) = if is_raw {
+                let (img, meta) =
+                    self.develop_raw(id, None, edit.clone(), Some(raw::source(&path, bytes)))?;
+                (img, meta, vec![])
             } else {
                 let meta = Meta::parse(meta::jpeg_exif(&bytes).unwrap_or_default());
-                let (img, _) = photo::decode(&bytes)?;
-                (self.process_image(img, edit)?, meta)
+                let (img, icc) = photo::decode(&bytes)?;
+                drop(bytes);
+                (self.process_image(img, edit)?, meta, icc)
+            };
+            let img = match upscale {
+                Some(job) => image::DynamicImage::ImageRgb8(job.run(img.into_rgb8())?),
+                None => img,
             };
             let data = if tiff {
                 let mut out = std::io::Cursor::new(Vec::new());
@@ -580,7 +591,7 @@ impl Library {
             } else {
                 ensure!((60..=100).contains(&quality), "Ungültige JPEG-Qualität");
                 let exif = meta.clone().encode(img.width(), img.height());
-                photo::jpeg(&img.into_rgb8(), quality, exif, vec![])?
+                photo::jpeg(&img.into_rgb8(), quality, exif, icc)?
             };
             (data, meta)
         } else {
@@ -588,7 +599,7 @@ impl Library {
             (self.render_photo(bytes, edit, quality)?, meta)
         };
         let created = meta.taken().unwrap_or(modified).to_rfc3339();
-        let name = if is_raw || tiff || edit.changed() {
+        let name = if render || edit.changed() {
             format!(
                 "{}{}.{}",
                 path.file_stem().unwrap().to_string_lossy(),
@@ -668,7 +679,49 @@ impl Item {
         })
     }
 }
+// Only files successfully written by the current export can be opened from its toast.
+pub struct ExportTarget {
+    directory: PathBuf,
+    written: HashSet<String>,
+}
+impl ExportTarget {
+    pub fn new(directory: PathBuf) -> Self {
+        Self {
+            directory,
+            written: HashSet::new(),
+        }
+    }
+
+    pub fn write(&mut self, out: &Output) -> Result<String> {
+        let name = write_copy(&self.directory, out)?;
+        self.written.insert(name.clone());
+        Ok(name)
+    }
+
+    pub fn photo(&self, name: &str) -> Result<PathBuf> {
+        ensure!(self.written.contains(name), "Kein Foto aus diesem Export.");
+        let path = self.directory.join(name);
+        let ext = path
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        ensure!(
+            matches!(
+                ext.as_str(),
+                "jpg" | "jpeg" | "png" | "webp" | "tif" | "tiff"
+            ) && path.symlink_metadata().is_ok_and(|m| m.is_file()),
+            "Das exportierte Foto ist nicht mehr verfügbar."
+        );
+        Ok(path)
+    }
+}
+
 pub fn write_copy(target: &Path, out: &Output) -> Result<String> {
+    ensure!(
+        Path::new(&out.name).file_name() == Some(out.name.as_ref()),
+        "Ungültiger Bildname"
+    );
     ensure!(target.is_dir(), "Bitte Zielordner erneut auswählen");
     let mut tmp = NamedTempFile::new_in(target)?;
     tmp.write_all(&out.bytes)?;
@@ -704,7 +757,15 @@ mod tests {
         let id = &session.photos[0].id;
         assert!(lib.preview(id, 420).unwrap().len() < bytes.len());
         let out = lib.output(id, &Edit::default()).unwrap();
-        assert_eq!(write_copy(folder.path(), &out).unwrap(), "Blüte (1).JPG");
+        let mut target = ExportTarget::new(folder.path().to_owned());
+        let name = target.write(&out).unwrap();
+        assert_eq!(name, "Blüte (1).JPG");
+        let copy = target.photo(&name).unwrap();
+        assert_eq!(copy, folder.path().join(&name));
+        assert!(target.photo("Blüte.JPG").is_err());
+        assert!(target.photo("../Blüte (1).JPG").is_err());
+        fs::remove_file(copy).unwrap();
+        assert!(target.photo(&name).is_err());
         assert_eq!(fs::read(&source).unwrap(), bytes);
         fs::write(&source, b"changed").unwrap();
         assert!(lib.output(id, &Edit::default()).is_err());

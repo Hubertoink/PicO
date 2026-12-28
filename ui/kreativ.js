@@ -54,6 +54,7 @@ function syncCreative(){
   const color=$('#gradColor');
   if(color){
     const hex=gradHex(p.e);
+    if(color.value!==hex)color.value=hex;
     for(const b of $$('[data-ink]'))b.setAttribute('aria-pressed',b.dataset.ink===hex);
     const own=!gradColors.some(([,value])=>value===hex);
     color.parentElement.classList.toggle('customColor',own);

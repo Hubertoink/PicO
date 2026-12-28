@@ -15,11 +15,11 @@
 #right #originalLook[aria-pressed=true],#right #originalLook:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 #shelfCards section+section{margin-top:15px}
 #shelfCards h3{font-size:13px}
-.deck{--cut:8cqw;isolation:isolate;border-radius:10px;overflow:hidden}
+.deck{--slope:.08;--cut:calc(100cqw * var(--slope));--card-height:clamp(84px,38cqw,112px);isolation:isolate;border-radius:10px;overflow:hidden}
 .deckLayer{position:relative;filter:drop-shadow(0 3px 5px #0009);pointer-events:none}
 .deckLayer+.deckLayer{margin-top:calc(-1 * var(--cut))}
 .shelfCard{
-  position:relative;display:flex;width:100%;height:clamp(84px,38cqw,112px);
+  position:relative;display:flex;width:100%;height:var(--card-height);
   padding:0 4.5cqw;gap:8px;justify-content:space-between;text-align:left;
   isolation:isolate;border-radius:0;color:white;background:#202023;pointer-events:auto;overflow:hidden;
   clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),0 100%)
@@ -33,6 +33,22 @@
 .customCover img{inset:0;width:100%;height:100%;object-fit:cover}
 .shelfCard::after{content:"";background:linear-gradient(90deg,#090a0d99,#0a0a1045 56%,transparent 90%)}
 .shelfCard:focus-visible::after{box-shadow:inset 4px 0 white}
+/* WebKitGTK: keep the shadow off the filtered, zooming image. Match the top
+   edge to the previous diagonal with a small bleed for fractional scaling. */
+#lookShelf[data-linux] .deckLayer{filter:none}
+#lookShelf[data-linux] .deckLayer+.deckLayer{
+  --bleed:2px;--bottom:var(--cut);margin-top:calc(-1 * (var(--cut) + var(--bleed)))
+}
+#lookShelf[data-linux] .deckLayer:last-child{--bottom:0px}
+#lookShelf[data-linux] .deckLayer+.deckLayer .shelfCard{
+  height:calc(var(--card-height) + var(--bleed));padding-top:var(--bleed);
+  clip-path:polygon(0 var(--cut),100% 0,100% calc(100% - var(--bottom)),0 100%)
+}
+#lookShelf[data-linux] .deckLayer+.deckLayer:last-child .shelfCard{padding-top:calc(var(--bleed) + var(--cut) / 2)}
+#lookShelf[data-linux] .deckLayer+.deckLayer .shelfCard::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(calc(180deg - atan(var(--slope))),#0006 calc(var(--cut) + var(--bleed)),transparent calc(var(--cut) + 13px))
+}
 .shelfName{font-size:clamp(12.5px,5.25cqw,15px);font-weight:650;line-height:1.22;
   overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
   overflow:hidden;text-shadow:0 1px 4px #000c;transform:translateY(1.7cqw)}

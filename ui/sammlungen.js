@@ -145,6 +145,7 @@ const lookShelf=(()=>{
   }
   function refresh(){
     if(shelf.hidden)return;
+    shelf.toggleAttribute('data-linux',appInfo.system==='linux');
     const markup=lookShelf.catalog.map(({title,groups},i)=>
       '<section aria-label="'+esc(title)+'">'+(i?'<h3>'+esc(title)+'</h3>':'')+
       '<div class="deck">'+groups.map(tile).join('')+'</div></section>').join('');

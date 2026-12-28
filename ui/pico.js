@@ -116,7 +116,9 @@ function bindThumb(im,f){
   if(thumbs.has(f.id))im.src=thumbs.get(f.id);else observer.observe(im);
 }
 function show(){
+  endMiddlePan();
   clearDetail();
+  focusDetails=[];
   lookShelf.hide();
   discardRetouch();
   gradeJob=null;
@@ -246,7 +248,7 @@ function display(k,val){
   if(k==='age_style')return ageStyles[val];
   if(k==='grad_angle')return val+'°';
   if(creativeKeys.includes(k)&&!gradKeys.includes(k))return val+' %';
-  if(maskPrefixes.includes(k))return Math.abs(val)+' %';
+  if(maskPrefixes.includes(k)||k.endsWith('_strength'))return Math.abs(val)+' %';
   if(k.endsWith('_ev'))return (val>0?'+':'')+display('ev',val)+' EV';
   if(k==='radius')return (val/10).toLocaleString('de-DE',{minimumFractionDigits:1});
   if(/^h\d$/.test(k))return val+'°';
@@ -297,7 +299,7 @@ function panel(){
   }
   gradeJob=null;
   const html=mode()==='looks'?lookPanel():toolsPanel();
-  right.innerHTML=presetBar()+html;initCurve();initFaceTools();drawMaskTiles();metrics();drawFlags();indicateChanges();
+  right.innerHTML=presetBar()+html;initCurve();initFaceTools();drawMaskTiles();syncFocusZoom();metrics();drawFlags();indicateChanges();
   loadPresetPreviews(right);
   positionLayerBox();
   for(const k of ['overlay_scale','overlay_x','overlay_y','overlay_angle']){
@@ -357,7 +359,7 @@ function syncMaskRows(){
   for(const button of $$('[data-mask-layer]')){
     const k=button.dataset.maskLayer,v=p.e[k+'_ev'];
     button.querySelector('span').textContent=v?display(k+'_ev',v):'';
-    button.classList.toggle('tuned',!!(v||p.e[k]||p.e[k+'_contrast']||p.e[k+'_sat']));
+    button.classList.toggle('tuned',!!(v||p.e[k]||p.e[k+'_contrast']||p.e[k+'_sat']||p.e[k+'_strength']));
   }
 }
 function drawMaskTiles(){
@@ -373,6 +375,46 @@ function drawMaskTiles(){
   }
   syncMaskRows();
 }
+function focusTools(k){
+  const active=p.e[k+'_focus'];
+  const mode=(value,label,hint)=>'<button data-restore-focus="'+value+'" title="'+hint+'" aria-pressed="'+(active===value)+'">'+label+'</button>';
+  return '<div class="focusTools"><div class="focusTitle">'+ic('magic',15)+'KI-Fokus'+
+    (active?'<button data-act="focusZoom" title="Auswahl bei 100 % prüfen">1:1</button>'+toolEye('kiFocus'):'')+'</div><div class="segments" role="group" aria-label="KI-Fokus">'+
+    mode('defocus','Fehlfokus','Leichte Unschärfe durch verfehlten Fokus korrigieren')+
+    mode('motion','Bewegung','Kurze Bewegungsspuren reduzieren')+'</div>'+
+    (active?'<button data-act="wideFocus" aria-pressed="'+p.e[k+'_wide']+'" title="Auch breitere, weiche Konturen korrigieren">'+ic('check',14)+'Größere Unschärfe</button>'+
+      slider([k+'_strength','Stärke',0,100]):'')+'</div>';
+}
+function syncFocusZoom(){
+  const btn=$('[data-act=focusZoom]');
+  if(!btn)return;
+  const scale=frame?.oneToOne;
+  btn.hidden=!scale||scale<=1||scale>12||Math.max(p.w,p.h)>8192;
+  const full=Math.abs(magnify-scale)<.001;
+  btn.textContent=full?'Einpassen':'1:1';
+  btn.title=full?'Ganzes Foto anzeigen':'Auswahl bei 100 % prüfen';
+}
+function focusZoom(){
+  if(!frame?.oneToOne)return;
+  if(Math.abs(magnify-frame.oneToOne)<.001){magnify=1;offset={x:0,y:0};fit();return}
+  // Use the existing thumbnail, including erasures and inversion, to centre the view.
+  const tile=$('[data-mask-layer=local] canvas'),{width:w,height:h}=tile;
+  const data=tile.getContext('2d').getImageData(0,0,w,h).data;
+  const bg=activeMaskLayer()==='bg_local';
+  let x=0,y=0,total=0;
+  for(let i=0;i<w*h;i++){
+    const weight=bg?255-data[i*4]:data[i*4];
+    total+=weight;x+=(i%w+.5)*weight;y+=(Math.floor(i/w)+.5)*weight;
+  }
+  magnify=frame.oneToOne;
+  offset=total?{x:(.5-x/(total*w))*frame.width/devicePixelRatio,y:(.5-y/(total*h))*frame.height/devicePixelRatio}:{x:0,y:0};
+  displayMask=false;syncBrush();fit();
+}
+function syncBrush(){
+  for(const button of $$('#right [data-tool]'))button.setAttribute('aria-pressed',button.dataset.tool===paintMode);
+  $('[data-act=overlay]')?.setAttribute('aria-pressed',displayMask);
+  overlay();
+}
 function localTools(){
   const has=p.e.mask.length>0,k=activeMaskLayer();
   const tool=(name,text)=>'<button data-tool="'+name+'" aria-pressed="'+(paintMode===name)+'">'+text+'</button>';
@@ -387,7 +429,7 @@ function localTools(){
     '<fieldset class="maskAdjust"'+(p.e[k+'_off']?' disabled':'')+'>'+
     slider([k+'_ev','Belichtung',-200,200])+slider([k+'_contrast','Kontrast'])+slider([k+'_sat','Sättigung'])+
     '<div class="segments"><button data-act="blur" aria-pressed="'+(p.e[k]<0)+'">Weichzeichnen</button><button data-act="focus" title="Radius und Schwelle unter „Details“ einstellen" aria-pressed="'+(p.e[k]>0)+'">Schärfen</button></div>'+
-    (p.e[k]?slider([k,'Stärke',1,100]):'')+'</fieldset>'+
+    (p.e[k]?slider([k,'Stärke',1,100]):'')+focusTools(k)+'</fieldset>'+
     '<div class="maskBrush">'+tools+'</div><div class="maskActions">'+suggest+
     '<button class="outline" data-act="clearMask" title="Maske entfernen" aria-label="Maske entfernen">'+ic('trash',16)+'</button></div>';
 }
@@ -523,14 +565,14 @@ function cursor(ev){
   return [x,y];
 }
 $('#picture').addEventListener('pointerdown',ev=>{
-  if(!openMask()||paintMode==='pan'||ev.button!==0)return;
+  if(drag||!openMask()||paintMode==='pan'||ev.button!==0)return;
   ev.stopPropagation();ev.preventDefault();
   $('#picture').setPointerCapture(ev.pointerId);
   stroke={points:[cursor(ev)],radius:brushSize*.005,erase:(paintMode==='erase')!==inverseSelection()};
   overlay();
 });
 $('#picture').addEventListener('pointermove',ev=>{
-  if(!openMask()||paintMode==='pan')return;
+  if(drag||!openMask()||paintMode==='pan')return;
   const pt=cursor(ev);
   if(stroke){
     const last=stroke.points.at(-1);
@@ -545,7 +587,7 @@ $('#picture').addEventListener('lostpointercapture',()=>{
     if(path.erase){overlay();return}
     maskSelection.set(p,'local');displayMask=true;
   }
-  adjust({mask:[...p.e.mask,path]});overlay();
+  adjust({mask:[...p.e.mask,path]});
 });
 function paintMatte(ctx,path,w,h,color){
   const pixels=atob(path.matte),size=Math.sqrt(pixels.length);
@@ -578,7 +620,7 @@ async function personMask(){
     dialog('Personenmaske prüfen','<img class="aiPreview check" src="'+c.toDataURL('image/jpeg',.92)+'" alt="Erkannte Personen in Rosa">'+
       '<p>Rosa markiert erkannte Personen. Mit Pinsel und Radierer kannst du die Auswahl anschließend korrigieren.'+
       (p.e.mask.length?' Beim Übernehmen werden die bisherige Maske und ihre Einstellungen ersetzt.':'')+'</p>'+
-      '<button class="primary" data-use="layers">Als Maske übernehmen</button><button class="outline" data-use="background">Hintergrund weichzeichnen</button><button class="outline" data-use="blur">Personen weichzeichnen</button><button class="outline" data-use="focus">Personen schärfen</button><button class="outline" data-act="close">Verwerfen</button>');
+      '<button class="primary" data-use="layers">Als Maske übernehmen</button><button class="outline" data-use="defocus">'+ic('magic',16)+'KI-Fokus für Personen</button><button class="outline" data-use="background">Hintergrund weichzeichnen</button><button class="outline" data-use="blur">Personen weichzeichnen</button><button class="outline" data-use="focus">Personen schärfen</button><button class="outline" data-act="close">Verwerfen</button>');
   }finally{busy=false}
 }
 function metrics(){
@@ -588,7 +630,7 @@ function metrics(){
 }
 // Keep the interactive canvas small. Only the displayed image gains resolution,
 // so mask coordinates, histograms and live slider feedback stay independent of zoom.
-let frame=null,detailTimer,detailLoading=false;
+let frame=null,detailTimer,detailLoading=false,focusDetails=[];
 function clearDetail(){
   clearTimeout(detailTimer);
   frame=null;
@@ -598,6 +640,12 @@ function setFrame(photo,edit,review){
   const {cw,ch}=cropInfo({width:photo.w,height:photo.h},edit||defaults);
   frame={photo,edit,width:Math.max(1,Math.round(cw)),height:Math.max(1,Math.round(ch)),
     review,level:1800,wanted:1800};
+}
+function showDetail(target,img,size){
+  img.id='detailPhoto';img.alt='';img.draggable=false;
+  $('#detailPhoto')?.remove();
+  $('#photo').after(img);
+  target.level=size;
 }
 function queueDetail(w,h){
   if(!frame||frame.review)return;
@@ -609,8 +657,15 @@ function queueDetail(w,h){
   if(frame.wanted===1800){
     $('#detailPhoto')?.remove();
     frame.level=1800;
-  }else if(!detailLoading&&frame.wanted>frame.level){
-    detailTimer=setTimeout(loadDetail,180);
+  }else if(frame.wanted>frame.level){
+    // Keep at most a before/after pair at the same detail level. Reusing these
+    // prevents the focus eye from flashing a low-resolution frame on release.
+    if(group==='local'&&frame.edit&&width*height<=16e6&&p.e[activeMaskLayer()+'_focus']){
+      frame.detailKey??=JSON.stringify(frame.edit);
+      const hit=focusDetails.find(entry=>entry.key===frame.detailKey&&entry.size===frame.wanted);
+      if(hit){showDetail(frame,hit.img,hit.size);return}
+    }
+    if(!detailLoading)detailTimer=setTimeout(loadDetail,180);
   }
 }
 async function loadDetail(){
@@ -621,10 +676,10 @@ async function loadDetail(){
   try{
     const img=await getImage(target.photo,size,target.edit);
     if(target!==frame||target.wanted===1800||target.photo!==p||$('#canvasArea').hidden)return;
-    img.id='detailPhoto';img.alt='';img.draggable=false;
-    $('#detailPhoto')?.remove();
-    $('#photo').after(img);
-    target.level=size;
+    showDetail(target,img,size);
+    if(target.detailKey){
+      focusDetails=[{key:target.detailKey,size,img},...focusDetails.slice(0,1)];
+    }
   }catch{
     // The original may be offline while the cached preview is still usable.
     if(frame===target&&target.wanted>1800){
@@ -643,17 +698,21 @@ function fit(){
   const width=frame?.width||c.width,height=frame?.height||c.height;
   const scale=Math.min((box.clientWidth-margin*2)/width,(box.clientHeight-10)/height);
   const w=Math.round(width*scale*magnify),h=Math.round(height*scale*magnify);
-  const dx=Math.max(0,(w-box.clientWidth)/2),dy=Math.max(0,(h-box.clientHeight)/2);
+  // Middle-button navigation also works at fit. Keep at least half the
+  // smaller extent of the photo and viewport visible on each axis.
+  const bound=(size,viewport)=>offset.free?Math.max(size,viewport)/2:Math.max(0,(size-viewport)/2);
+  const dx=bound(w,box.clientWidth),dy=bound(h,box.clientHeight);
   const x=limit(offset.x,-dx,dx),y=limit(offset.y,-dy,dy);
-  if(mutedTool!=='crop')offset={x,y};
+  if(mutedTool!=='crop')offset={...offset,x,y};
   // Centre a portrait in the window. Wide photos use all space between the floating controls.
   const centre=innerWidth/2-box.getBoundingClientRect().left-box.clientWidth/2;
-  const shift=Math.max(0,Math.min(centre,(box.clientWidth-w)/2-margin));
+  const shift=offset.free?0:Math.max(0,Math.min(centre,(box.clientWidth-w)/2-margin));
   Object.assign($('#picture').style,{width:w+'px',height:h+'px',left:(x+shift)+'px',top:y+'px'});
   // Only use the unused space inside the stage. Never change the photo's scale or centre.
   if(mode()==='looks'&&currentImage)lookShelf.fit((box.clientWidth-w)/2+x+shift);
   $('#zoomText').textContent=Math.round(100*scale*magnify*devicePixelRatio)+' %';
   if(frame)frame.oneToOne=1/(scale*devicePixelRatio);
+  syncFocusZoom();
   queueDetail(w,h);
   $('#stage').classList.toggle('move',magnify>1||group==='crop'&&mode()==='edit');
   positionLayerBox();
@@ -672,7 +731,7 @@ async function paint(){
   const stillCurrent=()=>revision===editRevision&&facePreview===drag?.preview&&review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
   painting=true;pending=false;
   try{
-    const edit=omit?{...(omit==='look'?templateBase(f.e):f.e),...categoryDefaults(omit)}:facePreview??f.e;
+    const edit=omit?{...(omit==='look'?templateBase(f.e):f.e),...categoryDefaults(omit)}:{...(facePreview??f.e)};
     // Keep one full frame so releasing the eye restores it without rendering twice.
     const key=original||omit?null:JSON.stringify(edit);
     let out=img;
@@ -718,20 +777,39 @@ function commit(prev){
   if(h.past.length>50)h.past.shift();
   indicateChanges();save();drawFlags();updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
 }
+function refreshEdit(prev,history=false){
+  // Strokes and their undo/redo change the matte, not the controls. Keep the
+  // existing DOM, scroll position and keyboard focus throughout the edit.
+  const layer=$('[data-mask-layer][aria-pressed=true]')?.dataset.maskLayer;
+  const wide=layer+'_wide';
+  const maskOnly=layer&&p.e.mask.length&&prev.mask.length&&layer===activeMaskLayer()&&
+    (prev.mask!==p.e.mask||prev.invert!==p.e.invert||prev[wide]!==p.e[wide])&&
+    Object.keys(defaults).every(k=>k==='mask'||k==='invert'||k===wide||prev[k]===p.e[k])&&
+    prev.presetState===p.e.presetState;
+  if(maskOnly){
+    if(prev.mask!==p.e.mask||prev.invert!==p.e.invert)drawMaskTiles();
+    if(history){indicateChanges();drawFlags()}
+    $('[data-act=wideFocus]')?.setAttribute('aria-pressed',p.e[wide]);
+    $('[data-act=invert]').setAttribute('aria-pressed',p.e.invert);
+    syncBrush();
+  }else panel();
+  paint();drawLooks();
+}
 function adjust(e){
   const prev=p.e;p.e={...(Object.hasOwn(e,'look')?templateBase(prev):prev),...e};compare=false;
   if(e.presetState===null)delete p.e.presetState;
   if(e.look)collection='';
-  commit(prev);panel();paint();drawLooks();
+  commit(prev);refreshEdit(prev);
 }
 function undo(redo){
   const {past,future}=historyOf(p),stack=redo?future:past;
   if(!stack.length)return;
   // Drop frames requested before this history jump, but keep rendering live slider drags.
   editRevision++;
-  (redo?past:future).push(p.e);p.e=stack.pop();compare=false;collection='';browsePhoto=null;
+  const prev=p.e;
+  (redo?past:future).push(prev);p.e=stack.pop();compare=false;collection='';browsePhoto=null;
   if(p.e.templateState){favoritesOnly=false;presetInspector=null}
-  save();panel();paint();drawLooks();updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
+  save();refreshEdit(prev,true);updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
 }
 $('#right').addEventListener('input',ev=>{
   if(ev.target.id==='presetStrength'){presetStrength(ev.target.valueAsNumber);return}
@@ -760,10 +838,30 @@ $('#right').addEventListener('change',ev=>{
   commit(mark);mark=null;
 });
 $('#right').addEventListener('dblclick',e=>{
-  const k=e.target.dataset.k;if(k)adjust({[k]:defaults[k]});
+  const k=e.target.dataset.k;if(k)resetControls({[k]:defaults[k]});
 });
+function endMiddlePan(){
+  if(!drag?.middle)return;
+  const stage=$('#stage'),id=drag.pointer;
+  drag=null;
+  stage.classList.remove('panning');
+  if(stage.hasPointerCapture(id))stage.releasePointerCapture(id);
+}
 $('#stage').onpointerdown=ev=>{
-  if(!currentImage||compare||ev.button!==0||stroke||drag||busy||!ev.isPrimary)return;
+  if(!currentImage||stroke||drag||busy||!ev.isPrimary)return;
+  if(ev.button===1&&ev.target.closest('#picture')){
+    ev.preventDefault();
+    const stage=ev.currentTarget;
+    stage.setPointerCapture(ev.pointerId);
+    // Include the automatic centering of portraits in the starting position.
+    const start=$('#picture').style;
+    drag={middle:true,pointer:ev.pointerId,x:ev.clientX,y:ev.clientY,
+      offset:{x:parseFloat(start.left)||0,y:parseFloat(start.top)||0,free:true}};
+    stage.classList.add('panning');
+    $('#tip').hidden=true;hideFaceHint();
+    return;
+  }
+  if(compare||ev.button!==0)return;
   if(mode()==='edit'&&group==='faces'&&!mutedTool&&!ev.shiftKey&&startFace(ev))return;
   if(ev.target.closest('#layerBox')&&(ev.target.dataset.spin||!(ev.shiftKey&&magnify>1))){startPlacement(ev);return}
   const crop=group==='crop'&&mode()==='edit'&&magnify===1;
@@ -773,22 +871,33 @@ $('#stage').onpointerdown=ev=>{
 };
 $('#stage').onpointermove=ev=>{
   if(!drag){hoverFace(ev);return}
+  if(drag.middle){
+    if(drag.pointer!==ev.pointerId)return;
+    if(!(ev.buttons&4)){endMiddlePan();return}
+  }
   if(drag.face){moveFace(ev);return}
   if(drag.layer){movePlacement(ev);return}
   const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;
-  if(!drag.crop){offset={x:drag.offset.x+dx,y:drag.offset.y+dy};fit();return}
+  if(!drag.crop){offset={...drag.offset,x:drag.offset.x+dx,y:drag.offset.y+dy};fit();return}
   const {w,h,cw,ch}=cropInfo(currentImage,p.e);
   if(w-cw>.001)p.e.x=limit(drag.e.x-dx*cw/$('#picture').clientWidth/(w-cw));
   if(h-ch>.001)p.e.y=limit(drag.e.y-dy*ch/$('#picture').clientHeight/(h-ch));
   requestPaint();
 };
-$('#stage').onpointercancel=ev=>{if(drag?.pointer===ev.pointerId)drag.face?endFace(true):finishPlacement(true)};
+$('#stage').onauxclick=ev=>{if(ev.button===1)ev.preventDefault()};
+$('#stage').onpointercancel=ev=>{
+  if(drag?.pointer!==ev.pointerId)return;
+  if(drag.middle)endMiddlePan();
+  else if(drag.face)endFace(true);
+  else finishPlacement(true);
+};
 $('#stage').onlostpointercapture=ev=>{
+  if(drag?.middle){if(ev.pointerId===drag.pointer)endMiddlePan();return}
   if(drag?.face){if(ev.pointerId===drag.pointer)endFace();return}
   if(drag?.layer){if(ev.pointerId===drag.pointer)finishPlacement();return}
   if(drag?.crop)commit(drag.e);drag=null;
 };
-window.addEventListener('blur',()=>finishPlacement(true));
+window.addEventListener('blur',()=>{endMiddlePan();finishPlacement(true)});
 async function openFolder(){
   busy=true;
   dialog('Fotoordner öffnen','<p>PicO liest Fotos und Unterordner ein. Die Originaldateien bleiben an ihrem Speicherort.</p><progress></progress>',false);
@@ -832,7 +941,7 @@ function help(){
     '<p>Über „Einstellungen → Paket-Import“ liest du ZIP-Pakete, LUTs, Vorlagen und Bilddateien für alle Arbeitstische ein.</p>'+
     '<p>Halte das Auge neben einem geänderten Werkzeug gedrückt, um das Foto ohne diesen Bereich zu sehen. Ein kurzer Klick schaltet die Vorschau um. Erneut klicken oder Esc beendet den Vergleich.</p>'+
     '<p>Unter „Kreativ“ findest du Bildalterung, Aura und einen Farbverlauf. Mit dem Würfel verteilst du die Alterungsspuren neu. Die Pfeile zeigen, in welche Richtung der Verlauf ausblendet.</p>'+
-    [['← →','Blättern'],['A','Auswahl umschalten'],['X','Aussortieren oder zurücklegen'],['T','Tag hinzufügen'],['Strg + Mausrad','Am Mauszeiger zoomen'],['Leertaste halten','Original ansehen'],['Strg + Z / Y','Bearbeitung zurück / vor'],['Esc','Zum Arbeitstisch']].map(([k,v])=>'<div class="row"><b>'+k+'</b>'+v+'</div>').join('')+
+    [['← →','Blättern'],['A','Auswahl umschalten'],['X','Aussortieren oder zurücklegen'],['T','Tag hinzufügen'],['Strg + Mausrad','Am Mauszeiger zoomen'],['Mausrad halten','Ansicht verschieben'],['Leertaste halten','Original ansehen'],['Strg + Z / Y','Bearbeitung zurück / vor'],['Esc','Zum Arbeitstisch']].map(([k,v])=>'<div class="row"><b>'+k+'</b>'+v+'</div>').join('')+
     '<p>Über den orangefarbenen Exportbutton wählst du Immich oder den lokalen Download. Klicke zum Umbenennen oben neben PicO auf den Dateinamen.</p><button class="outline" data-act="settings">Einstellungen</button>');
 }
 function thumbList(files){
@@ -844,6 +953,9 @@ async function transfer(){
   if(busy||!delivery)return;
   const {files,local,tagsOnly}=delivery,account=local?null:server.account;
   const tiff=local&&!!$('#exportTiff')?.checked;
+  const factor=local?Number($('#exportScale')?.value):1;
+  const upscale=factor>1?factor:null;
+  const hardware=prefs().hardware;
   const version=!local&&$('#immSaveMode')?.value==='version';
   const albums=version&&!!$('#immAlbums')?.checked;
   const sourceTags=version&&!!$('#immSourceTags')?.checked;
@@ -856,15 +968,29 @@ async function transfer(){
     const rows=[];
     fly.inert=false;
     menu('#share','delivery','<strong>'+(local?'Lokaler Export':tagsOnly?'Tags ergänzen':'Import nach Immich')+'</strong><p id="progress"></p><progress max="'+files.length+'" value="0"></progress>'+
-      (files.length>1?'<button class="outline" data-act="stop">Nach diesem Foto anhalten</button>':''));
+      (upscale?'<button class="outline" data-act="stopUpscale">Abbrechen</button>':
+        files.length>1?'<button class="outline" data-act="stop">Nach diesem Foto anhalten</button>':''));
     for(const [i,f] of files.entries()){
       if(cancelled)break;
-      $('#progress').textContent=(i+1)+' / '+files.length+' · '+f.name;
+      const title=(i+1)+' / '+files.length+' · '+f.name;
+      const label=$('#progress'),bar=fly.querySelector('progress');
+      label.textContent=upscale?'LocalSR wird vorbereitet … '+title:title;
+      let active='';
+      const progress=upscale?new window.__TAURI__.core.Channel():null;
+      if(progress)progress.onmessage=([done,total,device])=>{
+        if(bar.value>=i+1)return;
+        active=hardware==='auto'||hardware===device?device.toUpperCase():hardware.toUpperCase()+' → '+device.toUpperCase();
+        label.textContent='KI '+factor+'× · '+active+' · '+Math.floor(100*done/total)+' % · '+title;
+        bar.value=i+done/total;
+      };
       try{
-        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly,tiff,version,albums,sourceTags});
-        rows.push({f,result,failed:false});
-      }catch(e){rows.push({f,result:String(e),failed:true})}
-      $('progress').value=i+1;
+        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly,tiff,upscale,hardware,progress,version,albums,sourceTags});
+        rows.push({f,result,device:active,failed:false});
+      }catch(e){
+        if(cancelled&&upscale&&String(e)==='KI-Vergrößerung abgebrochen')break;
+        rows.push({f,result:String(e),failed:true});
+      }
+      bar.value=i+1;
     }
     hideMenu();
     if(!local)filmUploads.refresh(rows);
@@ -940,10 +1066,16 @@ $('#cube').onchange=async ev=>{
 };
 function selectDetail(sign){
   const k=activeMaskLayer(),old=p.e[k];
-  adjust({[k]:Math.sign(old)===sign?0:sign*Math.abs(old||45)});
+  adjust({[k]:Math.sign(old)===sign?0:sign*Math.abs(old||45),[k+'_focus']:'',[k+'_strength']:0,[k+'_wide']:false});
+}
+function selectFocus(mode){
+  const k=activeMaskLayer(),next=p.e[k+'_focus']===mode?'':mode;
+  displayMask=false;
+  adjust({[k]:0,[k+'_focus']:next,[k+'_strength']:next?(p.e[k+'_strength']||55):0,[k+'_wide']:!!next&&p.e[k+'_wide']});
+  $('[data-restore-focus="'+mode+'"]')?.focus({preventScroll:true});
 }
 const actions={
-  resetStrength:()=>{presetStrength(100);finishStrength()},
+  resetStrength:()=>{presetStrength(100,true);finishStrength(true)},
   togglePreset:()=>{presetInspector=presetInspector===p?null:p;panel();drawLooks()},
   clearPreset:()=>{hideMenu();adjust({...presetBase(p.e),presetState:null})},
   packSettings:()=>settings('packs'),
@@ -952,11 +1084,16 @@ const actions={
   toTemplates:()=>showImportedLooks(importedTemplatePack),
   retouch:retouchPanel,generate:generateRetouch,acceptCopy:acceptRetouch,
   gradeForm:()=>{if(!busy&&gradeJob){discardRetouch();gradeForm(gradeJob);paint()}},
-  bandreset:()=>adjust({['h'+band]:0,['s'+band]:0,['l'+band]:0}),
+  bandreset:()=>resetControls({['h'+band]:0,['s'+band]:0,['l'+band]:0}),
   noLook:()=>resetCategory('look'),
   fine:toggleFine,
   suggest:personMask,
-  overlay:()=>{displayMask=!displayMask;panel();overlay()},
+  overlay:()=>{displayMask=!displayMask;syncBrush()},
+  focusZoom,
+  wideFocus:()=>{
+    const key=activeMaskLayer()+'_wide';
+    displayMask=false;adjust({[key]:!p.e[key]});
+  },
   invert:()=>adjust({invert:!p.e.invert}),
   blur:()=>selectDetail(-1),focus:()=>selectDetail(1),
   clearMask:()=>{displayMask=true;paintMode='add';resetCategory('local')},
@@ -970,16 +1107,22 @@ const actions={
   include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||changed(f.e)))f.flag=1;show();save();exportMenu()},
   browseImmich,open:openFolder,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
   import:()=>overview(false),export:()=>overview(true),stop:()=>{cancelled=true},similar:scanSimilar,
+  stopUpscale:()=>{cancelled=true;return invoke('stop_upscale')},
   pick:()=>flag(p,1),reject:()=>flag(p,2),prev:()=>step(-1),next:()=>step(1),
   reset:()=>adjust({...neutral(),presetState:null}),undo:()=>undo(false),redo:()=>undo(true),
   tag:()=>addTag(true),inlineTag:()=>addTag(),cube:()=>$('#cube').click(),rotate:()=>adjust({turn:(p.e.turn+1)%4,x:.5,y:.5}),
   compare:()=>{compare=!compare;paint()},
   zoom:zoomMenu,
-  fit:()=>{magnify=1;fit()}
+  fit:()=>{magnify=1;offset={x:0,y:0};fit()}
 };
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.openExport!=null){
+    try{await invoke('open_export',{name:d.openExport})}
+    catch(err){toast(String(err))}
+    return;
+  }
   if(d.preview){
     // Pointer input is handled on press and release. Keyboard activation fires a click.
     if(!ev.detail)previewWithout(mutedTool===d.preview?'':d.preview);
@@ -998,22 +1141,24 @@ document.addEventListener('click',async ev=>{
   if(d.scale){magnify=+d.scale;offset={x:0,y:0};hideMenu(true);fit();return}
   if(d.suggestTag!=null){applyTag(d.suggestTag);return}
   if(d.resetGroup){resetCategory(d.resetGroup);return}
-  if(d.resetKey){adjust({[d.resetKey]:defaults[d.resetKey]});return}
+  if(d.resetKey){resetControls({[d.resetKey]:defaults[d.resetKey]});return}
   if(d.maskLayer){
     maskSelection.set(p,d.maskLayer);panel();overlay();
     $('[data-mask-layer="'+d.maskLayer+'"]').focus({preventScroll:true});return;
   }
+  if(d.restoreFocus){selectFocus(d.restoreFocus);return}
   if(d.maskEye){
     const key=d.maskEye+'_off';displayMask=false;adjust({[key]:!p.e[key]});return;
   }
   if(d.use&&maskDraft){
-    dlg.close();displayMask=true;paintMode='add';
+    dlg.close();displayMask=d.use!=='defocus';paintMode='add';
     maskSelection.set(p,d.use==='background'?'bg_local':'local');
     adjust({...categoryDefaults('local'),mask:[maskDraft],feather:6,bg_local:d.use==='background'?-45:0,
+      local_focus:d.use==='defocus'?'defocus':'',local_strength:d.use==='defocus'?55:0,
       local:d.use==='focus'?55:d.use==='blur'?-45:0});maskDraft=null;return;
   }
   if(d.band!=null){band=+d.band;panel();return}
-  if(d.tool){paintMode=d.tool;panel();overlay();return}
+  if(d.tool){paintMode=d.tool;syncBrush();return}
   if(d.preset!=null){choosePreset(+d.preset);return}
   if(d.drop!=null){presets(+d.drop);return}
   if(d.dropConfirm!=null){removePreset(+d.dropConfirm);return}

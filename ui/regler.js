@@ -1,3 +1,18 @@
+// Commit the native value immediately. Only the thumb travels, leaving the
+// track, keyboard steps and the photo at the final value throughout.
+function returnThumb(input,value){
+  const from=input.valueAsNumber;
+  input.value=value;
+  const delta=from-input.valueAsNumber;
+  if(!delta||matchMedia('(prefers-reduced-motion: reduce)').matches||!CSS.registerProperty)return;
+  const size=parseFloat(getComputedStyle(input).getPropertyValue('--thumb-size'));
+  const travel=input.getBoundingClientRect().width-size;
+  if(!(travel>0))return;
+  const offset=delta*travel/(Number(input.max)-Number(input.min));
+  input.animate([{'--reset-offset':offset+'px'},{'--reset-offset':'0px'}],
+    {id:'sliderReset',duration:210,easing:'cubic-bezier(.22,.61,.36,1)'});
+}
+
 // Keep the range native, including track clicks, keyboard steps and drag capture.
 (()=>{
   const panel=document.querySelector('#right'),cursor=document.querySelector('#sliderCursor');
@@ -8,6 +23,12 @@
     dragging=false;
     cursor.hidden=true;
   }
+  function interrupt(ev){
+    if(!ev.target.matches('input[type=range]'))return;
+    ev.target.getAnimations().find(a=>a.id==='sliderReset')?.cancel();
+  }
+  for(const event of ['pointerdown','keydown','input'])panel.addEventListener(event,interrupt,true);
+  panel.addEventListener('dblclick',e=>{if(e.target===active)clear()});
   function position(x){
     const rect=active.getBoundingClientRect();
     const min=Number(active.min||0),max=Number(active.max||100);

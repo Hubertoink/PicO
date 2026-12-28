@@ -5,6 +5,7 @@ mod camera;
 mod creative;
 mod develop;
 mod faces;
+mod focus;
 mod grade;
 mod immich;
 mod library;
@@ -24,11 +25,12 @@ mod sharing;
 mod templates;
 mod toning;
 mod updates;
+mod upscale;
 
 use anyhow::{ensure, Result};
 use library::{Folder, Library};
 use photo::Edit;
-use std::sync::Arc;
+use std::sync::{atomic::Ordering, Arc};
 use tauri::{Manager, State};
 
 type Cmd<T> = std::result::Result<T, String>;
@@ -182,10 +184,17 @@ async fn export_folder(data: Data<'_>) -> Cmd<Option<String>> {
     worker(move || {
         let dest = pick("Zielordner für den Export", false);
         let reply = dest.as_ref().map(|p| p.to_string_lossy().to_string());
-        *lib.target.lock().unwrap() = dest;
+        if let Some(directory) = dest {
+            *lib.target.lock().unwrap() = Some(library::ExportTarget::new(directory));
+        }
+        lib.upscale_stop.store(false, Ordering::Relaxed);
         Ok(reply)
     })
     .await
+}
+#[tauri::command]
+fn stop_upscale(data: Data<'_>) {
+    data.upscale_stop.store(true, Ordering::Relaxed);
 }
 async fn render_delivery(
     lib: Arc<Library>,
@@ -194,6 +203,7 @@ async fn render_delivery(
     quality: Option<u8>,
     suffix: Option<bool>,
     tiff: bool,
+    upscale: Option<upscale::Job>,
 ) -> Cmd<library::Output> {
     let permit = lib
         .slots
@@ -209,6 +219,7 @@ async fn render_delivery(
             quality.unwrap_or(96),
             suffix.unwrap_or(true),
             tiff,
+            upscale,
         )
     })
     .await
@@ -243,12 +254,13 @@ async fn immich_status(
     quality: Option<u8>,
 ) -> Cmd<Option<Vec<String>>> {
     let lib = data.inner().clone();
-    let out = render_delivery(lib.clone(), id, edit, quality, Some(false), false).await?;
+    let out = render_delivery(lib.clone(), id, edit, quality, Some(false), false, None).await?;
     worker(move || immich::confirmed_tags(&lib, &account, &out)).await
 }
 #[tauri::command]
 async fn deliver(
     data: Data<'_>,
+    webview: tauri::Webview,
     id: String,
     edit: Edit,
     tags: Vec<String>,
@@ -257,10 +269,23 @@ async fn deliver(
     suffix: Option<bool>,
     tags_only: Option<bool>,
     tiff: Option<bool>,
+    upscale: Option<u32>,
+    hardware: Option<upscale::Device>,
+    progress: Option<tauri::ipc::JavaScriptChannelId>,
     version: Option<bool>,
     albums: Option<bool>,
     source_tags: Option<bool>,
 ) -> Cmd<String> {
+    if upscale.is_some() && account.is_some() {
+        return Err("KI-Vergrößerung ist nur beim lokalen Export verfügbar.".into());
+    }
+    let enlarging = upscale.is_some();
+    let upscale = upscale.map(|factor| upscale::Job {
+        factor,
+        device: hardware.unwrap_or_default(),
+        stop: data.upscale_stop.clone(),
+        progress: progress.map(|id| id.channel_on(webview)),
+    });
     let source = immich::browse::lookup(&data, &id).map_err(explain)?;
     if let (Some(s), Some(a)) = (&source, &account) {
         if a != &s.account {
@@ -277,6 +302,7 @@ async fn deliver(
         quality,
         suffix,
         account.is_none() && tiff.unwrap_or(false),
+        upscale,
     )
     .await?;
     if let Some(key) = account {
@@ -298,13 +324,15 @@ async fn deliver(
             .await
             .map_err(explain)
     } else {
-        let dest = data
-            .target
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or("Bitte Zielordner wählen")?;
-        worker(move || library::write_copy(&dest, &out)).await
+        if enlarging && data.upscale_stop.load(Ordering::Relaxed) {
+            return Err("KI-Vergrößerung abgebrochen".into());
+        }
+        let lib = data.inner().clone();
+        worker(move || {
+            lib.target.lock().unwrap().as_mut()
+                .ok_or_else(|| anyhow::anyhow!("Bitte Zielordner wählen"))?
+                .write(&out)
+        }).await
     }
 }
 fn ensure_tags(tags: &[String]) -> Result<()> {
@@ -354,6 +382,14 @@ async fn person_mask(data: Data<'_>, id: String, crop: Edit) -> Cmd<String> {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if let Some(task) = upscale::npu::worker_task() {
+        if let Err(e) = upscale::npu::serve(task) {
+            eprintln!("{e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(grade::Analysis::default())
@@ -406,6 +442,9 @@ fn main() {
             overlay_sample,
             import_luts,
             export_folder,
+            sharing::open_export,
+            stop_upscale,
+            upscale::test_hardware,
             sharing::copy_path,
             sharing::copy_image,
             sharing::share_image,
@@ -434,6 +473,7 @@ fn main() {
         .expect("PicO konnte nicht gestartet werden")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                upscale::hardware::release();
                 app.state::<sharing::Shares>().clear();
             }
         });

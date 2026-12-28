@@ -220,6 +220,8 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #fly .row button{min-width:0}
 #fly .row button[data-remove]{flex:none}
 #fly .opt{font-size:12px}
+#fly .exportScale{display:flex;align-items:center;justify-content:space-between;margin:9px 0;font-size:12px;gap:8px}
+#fly .exportScale select{padding:6px 8px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--thin);border-radius:7px}
 #fly[data-menu=photoExport]{width:224px;padding:5px;border-radius:11px}
 #fly[data-menu=photoDelivery]{width:264px;padding:7px 11px 11px;border-radius:12px}
 #fly:is([data-menu=photoExport],[data-menu=photoDelivery]) .flyTitle{min-height:24px;padding-right:28px;margin:0 0 3px 7px;font-size:12.5px}
@@ -269,6 +271,11 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 #deliveryToast .results{max-height:35vh;overflow:auto;overscroll-behavior:contain;margin-top:8px;line-height:1.5;overflow-wrap:anywhere;user-select:text;font-size:12px}
 #deliveryToast .results>*{padding:7px 4px;border-top:1px solid var(--line)}
 #deliveryToast .results b{display:block;font-weight:550}
+#deliveryToast [data-open-export]{display:block;width:100%;text-align:left;overflow-wrap:anywhere;border-radius:0;color:#bdbdc6}
+#deliveryToast [data-open-export] b{color:var(--fg)}
+#deliveryToast [data-open-export] span{color:var(--accent)}
+#deliveryToast [data-open-export]:is(:hover,:focus-visible) span{text-decoration:underline;text-underline-offset:2px}
+#deliveryToast [data-open-export]:focus-visible{outline-offset:-2px;border-radius:5px}
 #deliveryToast .results p,#deliveryToast .results div:not(.note) span{color:#bdbdc6}
 .noticeCard.success::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--signal);opacity:.75;transform-origin:left;animation:deliveryTimer 5s linear forwards}
 .noticeCard:is(:hover,:has(:focus-visible,details[open]))::after,body:has(dialog[open]) #deliveryNotice .noticeCard::after{animation-play-state:paused}

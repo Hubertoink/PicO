@@ -11,6 +11,7 @@ function tagColor(name){
   return tagPalette[colors[key]];
 }
 function categoryKeys(name){
+  if(name==='kiFocus')return [activeMaskLayer()+'_strength'];
   if(name==='curve')return ['curve'];
   if(name==='faces')return ['faces','face_light','face_size'];
   if(name==='overlays')return overlayKeys;
@@ -30,12 +31,50 @@ function categoryDefaults(name){
   return Object.fromEntries(categoryKeys(name).map(k=>[k,values[k]]));
 }
 function resetCategory(name){
-  adjust(categoryDefaults(name));
+  const values=categoryDefaults(name);
+  if(name==='look')adjust(values);
+  else resetControls(values,name);
+}
+function resetControls(values,category){
+  const prev=p.e;
+  p.e={...prev,...values};
+  compare=false;
+  commit(prev);
+  // Removing a mask, face list or overlay stack changes the available tools.
+  // Keep the section itself mounted so its opening animation never replays.
+  const controls=$('#right .controls');
+  if(controls&&category===group&&['local','faces','overlays'].includes(group)){
+    controls.innerHTML=contents(group);
+    if(group==='faces')initFaceTools();
+    if(group==='overlays')positionLayerBox();
+  }else{
+    for(const input of $$('#right input[data-k]')){
+      const k=input.dataset.k;
+      if(!Object.hasOwn(values,k)||prev[k]===p.e[k])continue;
+      if(maskPrefixes.includes(k)){
+        input.closest('.slider').remove();
+        for(const button of $$('.maskAdjust [data-act=blur],.maskAdjust [data-act=focus]'))button.setAttribute('aria-pressed','false');
+        continue;
+      }
+      returnThumb(input,p.e[k]);
+      $('#v'+k).textContent=display(k,p.e[k]);
+    }
+    if($('#maskLayers'))syncMaskRows();
+    if('ratio' in values)for(const b of $$('[data-ratio]'))b.setAttribute('aria-pressed',+b.dataset.ratio===p.e.ratio);
+    if('curve' in values)$('#curveGraph')?.redraw();
+    if($('#overlayStack')){
+      const opacity=$('#overlayStack [aria-pressed=true] small');
+      if(opacity)opacity.textContent=display('overlay_opacity',p.e.overlay_opacity);
+      positionLayerBox();
+    }
+  }
+  paint();drawLooks();
 }
 
 // Only the large preview reads this state. Edits, history and exports stay intact.
 let mutedTool='',eyePress=null;
 function toolName(name){
+  if(name==='kiFocus')return 'KI-Fokus';
   if(name==='fine')return 'Feinabstimmung';
   if(name==='look')return 'Look';
   return ui[name][0];
@@ -60,6 +99,7 @@ function endToolPreview(){
   previewWithout('');
 }
 document.addEventListener('pointerdown',ev=>{
+  if(ev.button===1&&ev.target.closest('#picture'))return;
   const eye=ev.target.closest('[data-preview]');
   if(!eye){
     if(mutedTool){
@@ -157,7 +197,7 @@ function zoomPhoto(ratio,ev){
   const x=ev.clientX-box.x-box.width/2,y=ev.clientY-box.y-box.height/2;
   const factor=next/magnify;
   const left=parseFloat($('#picture').style.left)||0;
-  offset={x:x-(x-left)*factor,y:y-(y-offset.y)*factor};
+  offset={x:x-(x-left)*factor,y:y-(y-offset.y)*factor,free:next>1&&!!offset.free};
   magnify=next;fit();
   if(openMask()&&paintMode!=='pan')cursor(ev);
 }

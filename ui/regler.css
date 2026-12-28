@@ -1,5 +1,11 @@
+@property --reset-offset{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0px;
+}
 #right input[type=range].tracking{cursor:none;outline:none}
 #right input[type=range]::-webkit-slider-thumb{
+  translate:var(--reset-offset,0px) 0;
   transition:transform .18s cubic-bezier(.25,1.65,.45,1),box-shadow .16s;
 }
 #right input.tracking::-webkit-slider-thumb{

@@ -110,28 +110,36 @@ function choosePreset(index){
   }
   panel();$('#right').scrollTop=0;paint();drawLooks();
 }
-function presetStrength(value){
+function presetStrength(value,reset=false){
   const preset=activePreset(p.e);
   if(!preset)return;
   mark??=p.e;
   p.e=withPreset(mark,preset,value,mark.presetState.tuning);
   compare=false;
   $('#presetPercent').textContent=value+' %';
-  $('#presetStrength').style.setProperty('--level',value/1.5+'%');
+  const strength=$('#presetStrength');
+  if(reset)returnThumb(strength,value);
+  strength.style.setProperty('--level',value/1.5+'%');
   const keys=presetKeys();
   for(const input of $$('#right [data-k]')){
     const k=input.dataset.k;
     if(!keys.includes(k))continue;
-    input.value=p.e[k];
+    if(reset)returnThumb(input,p.e[k]);
+    else input.value=p.e[k];
     $('#v'+k).textContent=display(k,p.e[k]);
   }
   $('#curveGraph')?.redraw?.();
   indicateChanges();requestPaint();
 }
-function finishStrength(){
+function finishStrength(reset=false){
   if(!mark)return;
   const before=mark;mark=null;
   commit(before);
+  // Changing the active look or the overlay stack can replace the available controls.
+  if(reset&&!$('#textures')&&(!$('#looks')||before.look===p.e.look)){
+    drawLooks();
+    return;
+  }
   const scroll=$('#right').scrollTop;
   panel();drawLooks();$('#right').scrollTop=scroll;
   $('#presetStrength')?.focus({preventScroll:true});
