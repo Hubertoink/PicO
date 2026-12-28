@@ -558,6 +558,104 @@ test('Look selection / keep the gallery, focus and previews through undo, redo a
     assert(await p.evaluate(()=>lookJob)>before);
   },root);
 });
+test('Template strength / live controls, edit badges, tuning, undo and restart',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/template-strength-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  const values=p=>p.evaluate(()=>[p.e.ev,p.e.grain,p.e.grain_size,p.e.s2,p.e.vignette,p.e.look,p.e.amount]);
+  const strength=(p,n)=>p.fill('#templateStrength',String(n));
+  const dots=p=>p.evaluate(()=>['edit','looks'].map(k=>$('[data-mode='+k+']').classList.contains('hasEdit')));
+  await run('template',async p=>{
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    await importFiles(p,{name:'Kinolicht.xmp',mimeType:'application/xml',buffer:Buffer.from(
+      '<rdf:Description crs:PresetType="Normal" crs:Exposure2012="-0.40" crs:GrainAmount="32" crs:GrainSize="24" crs:SaturationAdjustmentYellow="-20"/>')});
+    await p.click('dialog [data-act=close]');await p.click('[data-mode=looks]');
+    assert.deepEqual(await dots(p),[false,false]);
+    await p.click('[data-look="3"]');assert.deepEqual(await dots(p),[false,true]);
+    await p.selectOption('#packs','@template:0');await p.click('[data-template="0"]');
+    assert.deepEqual(await dots(p),[true,true]);
+    assert.deepEqual(await values(p),[-40,32,24,-20,0,0,80]);
+    await p.click('[data-act=fine]');
+    assert.equal(await p.inputValue('#templateStrength'),'100');
+    assert.equal(await p.locator('#fineControls [data-k]').count(),4);
+    await strength(p,50);
+    assert.deepEqual(await values(p),[-20,16,24,-10,0,3,40]);
+    assert.equal(await p.inputValue('#control-grain'),'16');
+    assert.equal(await p.innerText('#templatePercent'),'50 %');
+    await strength(p,0);assert.deepEqual(await values(p),[0,0,0,0,0,3,80]);
+    assert.deepEqual(await dots(p),[false,true]);
+    await strength(p,150);assert.deepEqual(await values(p),[-60,48,24,-30,0,0,80]);
+    await p.click('[data-act=resetTemplateStrength]');
+    assert.equal(await p.inputValue('#templateStrength'),'100');
+    await p.fill('#control-ev','-70');await strength(p,50);
+    assert.equal(await p.inputValue('#control-ev'),'-35');
+    await p.click('[data-reset-key=ev]');assert.equal(await p.inputValue('#control-ev'),'-20');
+    await p.keyboard.press('Control+z');assert.equal(await p.inputValue('#control-ev'),'-35');
+    await p.click('[data-reset-group=fine]');assert.equal(await p.inputValue('#control-ev'),'-20');
+    await p.click('#originalLook');assert.deepEqual(await dots(p),[false,false]);
+    assert(await p.isHidden('#fineControls'));
+    await p.evaluate(()=>adjust({ev:20,vignette:11}));
+    await p.click('[data-template="0"]');await strength(p,50);
+    assert.deepEqual(await values(p),[-10,16,24,-10,11,0,80]);
+    await p.fill('#control-grain','23');
+    await p.mouse.move(2,2);await shots(p,'Vorlage-Staerke');
+    await p.click('[data-mode=edit]');await p.click('[data-tab=tones]');
+    assert.deepEqual(await dots(p),[true,true]);
+    assert.equal(await p.locator('.toolTabs button').count(),6);
+    await p.mouse.move(2,2);await shots(p,'Vorlage-Werkzeuge');
+    await p.click('[data-tab=basic]');assert.equal(await p.inputValue('#control-ev'),'-10');
+    await p.click('[data-mode=looks]');
+  },root);
+  await run('templateRestore',async p=>{
+    await p.waitForSelector('#picture:visible');
+    await p.click('[data-mode=looks]');
+    assert.equal(await p.inputValue('#templateStrength'),'50');
+    assert.deepEqual(await values(p),[-10,23,24,-10,11,0,80]);
+    await strength(p,100);assert.deepEqual(await values(p),[-40,46,24,-20,11,0,80]);
+    await p.click('#originalLook');assert.deepEqual(await values(p),[20,46,0,0,11,0,80]);
+    // A previous release stored just the digest and the displaced controls.
+    assert.deepEqual(await p.evaluate(()=>{
+      const old={...neutral(),...templates[0].edit,templateState:{digest:templates[0].digest,
+        base:{look:3,ev:20,grain:0,grain_size:0,s2:0}}};
+      const half=withTemplateStrength(old,50),zero=withTemplateStrength(half,0);
+      return [half.ev,half.amount,zero.look,zero.amount];
+    }),[-10,40,3,80]);
+  },root);
+});
+
+test('Template strength / linked filter, split toning and independent personal preset',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/template-lut-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  await run('templateLut',async p=>{
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');
+    await p.evaluate(()=>{
+      session.presets.push({name:'Licht',id:presetId(),edit:{ev:60,contrast:10}});
+      templates.push({name:'Dämmerlicht',collection:'Kino',digest:'test-lut',
+        edit:{look:3,amount:80,lut_sat:20,ev:-40,split_hhue:180,split_hsat:70,split_amount:90}});
+    });
+    await p.click('[data-mode=looks]');await p.click('[data-act=presets]');await p.click('[data-preset="0"]');
+    await p.click('.presetBrowse');await p.selectOption('#packs','@template:0');
+    await p.click('[data-template="0"]');await p.click('[data-act=fine]');
+    const values=()=>p.evaluate(()=>[p.e.ev,p.e.contrast,p.e.look,p.e.amount,p.e.lut_sat,p.e.split_amount,p.e.split_hhue]);
+    await p.fill('#templateStrength','50');
+    assert.deepEqual(await values(),[10,10,3,40,20,45,180]);
+    assert.equal(await p.inputValue('#control-amount'),'40');
+    await p.fill('#control-amount','30');
+    await p.fill('#presetStrength','50');
+    assert.deepEqual(await values(),[-5,5,3,30,20,45,180]);
+    assert.equal(await p.inputValue('#templateStrength'),'50');
+    await p.fill('#templateStrength','150');assert.deepEqual(await values(),[-75,5,3,90,20,100,180]);
+    await p.fill('#templateStrength','0');assert.deepEqual(await values(),[30,5,0,80,0,50,0]);
+    await p.click('[data-act=resetTemplateStrength]');assert.deepEqual(await values(),[-40,5,3,60,20,90,180]);
+    await p.setViewportSize({width:948,height:620});
+    assert(await p.evaluate(()=>$('#right').scrollHeight<=$('#right').clientHeight+1&&$('#fineControls').clientHeight>0));
+    await p.mouse.move(2,2);await shots(p,'Vorlage-Kompakt');
+  },root);
+});
+
 test('Look history / Nacht, Lightroom templates, filter and undo restore the same pixels',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/look-history-'));
   fs.mkdirSync(path.join(root,'Fotos'));

@@ -89,7 +89,7 @@ function tunePreset(prev,e){
   const rows=presetRows(),factor=state.strength/100;
   let modified=false;
   for(const k of presetKeys()){
-    if(prev[k]===e[k])continue;
+    if(prev[k]===e[k]||e.templateState&&Object.hasOwn(e.templateState.base,k))continue;
     modified=true;
     const row=rows.find(([key])=>key===k);
     if(k==='amount'&&factor&&e.look){
@@ -104,7 +104,7 @@ function choosePreset(index){
   const preset=session.presets[index],prev=p.e;
   const same=activePreset(prev)===preset;
   presetInspector=p;favoritesOnly=false;collection='';compare=false;
-  if(!same||Object.keys(prev.presetState.tuning).length){
+  if(!same||prev.templateState||Object.keys(prev.presetState.tuning).length){
     p.e=withPreset(prev,preset,same?prev.presetState.strength:100);
     commit(prev);
   }
@@ -115,6 +115,12 @@ function presetStrength(value,reset=false){
   if(!preset)return;
   mark??=p.e;
   p.e=withPreset(mark,preset,value,mark.presetState.tuning);
+  // A template applied on top has its own strength and adjustments.
+  const template=activeTemplate(mark);
+  if(template){
+    const {strength=100,tuning}=mark.templateState;
+    p.e=withTemplateStrength(applyTemplateValues(p.e,template),strength,tuning);
+  }
   compare=false;
   $('#presetPercent').textContent=value+' %';
   const strength=$('#presetStrength');
@@ -159,6 +165,13 @@ async function loadPresetPreviews(root){
     }catch{ /* Keep the fallback icon for an unavailable preview. */ }
   }
 }
+function strengthSlider(kind,strength=100){
+  const id=kind+'Strength',reset=kind==='preset'?'resetStrength':'resetTemplateStrength';
+  return '<div class="slider strength"><label for="'+id+'">Gesamtstärke</label><div class="value">'+
+    '<button data-act="'+reset+'" title="Gesamtstärke auf 100 % zurücksetzen">'+ic('reset',14)+'</button>'+
+    '<output id="'+kind+'Percent" for="'+id+'">'+strength+' %</output></div>'+
+    '<input id="'+id+'" type="range" min="0" max="150" value="'+strength+'" style="--level:'+strength/1.5+'%"></div>';
+}
 function presetBar(){
   const preset=activePreset(p.e),strength=p.e.presetState?.strength;
   const saveButton='<button data-act="remember" title="Aktuelle Bearbeitung als Preset speichern">'+ic('save',15)+'Speichern</button>';
@@ -166,10 +179,7 @@ function presetBar(){
     (preset?'<div class="presetTitle">Eigene Presets'+saveButton+'</div>':'')+
     '<button data-act="presets" aria-haspopup="true">'+(preset?presetPreview(preset):'')+
     '<span id="presetCount">'+(preset?esc(preset.name):'Eigene Presets ('+session.presets.length+')')+'</span>'+ic('down',14)+'</button>'+
-    (preset?'<div class="slider"><label for="presetStrength">Gesamtstärke</label><div class="value">'+
-      '<button data-act="resetStrength" title="Gesamtstärke auf 100 % zurücksetzen">'+ic('reset',14)+'</button>'+
-      '<output id="presetPercent" for="presetStrength">'+strength+' %</output></div>'+
-      '<input id="presetStrength" type="range" min="0" max="150" value="'+strength+'" style="--level:'+strength/1.5+'%"></div>':saveButton)+'</div>';
+    (preset?strengthSlider('preset',strength):saveButton)+'</div>';
 }
 function presetAdjustments(){
   const state=p.e.presetState,base=presetBase(p.e),target=presetTarget(activePreset(p.e),base,state.tuning);

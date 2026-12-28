@@ -143,7 +143,7 @@ function show(keepView=false){
   $('#empty').innerHTML='<h2>'+(project.filter===1?'Noch keine Auswahl':'Keine aussortierten Fotos')+'</h2><button class="outline" data-filter="0">Alle Fotos ansehen</button>';
   sidebar(empty);
   document.body.classList.toggle('editing',!grid&&!empty);
-  if(grid||empty)$('[data-mode=looks]').classList.remove('hasEdit');
+  if(grid||empty)for(const button of $$('header [data-mode].hasEdit'))button.classList.remove('hasEdit');
   if(empty)return;
   if(grid){$('#strip').replaceChildren();renderGrid();return}
   $('#grid').replaceChildren();
@@ -444,6 +444,7 @@ function lookCard({name,id,size,source}){
   return '<div class="lookCard"><button data-look="'+id+'" title="'+title+'"><span></span><small>'+esc(name)+'</small></button>'+
     (id?'<button data-favorite="'+id+'" aria-label="'+esc(name)+' als Favorit" title="'+(favorite?'Aus Favoriten entfernen':'Als Favorit markieren')+'" aria-pressed="'+favorite+'">'+ic('heart',16)+'</button>':'')+'</div>';
 }
+const lutRows=[['lut_sat','LUT-Sättigung'],['lut_contrast','LUT-Kontrast'],['protect_dark','Schatten schützen',0],['protect_light','Lichter schützen',0]];
 function lookPanel(){
   const catalog=lookCatalog(lookInfo());
   lookShelf.catalog=catalog;
@@ -454,13 +455,12 @@ function lookPanel(){
     '<button data-act="batch" class="outline">'+ic('stack')+'Auf Auswahl anwenden</button>';
   const options=catalog.map(g=>'<optgroup label="'+g.title+'">'+g.groups.map(s=>
     '<option value="'+esc(s.key)+'">'+(s.template?'Vorlagen · ':'')+esc(s.name)+' ('+s.items.length+')</option>').join('')+'</optgroup>').join('');
-  const detail=slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]);
   const activeBar='<div class="amount"><div class="activeLook"><span></span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>';
   return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button id="originalLook" data-act="noLook" title="Farbfilter oder Vorlage zurücksetzen">Original</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
     (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
     '<div id="looks"></div>'+activeBar+
-    slider(['amount','Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
-    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>';
+    '<div id="lookStrength"></div><div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
+    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'></div>';
 }
 function revealLook(gallery){
   const active=gallery.querySelector('[data-look][aria-pressed=true],[data-template][aria-pressed=true]');
@@ -470,7 +470,7 @@ function revealLook(gallery){
 }
 function syncLooks(gallery){
   const groups=lookShelf.catalog.flatMap(kind=>kind.groups);
-  const active=p.e.templateState&&templates.find(t=>t.digest===p.e.templateState.digest);
+  const active=activeTemplate(p.e);
   const recipe=active&&groups.find(g=>g.template&&g.items.some(t=>t.digest===active.digest));
   const filters=groups.find(g=>!g.template&&g.items.some(t=>t.id===p.e.look));
   const current=groups.find(g=>g.key===collection)??recipe??filters??groups[0];
@@ -488,25 +488,35 @@ function syncLooks(gallery){
     gallery.previewBase=null;
   }
   for(const b of gallery.querySelectorAll('[data-look],[data-template]')){
-    const selected=b.dataset.look!=null?+b.dataset.look===p.e.look:templates[+b.dataset.template]===active;
+    const selected=b.dataset.look!=null?!active&&+b.dataset.look===p.e.look:templates[+b.dataset.template]===active;
     if(b.getAttribute('aria-pressed')!==String(selected))b.setAttribute('aria-pressed',selected);
   }
   $('#originalLook').setAttribute('aria-pressed',!p.e.look&&!active);
   $('.activeLook span').textContent=active?.name||filters?.items.find(t=>t.id===p.e.look)?.name||'Original';
-  const hideSliders=!!(pack||active)&&!p.e.look;
-  $('#right .amount').hidden=hideSliders&&!active;
-  for(const el of $$('#right .amount .slider,#right .amount .heading,#fineControls'))el.hidden=hideSliders;
-  const label=pack||active?'Filterstärke':'Stärke',reset=$('[data-reset-key=amount]');
-  const caption=$('label[for=control-amount]');
-  if(caption.textContent!==label){
-    caption.textContent=label;
+  const detail=$('#fineControls'),keyForControls=active?.digest??'lut';
+  detail.hidden=$('#right .amount').hidden=pack&&!active&&!p.e.look;
+  if(detail.dataset.source!==keyForControls){
+    detail.dataset.source=keyForControls;
+    detail.innerHTML=(active?templateRows(active):lutRows).map(slider).join('');
+    detail.scrollTop=0;
+    $('#lookStrength').innerHTML=active?strengthSlider('template',p.e.templateState.strength):slider(['amount','Stärke',0]);
+    indicateChanges();
+  }
+  if(active)syncTemplateStrength();
+  else{
+    const label=pack?'Filterstärke':'Stärke',reset=$('[data-reset-key=amount]');
+    $('label[for=control-amount]').textContent=label;
     reset.title=label+' zurücksetzen';
     reset.setAttribute('aria-label',reset.title);
   }
+  syncLookValues(true);
+}
+function syncLookValues(animate){
   for(const input of $$('#right input[data-k]')){
     const k=input.dataset.k;
     if(input.valueAsNumber===p.e[k])continue;
-    returnThumb(input,p.e[k]);
+    if(animate)returnThumb(input,p.e[k]);
+    else input.value=p.e[k];
     $('#v'+k).textContent=display(k,p.e[k]);
   }
 }
@@ -803,7 +813,7 @@ async function paint(){
   const stillCurrent=()=>revision===editRevision&&facePreview===drag?.preview&&review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
   painting=true;pending=false;
   try{
-    const edit=omit?{...(omit==='look'?templateBase(f.e):f.e),...categoryDefaults(omit)}:{...(facePreview??f.e)};
+    const edit=omit?previewEdit(f.e,omit):{...(facePreview??f.e)};
     // Keep one full frame so releasing the eye restores it without rendering twice.
     const key=original||omit?null:JSON.stringify(edit);
     let out=img;
@@ -885,6 +895,7 @@ function undo(redo){
   save();refreshEdit(prev,true);updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
 }
 $('#right').addEventListener('input',ev=>{
+  if(ev.target.id==='templateStrength'){setTemplateStrength(ev.target.valueAsNumber);return}
   if(ev.target.id==='presetStrength'){presetStrength(ev.target.valueAsNumber);return}
   if(ev.target.id==='brush'){brushSize=+ev.target.value;$('#diameter').textContent=brushSize+' %';return}
   if(ev.target.id==='gradColor'){
@@ -911,7 +922,8 @@ $('#right').addEventListener('change',ev=>{
   commit(mark);mark=null;
 });
 $('#right').addEventListener('dblclick',e=>{
-  const k=e.target.dataset.k;if(k)resetControls({[k]:defaults[k]});
+  if(e.target.id==='templateStrength'){resetTemplateStrength();return}
+  const k=e.target.dataset.k;if(k)resetSlider(k);
 });
 function endMiddlePan(){
   if(!drag?.middle)return;
@@ -1150,6 +1162,7 @@ function selectFocus(mode){
   $('[data-restore-focus="'+mode+'"]')?.focus({preventScroll:true});
 }
 const actions={
+  resetTemplateStrength,
   resetStrength:()=>{presetStrength(100,true);finishStrength(true)},
   togglePreset:()=>{presetInspector=presetInspector===p?null:p;panel();drawLooks()},
   clearPreset:()=>{hideMenu();adjust({...presetBase(p.e),presetState:null})},
@@ -1217,7 +1230,7 @@ document.addEventListener('click',async ev=>{
   if(d.scale){magnify=+d.scale;offset={x:0,y:0};hideMenu(true);fit();return}
   if(d.suggestTag!=null){applyTag(d.suggestTag);return}
   if(d.resetGroup){resetCategory(d.resetGroup);return}
-  if(d.resetKey){resetControls({[d.resetKey]:defaults[d.resetKey]});return}
+  if(d.resetKey){resetSlider(d.resetKey);return}
   if(d.maskLayer){
     maskSelection.set(p,d.maskLayer);panel();overlay();
     $('[data-mask-layer="'+d.maskLayer+'"]').focus({preventScroll:true});return;

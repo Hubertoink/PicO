@@ -50,25 +50,115 @@ let textures=[],templates=[],browsePack='',browsePhoto=null;
 async function loadPacks(){
   [textures,templates]=await invoke('list_extras');
 }
-// Store only the controls displaced by a template. The selection travels with
-// the photo and each undo step, independent of the currently browsed shelf.
+// The photo owns the displaced values and refinements. The imported template
+// stays immutable, including when a strength change is undone or restored.
+const activeTemplate=e=>e.templateState&&templates.find(t=>t.digest===e.templateState.digest);
 function templateBase(e){
   if(!e.templateState)return e;
   const {templateState,...rest}=e;
-  return {...rest,...templateState.base};
+  const {base,tuning={}}=templateState;
+  // Hand-adjusted controls survive switching to another look.
+  for(const k of Object.keys(base))if(!Object.hasOwn(tuning,k))rest[k]=base[k];
+  return rest;
+}
+function templateRows(template){
+  const edit=template.edit;
+  const rows=presetRows().filter(([k])=>Object.hasOwn(edit,k)).map(([k,label,min,max])=>{
+    const zone=k.startsWith('cb_')?k[3]:k.startsWith('zones_')||k.startsWith('pivot_')?k.split('_')[1][0]:null;
+    const prefix=zone?{s:'Schatten',m:'Mitteltöne',l:'Lichter',h:'Lichter'}[zone]:
+      k.startsWith('split_s')?'Schatten':k.startsWith('split_h')?'Lichter':null;
+    const name=({split_amount:'Split Toning',dusk_amount:'Dämmerung',split_balance:'Balance'})[k]||label;
+    return [k,prefix?prefix+' · '+name:name,min,max];
+  });
+  if(edit.look)rows.unshift(['amount','Filterstärke',0,100],...lutRows);
+  return rows;
+}
+// Scale effect strengths, not their hue, placement or grain size. A new
+// colour table or toning effect starts at zero even if its idle dial is nonzero.
+function templateStart(k,base,edit){
+  if(k==='amount'&&base.look!==edit.look)return 0;
+  if(k==='split_amount'&&!base.split_ssat&&!base.split_hsat)return 0;
+  if(k==='dusk_amount'&&!base.dusk_density&&!base.dusk_temp&&!base.dusk_tint&&!base.dusk_glow)return 0;
+  return base[k];
+}
+const templateScales=k=>(scalable(k)&&!lutKeys.includes(k))||k==='split_amount'||k==='dusk_amount';
+function templateValues(base,template,strength,tuning){
+  if(!strength)return base;
+  const values={look:template.edit.look||0};
+  for(const [k,,lo,hi] of templateRows(template)){
+    // Older versions removed manually refined keys from the stored base.
+    if(!Object.hasOwn(base,k))continue;
+    const target=tuning[k]??template.edit[k]??defaults[k];
+    const start=templateStart(k,base,template.edit);
+    values[k]=templateScales(k)?limit(Math.round(start+(target-start)*strength/100),lo,hi):target;
+  }
+  if(!template.edit.look&&base.look){
+    values.look=strength<100?base.look:0;
+    values.amount=strength<100?Math.round(base.amount*(1-strength/100)):base.amount;
+  }
+  return values;
+}
+function withTemplateStrength(e,strength,tuning=e.templateState.tuning||{}){
+  const template=activeTemplate(e),state=e.templateState;
+  // Photos saved before the global slider did not store the previous LUT amount.
+  const base=state.base.look&&!template.edit.look&&state.base.amount==null?{...state.base,amount:e.amount}:state.base;
+  return {...e,...templateValues(base,template,strength,tuning),templateState:{...state,base,strength,tuning}};
 }
 function tuneTemplate(prev,e){
   const state=e.templateState;
   if(!state||prev.templateState!==state)return;
-  // An explicit slider adjustment should survive switching to a different look.
-  const base={...state.base};
-  for(const key of Object.keys(base))if(prev[key]!==e[key])delete base[key];
-  e.templateState={...state,base};
+  const {strength=100}=state,template=activeTemplate(e);
+  const base={...state.base},tuning={...state.tuning};
+  const original=template&&templateValues(base,template,strength,{});
+  for(const k of Object.keys(base)){
+    if(prev[k]===e[k])continue;
+    if(!template){delete base[k];continue}
+    if(!strength){base[k]=e[k];continue}
+    if(original[k]===e[k]){delete tuning[k];continue}
+    const start=templateStart(k,base,template.edit);
+    // Store the full-strength equivalent so dragging back and forth never
+    // compounds rounding or loses a manual change made below 100%.
+    tuning[k]=templateScales(k)?start+(e[k]-start)*100/strength:e[k];
+  }
+  e.templateState={...state,base,tuning};
 }
 function templateEdit(index){
-  const {digest,edit}=templates[index],base=templateBase(p.e);
+  return applyTemplateValues(templateBase(p.e),templates[index]);
+}
+function applyTemplateValues(base,{digest,edit}){
   const patch={...(edit.look?categoryDefaults('look'):{look:0}),...edit};
-  return {...base,...patch,templateState:{digest,base:presetValues(base,Object.keys(patch))}};
+  const displaced=presetValues(base,Object.keys(patch));
+  if(base.look&&!edit.look)displaced.amount=base.amount;
+  return {...base,...patch,templateState:{digest,base:displaced,strength:100,tuning:{}}};
+}
+function syncTemplateStrength(animate=false){
+  const value=p.e.templateState.strength??100,input=$('#templateStrength');
+  if(animate)returnThumb(input,value);
+  else input.value=value;
+  input.style.setProperty('--level',value/1.5+'%');
+  $('#templatePercent').textContent=value+' %';
+  for(const control of $$('#fineControls input'))control.disabled=value===0;
+}
+function setTemplateStrength(value){
+  mark??=p.e;
+  p.e=withTemplateStrength(mark,value);
+  compare=false;
+  syncTemplateStrength();syncLookValues(false);
+  indicateChanges();requestPaint();
+}
+function resetTemplateStrength(){
+  const prev=p.e;
+  p.e=withTemplateStrength(prev,100);
+  compare=false;
+  syncTemplateStrength(true);syncLookValues(true);
+  commit(prev);paint();
+}
+function resetTemplateTuning(key){
+  const prev=p.e,{strength=100,tuning}=prev.templateState,next=key?{...tuning}:{};
+  if(key)delete next[key];
+  p.e=withTemplateStrength(prev,strength,next);
+  compare=false;
+  commit(prev);refreshEdit(prev);
 }
 function applyTemplate(index){
   const prev=p.e;

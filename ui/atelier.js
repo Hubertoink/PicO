@@ -30,7 +30,12 @@ function categoryDefaults(name){
   const values=neutral();
   return Object.fromEntries(categoryKeys(name).map(k=>[k,values[k]]));
 }
+function resetSlider(k){
+  if($('#templateStrength')&&$('#fineControls #control-'+k))resetTemplateTuning(k);
+  else resetControls({[k]:defaults[k]});
+}
 function resetCategory(name){
+  if(name==='fine'&&$('#templateStrength')){resetTemplateTuning();return}
   const values=categoryDefaults(name);
   if(name==='look')adjust(values);
   else resetControls(values,name);
@@ -82,6 +87,10 @@ function toolName(name){
 function toolEye(name){
   const label=toolName(name)+' ausblenden';
   return '<button class="toolEye" data-preview="'+name+'" aria-pressed="false" aria-label="'+label+'" title="'+label+' · Klicken oder gedrückt halten">'+ic('eye',17)+ic('eyeOff',17)+'</button>';
+}
+function previewEdit(e,name){
+  if(name==='fine'&&activeTemplate(e))return withTemplateStrength(e,e.templateState.strength??100,{});
+  return {...(name==='look'?templateBase(e):e),...categoryDefaults(name)};
 }
 function previewWithout(name){
   if(mutedTool===name)return;
@@ -136,6 +145,9 @@ document.addEventListener('keydown',ev=>{
 function indicateChanges(){
   if(!p||$('#canvasArea').hidden)return;
   syncCreative();
+  const editing=toolTabs.all.groups.some(group=>categoryKeys(group).some(nonDefault));
+  $('[data-mode=edit]').classList.toggle('hasEdit',editing);
+  const template=$('#templateStrength')&&activeTemplate(p.e),tuning=p.e.templateState?.tuning??{};
   for(const tab of $$('#right [data-tab]')){
     const name=tab.dataset.tab;
     const modified=name!=='all'&&toolTabs[name].groups.some(key=>categoryKeys(key).some(nonDefault));
@@ -148,7 +160,7 @@ function indicateChanges(){
     header.setAttribute('aria-label',ui[name][0]+(modified?', geändert':''));
   }
   for(const input of $$('#right input[data-k]')){
-    const modified=nonDefault(input.dataset.k);
+    const modified=template&&input.closest('#fineControls')?Object.hasOwn(tuning,input.dataset.k):nonDefault(input.dataset.k);
     input.closest('.slider').classList.toggle('edited',modified);
   }
   for(const swatch of $$('#right [data-band]')){
@@ -156,8 +168,9 @@ function indicateChanges(){
   }
   $('#right [data-act=bandreset]')?.toggleAttribute('disabled',!['h','s','l'].some(k=>nonDefault(k+band)));
   $('#right [data-act="rotate"]')?.classList.toggle('rotated',nonDefault('turn'));
-  $('#right .fine')?.classList.toggle('tuned',lutKeys.some(nonDefault));
-  $('#right [data-reset-group=fine]')?.toggleAttribute('hidden',!lutKeys.some(nonDefault));
+  const tuned=template?Object.keys(tuning).length>0:lutKeys.some(nonDefault);
+  $('#right .fine')?.classList.toggle('tuned',tuned);
+  $('#right [data-reset-group=fine]')?.toggleAttribute('hidden',!tuned);
   const lookChanged=!!p.e.templateState||!!p.e.look||nonDefault('amount')||lutKeys.some(nonDefault);
   $('#right .activeLook')?.classList.toggle('changed',lookChanged);
   $('[data-mode=looks]').classList.toggle('hasEdit',lookChanged);

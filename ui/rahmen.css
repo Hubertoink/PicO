@@ -84,7 +84,6 @@ header .topActions{margin-right:calc(3 * var(--caption) + 2px);min-width:max-con
 [data-tinted] .primary{background:var(--accent);color:#191920}
 [data-tinted] .primary:hover:enabled{background:color-mix(in srgb,var(--accent) 82%,white)}
 [data-tinted] .primary:active:enabled{background:color-mix(in srgb,var(--accent) 90%,black)}
-[data-tinted] .toolTabs button[aria-pressed=true]:after{box-shadow:0 0 12px var(--tint)}
 [data-tinted] .prefRail button[aria-pressed=true]:enabled,[data-tinted] .nameTools button[aria-pressed=true],[data-tinted] .backdropOptions [data-background][aria-pressed=true]{background:var(--tint);color:var(--accent)}
 [data-tinted] .qualityLabel output,[data-tinted] .modelName,[data-tinted] .syncHeading svg,[data-tinted] #right .section[aria-expanded=true] svg:first-child{color:var(--accent)}
 [data-tinted] #jpegQuality::-webkit-slider-thumb,[data-tinted] .blend input[type=range]::-webkit-slider-thumb{background:var(--accent)}

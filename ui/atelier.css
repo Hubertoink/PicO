@@ -7,11 +7,11 @@
 .heading{position:relative}
 .heading .fine{justify-content:flex-start;gap:9px}
 .heading .fine svg{margin-left:auto}
-.dot,.tuned[data-band]::after,nav [data-mode=looks].hasEdit::after{border-radius:50%;width:6px;height:6px;flex:none;background:var(--changed);pointer-events:none}
+.dot,.tuned[data-band]::after,nav [data-mode].hasEdit::after{border-radius:50%;width:6px;height:6px;flex:none;background:var(--changed);pointer-events:none}
 .dot{display:none;margin-left:-3px}
 section.edited .section[aria-expanded=false] .dot,.fine.tuned[aria-expanded=false] .dot{display:block}
-nav [data-mode=looks]{position:relative}
-nav [data-mode=looks].hasEdit::after{content:"";position:absolute;right:5px;top:6px;width:5px;height:5px}
+nav [data-mode]{position:relative}
+nav [data-mode].hasEdit::after{content:"";position:absolute;right:5px;top:6px;width:5px;height:5px}
 .tuned[data-band]{position:relative}
 .tuned[data-band]::after{content:"";position:absolute;left:calc(50% - 2px);bottom:-10px;width:4px;height:4px}
 .heading .revert{position:absolute;top:50%;right:22px;transform:translateY(-50%);padding:5px;color:var(--changed)}
