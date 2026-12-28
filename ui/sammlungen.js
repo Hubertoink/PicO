@@ -138,9 +138,11 @@ const lookShelf=(()=>{
   function tile(group,index,groups){
     const sample=group.items.find(t=>group.template||t.id!==0)??group.items[0];
     const name=esc(group.name),count=group.items.length;
+    const art=collectionArt(group);
     return '<div class="deckLayer" style="z-index:'+(groups.length-index)+'">'+
       '<button class="shelfCard" data-collection="'+esc(group.key)+'" data-sample="'+sample.id+'" '+
-      (group.template?'data-recipe ':'')+'title="'+name+' · '+count+'" aria-pressed="false">'+collectionArt(group)+
+      (group.template?'data-recipe ':'')+'title="'+name+' · '+count+'" aria-pressed="false">'+
+      (appInfo.system==='linux'?'<span class="shelfWindow">'+art+'</span>':art)+
       '<span class="shelfName">'+name+'</span><span class="shelfCount">'+count+'</span></button></div>';
   }
   function refresh(){

@@ -79,18 +79,26 @@ async function importFiles(p,files){
   await p.waitForSelector('#packReport strong');
 }
 async function checkDeckMotion(p){
+  await p.mouse.move(2,2);
   await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.locator('#shelfCards').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished)));
   const filters=()=>p.locator('#shelfCards .shelfImage').evaluateAll(images=>images.map(img=>getComputedStyle(img).filter));
   const second=p.locator('#shelfCards .shelfCard').nth(1);
   const linux=await p.locator('#lookShelf').evaluate(el=>el.hasAttribute('data-linux'));
-  const shaded=()=>second.evaluate(el=>getComputedStyle(el,'::after').backgroundImage!=='none'||
-    getComputedStyle(el,'::before').visibility!=='hidden'&&getComputedStyle(el,'::before').content!=='none');
+  const shaded=()=>second.evaluate(el=>getComputedStyle(el.querySelector('.shelfWindow')||el,'::after').backgroundImage!=='none');
+  const windows=()=>p.locator('#shelfCards .shelfWindow').evaluateAll(nodes=>nodes.map(el=>{
+    const {top,bottom}=el.getBoundingClientRect();
+    return [top,bottom];
+  }));
+  const before=await windows();
   const box=await second.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   await p.evaluate(()=>{
     const list=$('#shelfCards'),cards=$$('#shelfCards .shelfCard'),cover=cards[1].querySelector('.shelfImage');
-    const rects=()=>[list,...cards].flatMap(el=>{
-      const {top,height}=el.getBoundingClientRect();
-      return [top,height];
+    const fixed=[list,...cards];
+    if(list.closest('[data-linux]'))fixed.push(...list.querySelectorAll('.shelfName,.shelfCount,.shelfImage'));
+    const rects=()=>fixed.flatMap(el=>{
+      const {top,height,left,width}=el.getBoundingClientRect();
+      return [top,height,left,width];
     }).concat(list.scrollTop,list.scrollHeight);
     const initial=rects(),width=cover.getBoundingClientRect().width;
     let drift=0,zoom=1,frames=0;
@@ -107,13 +115,22 @@ async function checkDeckMotion(p){
     sample();
   });
   await p.mouse.move(x,y);
-  assert.equal(await shaded(),!linux);
-  await p.waitForTimeout(linux?1200:430);
-  assert.equal(await shaded(),!linux);
+  assert(await shaded());
+  await p.waitForTimeout(430);
+  if(linux){
+    assert(before.length>2);
+    const expected=before.map(([top,bottom],i)=>i===1?[top-3,bottom+3]:[top,bottom]);
+    assert.deepEqual(await windows(),expected);
+    assert(await second.evaluate(el=>[...el.querySelectorAll('.shelfName,.shelfCount')].every(label=>{
+      const style=getComputedStyle(label);
+      return style.transform==='none'&&style.visibility==='visible'&&style.opacity==='1';
+    })));
+  }
+  assert(await shaded());
   const [selected,hovered,...others]=await filters();
   assert.equal(selected,'none');
   assert.equal(hovered,'none');
-  assert(others.length>0&&others.every(filter=>filter==='saturate(0.6)'));
+  assert(others.length>0&&others.every(filter=>filter===(linux?'none':'saturate(0.6)')));
   await p.mouse.move(x,y+box.height*.85,{steps:18});
   for(let i=0;i<3;i++){
     await p.mouse.move(x,y-box.height*.8,{steps:3});
@@ -124,12 +141,14 @@ async function checkDeckMotion(p){
   const result=await p.evaluate(()=>window.endDeckCheck());
   assert(await shaded());
   console.log('Deck motion',result);
-  assert(result.frames>5&&result.drift<0.1&&result.zoom>1.01);
+  assert(result.frames>5&&result.drift<0.1&&(linux?result.zoom===1:result.zoom>1.01));
   assert((await filters()).every(filter=>filter==='none'));
+  assert.deepEqual(await windows(),before);
   await p.emulateMedia({reducedMotion:'reduce'});
   await p.mouse.move(x,y);
+  assert.deepEqual(await windows(),before);
   assert(await second.evaluate(b=>b.matches(':hover')&&!b.getAnimations({subtree:true}).length));
-  assert.equal(await shaded(),!linux);
+  assert(await shaded());
   await p.mouse.move(2,2);
   await p.emulateMedia({reducedMotion:'no-preference'});
 }
@@ -346,23 +365,28 @@ test('Look shelf / collections only, right-side selection and free space',async(
     const setPlatform=platform=>p.evaluate(value=>{
       appInfo.system=value;lookShelf.refresh();
       const card=$('#lookShelf .deckLayer+.deckLayer .shelfCard');
-      return [getComputedStyle(card.parentElement).filter,$('#shelfCards').scrollHeight];
+      return getComputedStyle(card.parentElement).filter;
     },platform);
-    const [shadow,height]=await setPlatform('windows');
-    assert.match(shadow,/drop-shadow/);
-    const [linuxShadow,linuxHeight]=await setPlatform('linux');
-    assert.equal(linuxShadow,'none');
-    assert(Math.abs(height-linuxHeight)<=1);
-    await checkDeckMotion(p);
-    assert(await p.evaluate(()=>{
+    const boundary=slope=>p.evaluate(slope=>{
       const [a,b]=$$('#shelfCards .deck:first-of-type .shelfCard');
       const r=a.getBoundingClientRect();
       return [.08,.5,.92].every(t=>{
-        const x=r.left+r.width*t,y=r.bottom-r.width*.08*t;
+        const x=r.left+r.width*t,y=r.bottom-r.width*slope*t;
         const cardAt=dy=>document.elementFromPoint(x,y+dy)?.closest('.shelfCard');
         return cardAt(-3)===a&&cardAt(3)===b;
       });
-    }));
+    },slope);
+    assert.match(await setPlatform('windows'),/drop-shadow/);
+    assert(await boundary(.08));
+    assert.equal(await setPlatform('linux'),'none');
+    assert(await fits());
+    assert(await boundary(0));
+    await checkDeckMotion(p);
+    const second=p.locator('#shelfCards .shelfCard').nth(1);
+    await second.click();
+    assert.equal(await p.inputValue('#packs'),await second.getAttribute('data-collection'));
+    await shots(p,'Look-Sammlungen-Linux');
+    await p.click('#shelfCards [data-collection="PicO Originals"]');
     await setPlatform(system);
     assert(await p.evaluate(()=>{
       const shelf=getComputedStyle($('#lookShelf')),right=getComputedStyle($('#right'));

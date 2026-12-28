@@ -28,52 +28,43 @@
 .deckLayer:last-child button{clip-path:none;padding-top:calc(var(--cut) / 2)}
 .deckLayer:only-child button{padding:0 4.5cqw}
 .shelfCard:hover:enabled,.shelfCard:focus-visible{background:#202023}
-.shelfImage,.shelfCard::after{position:absolute;inset:0;overflow:hidden;z-index:-1}
+.shelfImage,.shelfCard::after,.shelfWindow::after{position:absolute;inset:0}
+.shelfImage,.shelfCard::after{overflow:hidden;z-index:-1}
 .shelfImage img{position:absolute;left:50%;width:auto;max-width:none;pointer-events:none}
 .customCover img{inset:0;width:100%;height:100%;object-fit:cover}
-.shelfCard::after{content:"";background:linear-gradient(90deg,#090a0d99,#0a0a1045 56%,transparent 90%)}
-.shelfCard:focus-visible::after{box-shadow:inset 4px 0 white}
-/* WebKitGTK: keep the shadow off the filtered, zooming image. Match the top
-   edge to the previous diagonal with a small bleed for fractional scaling. */
-#lookShelf[data-linux] .deckLayer{filter:none}
-#lookShelf[data-linux] .deckLayer+.deckLayer{
-  --bleed:2px;--bottom:var(--cut);margin-top:calc(-1 * (var(--cut) + var(--bleed)))
-}
-#lookShelf[data-linux] .deckLayer:last-child{--bottom:0px}
-#lookShelf[data-linux] .deckLayer+.deckLayer .shelfCard{
-  height:calc(var(--card-height) + var(--bleed));padding-top:var(--bleed);
-  clip-path:polygon(0 var(--cut),100% 0,100% calc(100% - var(--bottom)),0 100%)
-}
-#lookShelf[data-linux] .deckLayer+.deckLayer:last-child .shelfCard{padding-top:calc(var(--bleed) + var(--cut) / 2)}
-#lookShelf[data-linux] .deckLayer+.deckLayer .shelfCard::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(calc(180deg - atan(var(--slope))),#0006 calc(var(--cut) + var(--bleed)),transparent calc(var(--cut) + 13px))
-}
-/* Give WebKitGTK an explicit paint order when the zoom layer is composited.
-   The button owns hover throughout the transition, including over the labels. */
-#lookShelf[data-linux] .shelfImage{z-index:0;pointer-events:none}
-#lookShelf[data-linux] .shelfCard::before,
-#lookShelf[data-linux] .shelfCard::after{z-index:1;pointer-events:none}
-#lookShelf[data-linux] :is(.shelfName,.shelfCount){z-index:2;pointer-events:none}
+.shelfCard::after,.shelfWindow::after{content:"";background:linear-gradient(90deg,#090a0d99,#0a0a1045 56%,transparent 90%)}
+.shelfCard:focus-visible::after,.shelfCard:focus-visible .shelfWindow::after{box-shadow:inset 4px 0 white}
 .shelfName{font-size:clamp(12.5px,5.25cqw,15px);font-weight:650;line-height:1.22;
   overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
   overflow:hidden;text-shadow:0 1px 4px #000c;transform:translateY(1.7cqw)}
 .shelfCount{flex:none;padding:3px 6px;min-width:22px;text-align:center;line-height:16px;font-size:12px;
   font-weight:650;color:white;border-radius:7px;background:#151419cc;transform:translateY(-1.7cqw)}
 .shelfCard[aria-pressed=true] .shelfCount{color:#141416;background:var(--accent)}
-/* Animate only the clipped image. The diagonal hit areas and scroll range stay fixed. */
+/* WebKitGTK: keep the artwork, labels and hit areas fixed. Only reveal
+   the top and bottom of the cover inside the space reserved by its row. */
+#lookShelf[data-linux] .deck{--card-height:clamp(72px,32cqw,94px);border-radius:0}
+#lookShelf[data-linux] .deckLayer{filter:none;margin-top:0}
+#lookShelf[data-linux] .shelfCard{clip-path:none;padding-block:0;background:transparent;transition:none}
+#lookShelf[data-linux] .shelfCard::after{content:none}
+#lookShelf[data-linux] .shelfWindow{
+  position:absolute;inset:3px 0;display:flex;align-items:center;
+  overflow:hidden;border-radius:5px;background:#202023;pointer-events:none
+}
+#lookShelf[data-linux] .shelfImage{position:relative;inset:auto;width:100%;height:var(--card-height);z-index:auto}
+#lookShelf[data-linux] :is(.shelfName,.shelfCount){position:relative;transform:none;pointer-events:none}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  #lookShelf[data-linux] .shelfWindow{transition:top .16s ease-out,bottom .16s ease-out}
+  #lookShelf[data-linux] .shelfCard:hover .shelfWindow{top:0;bottom:0}
+}
+
+/* The angled deck and its zoom stay unchanged on other platforms. */
 @media(hover:hover){
-  #shelfCards:has(.shelfCard:hover) .shelfCard[aria-pressed=false]:not(:hover) .shelfImage{filter:saturate(.6)}
-  /* Neither gradient should reappear when WebKit finishes the zoom. */
-  #lookShelf[data-linux] .shelfCard:hover::before{visibility:hidden}
-  #lookShelf[data-linux] .shelfCard:hover::after{background:none}
-  #lookShelf[data-linux] .shelfCard:hover .shelfName{text-shadow:0 1px 3px #000,0 0 7px #0009}
+  #lookShelf:not([data-linux]) #shelfCards:has(.shelfCard:hover) .shelfCard[aria-pressed=false]:not(:hover) .shelfImage{filter:saturate(.6)}
 }
 @media(prefers-reduced-motion:no-preference){
-  .shelfImage{transition:transform .32s var(--ease),filter .2s ease;transform-origin:60% 50%}
-  .shelfCard:focus-visible .shelfImage{transform:scale(1.055)}
+  #lookShelf:not([data-linux]) .shelfImage{transition:transform .32s var(--ease),filter .2s ease;transform-origin:60% 50%}
+  #lookShelf:not([data-linux]) .shelfCard:focus-visible .shelfImage{transform:scale(1.055)}
 }
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
-  .shelfCard:hover .shelfImage{transform:scale(1.055);transition-delay:60ms,0s}
-  #lookShelf[data-linux] .shelfCard:hover .shelfImage{transition-delay:0s}
+  #lookShelf:not([data-linux]) .shelfCard:hover .shelfImage{transform:scale(1.055);transition-delay:60ms,0s}
 }
