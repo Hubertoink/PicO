@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="immich.css">
 <link rel="stylesheet" href="omarchy.css">
 </head>
-<body class="start">
+<body class="booting">
 <div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
 <header data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
@@ -32,7 +32,7 @@
       <circle cx="18" cy="18" r="15" fill="var(--brand,#ff814d)"/>
       <path d="M12.45 18 15.23 13.2H20.77L23.55 18 20.77 22.8H15.23Z" fill="#1e1e20"/>
       <defs><path id="blade" d="M3 13.2H20.8"/></defs>
-      <g stroke="#1e1e20" stroke-width="1.55"><use href="#blade"/><use href="#blade" transform="rotate(60 18 18)"/><use href="#blade" transform="rotate(120 18 18)"/><use href="#blade" transform="rotate(180 18 18)"/><use href="#blade" transform="rotate(240 18 18)"/><use href="#blade" transform="rotate(300 18 18)"/></g>
+      <g id="blades" stroke="#1e1e20" stroke-width="1.55"><use href="#blade"/><use href="#blade" transform="rotate(60 18 18)"/><use href="#blade" transform="rotate(120 18 18)"/><use href="#blade" transform="rotate(180 18 18)"/><use href="#blade" transform="rotate(240 18 18)"/><use href="#blade" transform="rotate(300 18 18)"/></g>
     </svg>
     <b>PicO</b>
     <button id="nameButton" data-act="rename" title="Dateiname ändern" aria-haspopup="dialog"><span id="name"></span><span class="pen" data-i="pencil"></span></button>
@@ -61,7 +61,32 @@
     <button data-window="close" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
   </div>
 </header>
-<div id="welcome">
+<div id="startup" data-tauri-drag-region>
+  <div role="status" aria-label="PicO wird geladen">
+    <svg viewBox="-64 -64 128 128" width="128" height="128" aria-hidden="true">
+      <defs>
+        <linearGradient id="irisLight" x2=".8" y2="1">
+          <stop stop-color="#ffbf7b"/><stop offset="1" stop-color="#ff7040"/>
+        </linearGradient>
+      </defs>
+      <g fill="none">
+        <circle r="59" stroke="#ffffff13"/>
+        <circle r="51" stroke="#ffffff48" stroke-width="4" pathLength="60" stroke-dasharray=".12 .88"/>
+        <circle r="51" stroke="#ffcfab95" stroke-width="8" pathLength="12" stroke-dasharray=".05 .95"/>
+        <circle class="focusRing" r="59" stroke="#ffa567" stroke-width="2" stroke-linecap="round" stroke-dasharray="53 320"/>
+      </g>
+      <g transform="scale(2.4) translate(-18 -18)">
+        <circle cx="18" cy="18" r="15" fill="url(#irisLight)"/>
+        <g class="iris">
+          <path d="M12.45 18 15.23 13.2H20.77L23.55 18 20.77 22.8H15.23Z" fill="#201e20"/>
+          <use href="#blades"/>
+        </g>
+      </g>
+    </svg>
+    <b>PicO</b>
+  </div>
+</div>
+<div id="welcome" hidden>
     <article>
       <h1>Arbeitstisch</h1>
       <p>Öffne einen Fotoordner oder hole neue Aufnahmen von deiner Kamera oder aus Immich. Deine Auswahl und Bearbeitungen werden automatisch gesichert.</p>
@@ -74,7 +99,7 @@
     </article>
     <figure><img src="manarola.jpg" alt="Manarola am Abend"><figcaption>Manarola, Italien <span>Sander Crombach · Unsplash</span></figcaption></figure>
   </div>
-<div id="layout">
+<div id="layout" inert>
   <div id="rail" role="toolbar" aria-label="Fotoaktionen" aria-orientation="vertical">
     <button id="libraryButton" data-act="library" data-i="photos" title="Ordner und Auswahl" aria-controls="left" aria-expanded="false"></button>
     <button data-act="pick" title="Zur Auswahl hinzufügen (A)"></button>

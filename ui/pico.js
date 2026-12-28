@@ -64,8 +64,33 @@ function activate(id){
   document.body.classList.toggle('start',!project);
   if(!project)document.body.classList.remove('editing');
   p=project?.photos[project.index];$('#search').value='';
-  if(project){show()}else{$('#grid').replaceChildren();$('#strip').replaceChildren()}
-  return save();
+  let preview;
+  if(project)preview=show();
+  else{$('#grid').replaceChildren();$('#strip').replaceChildren()}
+  return ready?save():firstView(preview);
+}
+// Only wait for the first visible content on startup. A slow or missing file
+// must not block access to the rest of the folder once the session is loaded.
+async function firstView(preview){
+  if(!project)preview=$('#welcome figure img').decode();
+  else if(mode()==='grid'){
+    const first=$('#grid img');
+    if(first)preview=updateThumb(first.photo).then(()=>first.decode());
+  }
+  if(!preview)return;
+  let timer;
+  try{
+    await Promise.race([preview,new Promise(resolve=>{timer=setTimeout(resolve,3000)})]);
+  }catch{ /* The image loader already handles unavailable previews. */ }
+  finally{clearTimeout(timer)}
+}
+function revealWorkspace(){
+  const screen=$('#startup');
+  $('#welcome').hidden=false;
+  document.body.classList.remove('booting');
+  $('#layout').inert=false;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)screen.remove();
+  else screen.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'}).finished.then(()=>screen.remove());
 }
 let currentImage;
 async function getImage(f,size=1800,edit=null){
@@ -155,11 +180,12 @@ function show(keepView=false){
   $('#strip .active')?.scrollIntoView({block:'nearest',inline:'center'});
   $('#strip').classList.toggle('scroll',files.length>8);
   panel();const target=p;
-  getImage(p).then(img=>{
+  return getImage(p).then(img=>{
     if(job!==sequence||p!==target||mode()==='grid')return;
-    currentImage=img;paint();drawLooks();
+    currentImage=img;const frame=paint();drawLooks();
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
       $('#picture').animate([{opacity:.55,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:225,easing:'cubic-bezier(.22,.61,.36,1)'});
+    return frame;
   }).catch(err=>{if(job===sequence){$('#stage').classList.add('unavailable');toast(String(err))}});
 }
 function sidebar(empty){
@@ -1303,7 +1329,7 @@ document.addEventListener('click',async ev=>{
 $('#search').oninput=renderGrid;
 dlg.oncancel=e=>{if(busy)e.preventDefault()};
 document.addEventListener('keydown',e=>{
-  if(e.defaultPrevented||e.isComposing||busy||dlg.open||!fly.hidden||!p||e.target.isContentEditable||e.target.matches('input:not([type=range]),textarea,select')||e.altKey||e.metaKey)return;
+  if(!ready||e.defaultPrevented||e.isComposing||busy||dlg.open||!fly.hidden||!p||e.target.isContentEditable||e.target.matches('input:not([type=range]),textarea,select')||e.altKey||e.metaKey)return;
   if(e.key==='Escape'){hideFloating();session.mode='grid';show();save();return}
   if(e.key==='?'){help();return}
   if($('#canvasArea').hidden)return;
@@ -1351,10 +1377,8 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
     libraryKey=currentLibraryKey();
     server=await invoke('server_info');
     applyAccent();applyBackground();await omarchy.start();
-    group=session.group??'light';ready=true;$('header [data-act=settings]').disabled=false;
+    group=session.group??'light';
     await activate(session.active);
-    if(personalLibrary.restored)toast('Persönliche Bibliothek aus OneDrive wiederhergestellt');
-    if(prefs().autoUpdate)checkUpdates(true);
     const win=window.__TAURI__.window.getCurrentWindow();
     await win.onCloseRequested(async e=>{
       e.preventDefault();
@@ -1368,7 +1392,17 @@ window.addEventListener('unhandledrejection',ev=>{problem(ev.reason)});
       await win.destroy();
     });
   }catch(err){
-    ready=false;document.querySelectorAll('header button:not([data-window]), #welcome button').forEach(b=>b.disabled=true);
-    problem('PicO konnte die lokalen Daten nicht öffnen. '+err);
+    const screen=$('#startup');
+    screen.classList.add('failed');
+    const status=screen.querySelector('[role=status]');
+    status.removeAttribute('aria-label');
+    status.innerHTML='<b>PicO</b><p>Die lokalen Daten konnten nicht geöffnet werden.</p><p>'+esc(err)+'</p><button class="outline">Erneut versuchen</button>';
+    status.querySelector('button').onclick=()=>location.reload();
+    return;
   }
+  ready=true;$('header [data-act=settings]').disabled=false;
+  revealWorkspace();
+  await save();
+  if(personalLibrary.restored)toast('Persönliche Bibliothek aus OneDrive wiederhergestellt');
+  if(prefs().autoUpdate)checkUpdates(true);
 })();

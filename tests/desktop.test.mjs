@@ -152,6 +152,76 @@ async function checkDeckMotion(p){
   await p.mouse.move(2,2);
   await p.emulateMedia({reducedMotion:'no-preference'});
 }
+test('Startup / reveal only the restored workspace or the final welcome page',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/startup-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  await run('startup',async p=>{
+    // Hold image decoding while the actual saved session is being restored.
+    await p.addInitScript(()=>{
+      const decode=HTMLImageElement.prototype.decode;
+      const gate=new Promise(resolve=>window.releasePreview=resolve);
+      HTMLImageElement.prototype.decode=async function(){
+        window.decoding=true;
+        await gate;
+        return decode.call(this);
+      };
+      window.sawWelcome=false;
+      const watch=new MutationObserver(()=>{
+        const welcome=document.querySelector('#welcome');
+        if(welcome?.getClientRects().length&&getComputedStyle(welcome).visibility==='visible')window.sawWelcome=true;
+      });
+      watch.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden']});
+    });
+    async function restart(target){
+      await p.evaluate(()=>save());
+      await p.reload();
+      await p.waitForFunction(()=>window.decoding);
+      assert(await p.isVisible('#startup'));
+      assert(await p.isVisible('#windowBar'));
+      assert(await p.isHidden('#welcome'));
+      assert(await p.isHidden('#layout'));
+      assert.deepEqual(await p.evaluate(()=>[window.sawWelcome,ready,document.querySelector('#layout').inert]),[false,false,true]);
+      if(target==='grid')await shots(p,'PicO-Start');
+      if(target==='edit')assert.equal(await p.locator('#startup').evaluate(el=>el.getAnimations({subtree:true}).length),0);
+      await p.evaluate(()=>window.releasePreview());
+      await p.waitForSelector('#startup',{state:'detached'});
+      assert(await p.evaluate(()=>ready&&!document.querySelector('#layout').inert));
+      assert.equal(await p.evaluate(()=>window.sawWelcome),target==='welcome');
+    }
+    await restart('welcome');
+    await p.click('#welcome [data-act=open]');await p.waitForSelector('#grid img[src]');
+    await restart('grid');
+    assert(await p.isVisible('#grid img[src]'));
+    await p.click('#grid [data-go="0"]');await p.waitForSelector('#picture:visible');
+    await p.evaluate(()=>adjust({ev:45}));
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await restart('edit');
+    assert(await p.isVisible('#picture'));
+    assert(await p.evaluate(()=>p.e.ev===45&&fullPreview?.key===JSON.stringify(p.e)));
+  },root);
+});
+
+test('Startup / invalid session stays intact and can be retried',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/startup-retry-'));
+  await run('retry',async p=>{
+    const saved=await p.evaluate(async()=>{
+      await save();
+      const session=await invoke('read_session');
+      await invoke('save_session',{value:'{}'});
+      return session;
+    });
+    await p.reload();
+    await p.waitForSelector('#startup.failed button');
+    assert(await p.isHidden('#welcome'));
+    assert.equal(await p.evaluate(()=>invoke('read_session')),'{}');
+    await p.evaluate(value=>invoke('save_session',{value}),saved);
+    await p.click('#startup.failed button');
+    await p.waitForSelector('#welcome:visible');
+    assert(await p.evaluate(()=>ready));
+  },root);
+});
+
 test('Omarchy / Linux setting remains accessible when theme arrives after startup',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/omarchy-late-'));
   await run('late',async p=>{

@@ -1,3 +1,24 @@
+/* Keep the real view laid out behind the lens so that previews can be sized. */
+body.booting>header[data-tauri-drag-region]{z-index:101;background:transparent;border:none}
+body.booting header>:not(#windowBar),body.booting :is(#welcome,#layout){visibility:hidden}
+#startup{
+  position:fixed;inset:0;z-index:100;display:grid;place-items:center;
+  background:radial-gradient(ellipse 430px 330px at 50% 46%,#ff9b5910,transparent),#181819;
+  color:#f7f5f4;pointer-events:none
+}
+body.booting #startup{pointer-events:auto}
+#startup [role=status]{display:grid;justify-items:center;gap:14px;pointer-events:none}
+#startup.failed [role=status]{pointer-events:auto}
+#startup.failed svg{display:none}
+#startup.failed p{max-width:480px;color:#cccbd0;text-align:center;overflow-wrap:anywhere}
+#startup b{font-size:34px;line-height:1.15;letter-spacing:-1.5px;font-weight:650}
+@media(prefers-reduced-motion:no-preference){
+  #startup .focusRing{animation:lensTurn 1.8s linear infinite}
+  #startup .iris{transform-origin:18px 18px;animation:apertureTurn 1.8s ease-in-out infinite}
+  @keyframes lensTurn{to{transform:rotate(360deg)}}
+  @keyframes apertureTurn{to{transform:rotate(60deg)}}
+}
+
 #welcome,body.start #layout,body.start nav,body.start .topActions :is([data-act=export],[data-act=import]){display:none}
 body.start #welcome{flex:1;min-height:0;display:grid;grid-template-columns:34% 1fr;align-items:center;width:min(87vw,1350px);gap:5%;margin:auto;background:radial-gradient(ellipse at 68% 50%,#272524,transparent 70%)}
 body.start header{grid-template-columns:1fr auto;border:none;background:none;padding:0 3vw}
