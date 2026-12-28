@@ -74,7 +74,7 @@ function applyTemplate(index){
   const prev=p.e;
   p.e=templateEdit(index);compare=false;
   commit(prev);
-  panel();paint();drawLooks();
+  refreshEdit(prev);
 }
 function packSelection(target){
   if(target.id==='texturePack'){

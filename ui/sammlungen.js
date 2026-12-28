@@ -177,10 +177,7 @@ const lookShelf=(()=>{
   shelf.addEventListener('click',ev=>{
     const button=ev.target.closest('[data-collection]');
     if(!button||busy)return;
-    favoritesOnly=false;
-    presetInspector=null;
-    collection=button.dataset.collection;
-    panel();drawLooks();
+    browseLooks(button.dataset.collection);
   });
   return {fit,hide,refresh,catalog:[]};
 })();

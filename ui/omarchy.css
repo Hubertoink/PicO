@@ -42,11 +42,15 @@
 [data-omarchy] #layout.wide :is(.folderRow small,#filters small){color:var(--muted)}
 [data-omarchy] #layout.wide #filters .active{color:var(--accent);background:var(--tint)}
 [data-omarchy] #layout.wide :is(input[type=search],#tagForm #tag){background:var(--side);color:var(--fg)}
-[data-omarchy] dialog:has(.preferences){background:var(--bg)}
-[data-omarchy] dialog .prefRail{background:var(--side)}
+[data-omarchy] dialog:has(.preferences){
+  --subtle:color-mix(in srgb,var(--fg) 5%,transparent);--field:color-mix(in srgb,var(--bg) 67%,transparent);
+  --hint:var(--muted);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--side) 88%,transparent),color-mix(in srgb,var(--bg) 90%,transparent))
+}
+[data-omarchy] #prefPanel{background:color-mix(in srgb,var(--bg) 48%,transparent)}
 [data-omarchy] dialog .prefRail button:not([aria-pressed=true]),[data-omarchy] dialog:has(#prefPanel) [data-act=close]:not(:hover){color:var(--fg)}
 [data-omarchy] .preferences :is(.title,#prefPanel small,.prefNote,p,.scale,.toneRow span){color:var(--muted)}
-[data-omarchy] #prefPanel :is(.backdropOptions,select,samp,#credentials input:not([type=checkbox]),#packReport:not(:empty)){
+[data-omarchy] #prefPanel #packReport:not(:empty){
   color:var(--fg);background:var(--side)
 }
 [data-omarchy] #prefPanel :is(.actions button:not(.primary),#updateState,.row){color:var(--fg)}

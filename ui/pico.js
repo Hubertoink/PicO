@@ -299,7 +299,10 @@ function panel(){
   }
   gradeJob=null;
   const html=mode()==='looks'?lookPanel():toolsPanel();
-  right.innerHTML=presetBar()+html;initCurve();initFaceTools();drawMaskTiles();syncFocusZoom();metrics();drawFlags();indicateChanges();
+  right.innerHTML=presetBar()+html;
+  const gallery=$('#looks');
+  if(gallery)syncLooks(gallery);
+  initCurve();initFaceTools();drawMaskTiles();syncFocusZoom();metrics();drawFlags();indicateChanges();
   loadPresetPreviews(right);
   positionLayerBox();
   for(const k of ['overlay_scale','overlay_x','overlay_y','overlay_angle']){
@@ -319,15 +322,9 @@ function panel(){
   if($('#fineControls'))$('#fineControls').scrollTop=fineScroll;
   if($('#placement')&&placement)$('#placement').open=true;
   if(mode()==='looks')lookShelf.refresh();
-  const gallery=$('#looks');
   if(gallery){
-    gallery.dataset.collection=collection;
-    if(previousPack===collection)gallery.scrollTop=scroll;
-    const active=gallery.querySelector('[data-look][aria-pressed=true],[data-template][aria-pressed=true]');
-    if(active){
-      const gap=active.getBoundingClientRect().top-gallery.getBoundingClientRect().top;
-      if(gap<0||gap+active.offsetHeight>gallery.clientHeight)gallery.scrollTop+=gap-6;
-    }
+    if(previousPack===gallery.dataset.collection)gallery.scrollTop=scroll;
+    revealLook(gallery);
   }
 }
 let band=1,collection='',fine=false;
@@ -442,36 +439,100 @@ let favoritesOnly=false;
 function lookCard({name,id,size,source}){
   const favorite=session.favorites.includes(id);
   const title=esc(name)+(source?' · '+esc(source):'')+(size?' · '+size+'³':'');
-  return '<div class="lookCard"><button data-look="'+id+'" title="'+title+'" aria-pressed="'+(p.e.look===id)+'"><span></span><small>'+esc(name)+'</small></button>'+
+  return '<div class="lookCard"><button data-look="'+id+'" title="'+title+'"><span></span><small>'+esc(name)+'</small></button>'+
     (id?'<button data-favorite="'+id+'" aria-label="'+esc(name)+' als Favorit" title="'+(favorite?'Aus Favoriten entfernen':'Als Favorit markieren')+'" aria-pressed="'+favorite+'">'+ic('heart',16)+'</button>':'')+'</div>';
 }
 function lookPanel(){
-  const all=lookInfo(),selected=all.find(l=>l.id===p.e.look);
-  const catalog=lookCatalog(all);
-  const groups=catalog.flatMap(kind=>kind.groups);
-  const active=p.e.templateState&&templates.find(t=>t.digest===p.e.templateState.digest);
-  const recipe=active&&groups.find(g=>g.template&&g.items.some(t=>t.digest===active.digest));
-  const current=groups.find(g=>g.key===collection)??recipe??groups.find(g=>g.key===selected?.collection)??groups[0];
+  const catalog=lookCatalog(lookInfo());
   lookShelf.catalog=catalog;
-  if(!favoritesOnly)collection=current.key;
-  const pack=!favoritesOnly&&current.template;
   const preset=activePreset(p.e),expanded=preset&&presetInspector===p;
   const heading=preset?'<button class="presetToggle" data-act="togglePreset" aria-expanded="'+!!expanded+'">Anpassungen'+ic('down',15)+'</button>':'';
   if(expanded)return heading+presetAdjustments()+
     '<button class="presetBrowse" data-act="togglePreset">Farbfilter und Vorlagen'+ic('right',14)+'</button>'+
     '<button data-act="batch" class="outline">'+ic('stack')+'Auf Auswahl anwenden</button>';
   const options=catalog.map(g=>'<optgroup label="'+g.title+'">'+g.groups.map(s=>
-    '<option '+(s.key===collection?'selected':'')+' value="'+esc(s.key)+'">'+(s.template?'Vorlagen · ':'')+esc(s.name)+' ('+s.items.length+')</option>').join('')+'</optgroup>').join('');
-  const items=favoritesOnly?all.filter(l=>session.favorites.includes(l.id)):current.items;
-  const gallery=items.map(t=>pack?'<button data-template="'+t.id+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'" aria-pressed="'+(p.e.templateState?.digest===t.digest)+'"><span></span><small>'+esc(t.name)+'</small></button>':lookCard(t)).join('');
+    '<option value="'+esc(s.key)+'">'+(s.template?'Vorlagen · ':'')+esc(s.name)+' ('+s.items.length+')</option>').join('')+'</optgroup>').join('');
   const detail=slider(['lut_sat','LUT-Sättigung'])+slider(['lut_contrast','LUT-Kontrast'])+slider(['protect_dark','Schatten schützen',0])+slider(['protect_light','Lichter schützen',0]);
-  const activeBar='<div class="amount"><div class="activeLook"><span>'+esc(active?.name||selected?.name||'Original')+'</span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>';
-  return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button id="originalLook" data-act="noLook" aria-pressed="'+(!p.e.look&&!active)+'" title="Farbfilter oder Vorlage zurücksetzen">Original</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
+  const activeBar='<div class="amount"><div class="activeLook"><span></span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>';
+  return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button id="originalLook" data-act="noLook" title="Farbfilter oder Vorlage zurücksetzen">Original</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
     (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
-    '<div id="looks">'+(gallery||'<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>')+'</div>'+
-    ((pack||active)&&!p.e.look?(active?activeBar+'</div>':''):activeBar+
-    slider(['amount',pack||active?'Filterstärke':'Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
-    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>');
+    '<div id="looks"></div>'+activeBar+
+    slider(['amount','Stärke',0])+'<div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
+    '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'>'+detail+'</div>';
+}
+function revealLook(gallery){
+  const active=gallery.querySelector('[data-look][aria-pressed=true],[data-template][aria-pressed=true]');
+  if(!active)return;
+  const gap=active.getBoundingClientRect().top-gallery.getBoundingClientRect().top;
+  if(gap<0||gap+active.offsetHeight>gallery.clientHeight)gallery.scrollTop+=gap-6;
+}
+function syncLooks(gallery){
+  const groups=lookShelf.catalog.flatMap(kind=>kind.groups);
+  const active=p.e.templateState&&templates.find(t=>t.digest===p.e.templateState.digest);
+  const recipe=active&&groups.find(g=>g.template&&g.items.some(t=>t.digest===active.digest));
+  const filters=groups.find(g=>!g.template&&g.items.some(t=>t.id===p.e.look));
+  const current=groups.find(g=>g.key===collection)??recipe??filters??groups[0];
+  if(!favoritesOnly){
+    collection=current.key;
+    if($('#packs').value!==collection)$('#packs').value=collection;
+  }
+  const pack=!favoritesOnly&&current.template,key=favoritesOnly?'':current.key;
+  if(gallery.dataset.collection!==key){
+    gallery.dataset.collection=key;
+    const items=favoritesOnly?lookInfo().filter(l=>session.favorites.includes(l.id)):current.items;
+    gallery.innerHTML=items.map(t=>pack?'<button data-template="'+t.id+'" title="'+esc(t.name)+(t.edit.look?' · mit LUT':'')+'"><span></span><small>'+esc(t.name)+'</small></button>':lookCard(t)).join('')||
+      '<p class="emptyStars">Markiere einen Farbfilter mit dem Herz. Klicke oben auf das Herz, um alle Filter zu sehen.</p>';
+    gallery.scrollTop=0;
+    gallery.previewBase=null;
+  }
+  for(const b of gallery.querySelectorAll('[data-look],[data-template]')){
+    const selected=b.dataset.look!=null?+b.dataset.look===p.e.look:templates[+b.dataset.template]===active;
+    if(b.getAttribute('aria-pressed')!==String(selected))b.setAttribute('aria-pressed',selected);
+  }
+  $('#originalLook').setAttribute('aria-pressed',!p.e.look&&!active);
+  $('.activeLook span').textContent=active?.name||filters?.items.find(t=>t.id===p.e.look)?.name||'Original';
+  const hideSliders=!!(pack||active)&&!p.e.look;
+  $('#right .amount').hidden=hideSliders&&!active;
+  for(const el of $$('#right .amount .slider,#right .amount .heading,#fineControls'))el.hidden=hideSliders;
+  const label=pack||active?'Filterstärke':'Stärke',reset=$('[data-reset-key=amount]');
+  const caption=$('label[for=control-amount]');
+  if(caption.textContent!==label){
+    caption.textContent=label;
+    reset.title=label+' zurücksetzen';
+    reset.setAttribute('aria-label',reset.title);
+  }
+  for(const input of $$('#right input[data-k]')){
+    const k=input.dataset.k;
+    if(input.valueAsNumber===p.e[k])continue;
+    returnThumb(input,p.e[k]);
+    $('#v'+k).textContent=display(k,p.e[k]);
+  }
+}
+function refreshLooks(prev=p.e,history=false){
+  const gallery=$('#looks');
+  if(!gallery||activePreset(prev)!==activePreset(p.e)||favoritesOnly!==($('#packs')===null))return false;
+  const previous=gallery.dataset.collection;
+  syncLooks(gallery);
+  if(previous!==gallery.dataset.collection){
+    revealLook(gallery);
+    lookShelf.refresh();
+  }
+  if(history){
+    const strength=$('#presetStrength');
+    if(strength){
+      const value=p.e.presetState.strength;
+      returnThumb(strength,value);
+      strength.style.setProperty('--level',value/1.5+'%');
+      $('#presetPercent').textContent=value+' %';
+    }
+    indicateChanges();drawFlags();
+  }
+  return true;
+}
+function browseLooks(key){
+  favoritesOnly=false;presetInspector=null;collection=key;
+  if(!refreshLooks())panel();
+  drawLooks();
 }
 function toggleFine(){
   const controls=$('#fineControls'),gallery=$('#looks'),button=$('[data-act=fine]');
@@ -500,9 +561,15 @@ function toggleFine(){
 }
 let lookJob=0;
 async function drawLooks(){
+  const gallery=$('#looks');
+  if(!currentImage||mode()!=='looks'||!gallery)return;
+  // Every tile supplies its own filter and strength. Keep even in-flight
+  // previews when only the selection changes.
+  const base=templateBase(p.e),last=gallery.previewBase;
+  if(last&&Object.keys(defaults).every(k=>k==='look'||k==='amount'||last[k]===base[k]))return;
+  gallery.previewBase={...base};
   const job=++lookJob;
-  if(!currentImage||mode()!=='looks')return;
-  const target=p,buttons=$$('[data-look],[data-template]');
+  const target=p,buttons=$$('#looks [data-look],#looks [data-template]');
   async function next(){
     while(buttons.length&&job===lookJob&&target===p&&mode()==='looks'){
       const b=buttons.shift();
@@ -510,7 +577,9 @@ async function drawLooks(){
       try{
         const img=await getImage(target,420,edit);
         if(b.isConnected&&job===lookJob)b.firstElementChild.replaceChildren(img);
-      }catch{b.firstElementChild.textContent='–'}
+      }catch{
+        if(b.isConnected&&job===lookJob){gallery.previewBase=null;b.firstElementChild.textContent='–'}
+      }
     }
   }
   await Promise.all([next(),next()]);
@@ -792,7 +861,7 @@ function refreshEdit(prev,history=false){
     $('[data-act=wideFocus]')?.setAttribute('aria-pressed',p.e[wide]);
     $('[data-act=invert]').setAttribute('aria-pressed',p.e.invert);
     syncBrush();
-  }else panel();
+  }else if(mode()!=='looks'||!refreshLooks(prev,history))panel();
   paint();drawLooks();
 }
 function adjust(e){
@@ -807,7 +876,8 @@ function undo(redo){
   // Drop frames requested before this history jump, but keep rendering live slider drags.
   editRevision++;
   const prev=p.e;
-  (redo?past:future).push(prev);p.e=stack.pop();compare=false;collection='';browsePhoto=null;
+  (redo?past:future).push(prev);p.e=stack.pop();compare=false;browsePhoto=null;
+  if(p.e.look||p.e.templateState)collection='';
   if(p.e.templateState){favoritesOnly=false;presetInspector=null}
   save();refreshEdit(prev,true);updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
 }
@@ -834,7 +904,7 @@ $('#right').addEventListener('change',ev=>{
   if(ev.target.id==='presetStrength'){finishStrength();return}
   if(packSelection(ev.target))return;
   if(ev.target.id==='ageStyle'){adjust(enabledCreative('aging',{age_style:+ev.target.value}));return}
-  if(ev.target.id==='packs'){collection=ev.target.value;panel();drawLooks();return}
+  if(ev.target.id==='packs'){browseLooks(ev.target.value);return}
   commit(mark);mark=null;
 });
 $('#right').addEventListener('dblclick',e=>{

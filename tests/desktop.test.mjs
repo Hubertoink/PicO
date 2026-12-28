@@ -82,6 +82,9 @@ async function checkDeckMotion(p){
   await p.emulateMedia({reducedMotion:'no-preference'});
   const filters=()=>p.locator('#shelfCards .shelfImage').evaluateAll(images=>images.map(img=>getComputedStyle(img).filter));
   const second=p.locator('#shelfCards .shelfCard').nth(1);
+  const linux=await p.locator('#lookShelf').evaluate(el=>el.hasAttribute('data-linux'));
+  const shaded=()=>second.evaluate(el=>getComputedStyle(el,'::after').backgroundImage!=='none'||
+    getComputedStyle(el,'::before').visibility!=='hidden'&&getComputedStyle(el,'::before').content!=='none');
   const box=await second.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   await p.evaluate(()=>{
     const list=$('#shelfCards'),cards=$$('#shelfCards .shelfCard'),cover=cards[1].querySelector('.shelfImage');
@@ -104,7 +107,9 @@ async function checkDeckMotion(p){
     sample();
   });
   await p.mouse.move(x,y);
-  await p.waitForTimeout(430);
+  assert.equal(await shaded(),!linux);
+  await p.waitForTimeout(linux?1200:430);
+  assert.equal(await shaded(),!linux);
   const [selected,hovered,...others]=await filters();
   assert.equal(selected,'none');
   assert.equal(hovered,'none');
@@ -117,12 +122,14 @@ async function checkDeckMotion(p){
   await p.mouse.move(2,2);
   await p.waitForTimeout(370);
   const result=await p.evaluate(()=>window.endDeckCheck());
+  assert(await shaded());
   console.log('Deck motion',result);
   assert(result.frames>5&&result.drift<0.1&&result.zoom>1.01);
   assert((await filters()).every(filter=>filter==='none'));
   await p.emulateMedia({reducedMotion:'reduce'});
   await p.mouse.move(x,y);
   assert(await second.evaluate(b=>b.matches(':hover')&&!b.getAnimations({subtree:true}).length));
+  assert.equal(await shaded(),!linux);
   await p.mouse.move(2,2);
   await p.emulateMedia({reducedMotion:'no-preference'});
 }
@@ -167,12 +174,18 @@ test('Omarchy / live palette swap, invalid file, manual override and unchanged p
     assert.deepEqual(await palette(p),['dark','rgb(26, 27, 38)','rgb(122, 162, 247)']);
     await shots(p,'Omarchy-Tokyo');
     await settings(p);
+    const glass=()=>p.evaluate(()=>{
+      const style=getComputedStyle($('dialog'));
+      return [style.backgroundImage.includes('linear-gradient'),style.backdropFilter.includes('blur'),style.colorScheme];
+    });
+    assert.deepEqual(await glass(),[true,true,'dark']);
     assert(await p.isChecked('#followOmarchy'));
     assert(await p.isHidden('#manualAccent'));
     assert.match(await p.innerText('#omarchyName'),/Tokyo Night/);
     fs.renameSync(dir,dir+'-old');fs.mkdirSync(dir);
     write('catppuccin-latte','#eff1f5','#4c4f69','#1e66f5');
     await p.waitForSelector('html[data-omarchy=light]');
+    assert.deepEqual(await glass(),[true,true,'light']);
     assert.deepEqual(await palette(p),['light','rgb(239, 241, 245)','rgb(30, 102, 245)']);
     assert.match(await p.innerText('#omarchyName'),/Catppuccin Latte/);
     await shots(p,'Omarchy-Latte');
@@ -209,6 +222,59 @@ test('Omarchy / live palette swap, invalid file, manual override and unchanged p
     await p.check('#followOmarchy');await p.waitForSelector('html[data-omarchy=dark]');
     assert.equal(await p.evaluate(()=>prefs().accent),'#72d9c1');
   },root);
+});
+test('Settings / glass drawer, Immich permissions and compact pages',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/settings-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  const {api,seen}=await mockImmich(root);
+  try{
+    await run('settings',async p=>{
+      await p.setViewportSize({width:1320,height:890});
+      await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+      await p.waitForSelector('#picture:visible');
+      await p.evaluate(()=>{session.prefs={...prefs(),accent:'#86bcff'};applyAccent()});
+      await p.click('header [data-act=settings]');
+      assert.equal(await p.innerText('.uploadRight code'),'asset.upload');
+      await p.fill('#address','http://127.0.0.1:'+api.address().port);
+      await p.fill('#secret','fixture-pico');await p.check('#http');
+      await p.click('#credentials .primary');await p.waitForSelector('dialog',{state:'hidden'});
+      await p.click('header [data-act=settings]');
+      await p.waitForSelector('#immCache small:not(:empty)');
+      await p.mouse.move(10,450);
+      await p.screenshot({path:'output/Einstellungen-Immich.png',animations:'disabled'});
+      assert(await p.evaluate(()=>{
+        const drawer=$('dialog'),style=getComputedStyle(drawer);
+        return style.backgroundImage!=='none'&&style.backdropFilter.includes('blur')&&
+          innerWidth-drawer.getBoundingClientRect().right<20;
+      }));
+      const requests=seen.length;
+      await p.focus('.immPermissions summary');await p.keyboard.press('Enter');
+      assert.deepEqual(await p.locator('.immPermissions dl code').allTextContents(),[
+        'asset.read','asset.view','asset.download','user.read','album.read','person.read',
+        'tag.read','tag.create','tag.asset','stack.create','asset.copy']);
+      assert(await p.isVisible('.immPermissions dl'));
+      assert.equal(await p.inputValue('#secret'),'');
+      assert(await p.isChecked('#http'));
+      assert.equal(seen.length,requests);
+      await p.click('.immHeading h3');
+      await p.mouse.move(10,450);
+      await p.screenshot({path:'output/Einstellungen-Rechte.png',animations:'disabled'});
+      await p.setViewportSize({width:948,height:620});
+      for(const page of ['immich','openai','export','names','background','packs','updates']){
+        await p.click('[data-page="'+page+'"]');
+        await p.waitForSelector('#prefPanel h3');
+        assert(await p.evaluate(()=>['.preferences','.prefRail','#prefPanel'].every(q=>{
+          const el=$(q);return el.scrollWidth<=el.clientWidth+1;
+        })),page);
+        if(page==='immich'){
+          await p.locator('#immCache button').scrollIntoViewIfNeeded();
+          assert(await p.evaluate(()=>$('#prefPanel').scrollTop>0&&$('dialog').scrollTop===0));
+        }
+      }
+      await p.keyboard.press('Escape');await p.waitForSelector('dialog',{state:'hidden'});
+    },root);
+  }finally{api.close()}
 });
 test('Right dock / usable height, filmstrip clearance and visible reject icon',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/dock-'));
@@ -306,12 +372,14 @@ test('Look shelf / collections only, right-side selection and free space',async(
     assert.equal(await p.innerText('#shelfTitle'),'Sammlungen');
     assert.deepEqual(await p.locator('#lookShelf button').evaluateAll(cards=>cards.map(c=>c.dataset.collection)),
       await p.locator('#packs option').evaluateAll(options=>options.map(o=>o.value)));
+    await p.evaluate(()=>window.lookPanelNodes=[$('#personal'),$('#packs'),$('#looks'),$('#control-amount')]);
     await p.click('#shelfCards [data-collection="Portrait & Pastel"]');
     assert.equal(await p.inputValue('#packs'),'Portrait & Pastel');
     assert.equal(await p.evaluate(()=>changed(p.e)),false);
     await shots(p,'Look-Sammlungen');
     await p.selectOption('#packs','@template:0');
     await p.waitForSelector('#shelfCards [data-recipe][aria-pressed=true]');
+    assert(await p.evaluate(()=>window.lookPanelNodes.every(node=>node.isConnected)));
     await p.click('#libraryButton');assert(await p.isHidden('#lookShelf'));
     await p.click('#libraryButton');assert(await p.isVisible('#lookShelf'));
     await p.click('#shelfCards [data-collection="PicO Originals"]');
@@ -400,6 +468,12 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
     assert.equal(await p.inputValue('#control-ev'),'50');
     await p.setViewportSize({width:948,height:620});await p.click('[data-mode=looks]');
     if(!await p.isVisible('#packs'))await p.click('.presetBrowse');
+    const gallery=await p.locator('#looks').elementHandle();
+    await p.keyboard.press('Control+z');
+    assert.equal(await p.inputValue('#presetStrength'),'50');
+    await p.keyboard.press('Control+y');
+    assert.equal(await p.inputValue('#presetStrength'),'100');
+    assert(await gallery.evaluate(el=>el.isConnected));
     assert.equal(await p.locator('#right [data-act=batch]').count(),0);
     await p.click('[data-act=fine]');
     await p.waitForTimeout(300);
@@ -413,6 +487,51 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
     await p.click('#personal [data-act=presets]');await p.click('[data-act=clearPreset]');
     assert.deepEqual(await values(p),[20,0,0,0,2,0,80]);
     assert(await p.isHidden('#presetStrength'));
+  },root);
+});
+test('Look selection / keep the gallery, focus and previews through undo, redo and reset',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/look-selection-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  await run('lookSelection',async p=>{
+    await p.setViewportSize({width:980,height:640});
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');await p.click('[data-mode=looks]');
+    await p.waitForSelector('#looks [data-look="3"] img');
+    await p.click('[data-act=fine]');
+    await p.evaluate(()=>Promise.all($('#looks').getAnimations().map(anim=>anim.finished)));
+    await p.evaluate(()=>{
+      const gallery=$('#looks');
+      gallery.scrollTop=25;
+      window.savedLooks={job:lookJob,scroll:gallery.scrollTop,
+        nodes:[$('#personal'),$('#packs'),gallery,$('#looks img'),$('#control-amount'),$('#fineControls'),...$$('#looks [data-look]')]};
+    });
+    const check=async(id,strength)=>{
+      assert.deepEqual(await p.evaluate(()=>{
+        const {nodes,job,scroll}=window.savedLooks;
+        return [nodes.every(node=>node.isConnected),lookJob===job,scroll>0&&$('#looks').scrollTop===scroll,
+          $('[data-act=fine]').getAttribute('aria-expanded'),$('#control-amount').valueAsNumber,
+          $$('#looks [data-look][aria-pressed=true]').map(b=>+b.dataset.look),$('.activeLook span').textContent];
+      }),[true,true,true,'true',strength,id?[id]:[],({0:'Original',3:'Nordlicht',4:'Salz'})[id]]);
+    };
+    await p.click('#looks [data-look="3"]');await check(3,80);
+    await p.locator('#control-amount').fill('47');
+    await p.click('#looks [data-look="4"]');await check(4,47);
+    assert(await p.evaluate(()=>document.activeElement===$('#looks [data-look="4"]')));
+    await p.keyboard.press('Control+z');await check(3,47);
+    await p.keyboard.press('Control+y');await check(4,47);
+    await p.click('#originalLook');await check(0,80);
+    await p.click('[data-act=undo]');await check(4,47);
+    await p.click('[data-act=redo]');await check(0,80);
+    await p.fill('#control-lut_sat','13');
+    await p.keyboard.press('Control+z');await check(0,80);
+    assert.equal(await p.inputValue('#control-lut_sat'),'0');
+    await p.keyboard.press('Control+y');
+    assert.equal(await p.inputValue('#control-lut_sat'),'13');
+    assert(await p.evaluate(()=>window.savedLooks.nodes.every(node=>node.isConnected)));
+    const before=await p.evaluate(()=>lookJob);
+    await p.evaluate(()=>adjust({ev:25}));
+    assert(await p.evaluate(()=>lookJob)>before);
   },root);
 });
 test('Look history / Nacht, Lightroom templates, filter and undo restore the same pixels',async()=>{
@@ -439,9 +558,11 @@ test('Look history / Nacht, Lightroom templates, filter and undo restore the sam
     await p.selectOption('#packs',group);
     const neon=p.locator('[data-template]').filter({hasText:'Dangerous Neon'});
     const spy=p.locator('[data-template]').filter({hasText:'Action Spy'});
+    await p.evaluate(()=>window.templateNodes=[$('#looks'),...$$('#looks [data-template]')]);
     await neon.click();await waitImage(p);
     await p.evaluate(()=>window.neon=$('#photo').toDataURL());
     await spy.click();await p.keyboard.press('Control+z');await waitImage(p);
+    assert(await p.evaluate(()=>window.templateNodes.every(node=>node.isConnected)));
     assert.equal(await p.inputValue('#packs'),group);
     assert.equal(await neon.getAttribute('aria-pressed'),'true');
     assert.equal(await p.innerText('.activeLook span'),'Dangerous Neon');
@@ -1599,7 +1720,7 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     ]);
     await p.waitForSelector('dialog [data-act=toOverlays]');
     assert(await p.evaluate(()=>!changed(p.e)));
-    await assertCorner(p,'dialog','.dialogtitle [data-act=close]');
+    await assertDrawerClose(p);
     await p.click('dialog [data-act=toOverlays]');
     await p.click('#textures button');await p.locator('[data-k=overlay_opacity]').fill('48');
     await p.click('[data-placement=flip]');
@@ -1762,6 +1883,8 @@ test('Camera days / EXIF groups, individual selection, history and deliberate re
 });
 
 test('Camera sync / only new photos, batch trash, restart and individual trash',async()=>{
+  // Start without any workspaces even if a previous desktop test stopped mid-edit.
+  const files=fs.mkdtempSync(path.resolve('output/camera-sync-'));
   const dcim=path.join(files,'Camera','DCIM','100_FUJI');
   fs.mkdirSync(dcim,{recursive:true});
   const photo=(i)=>fs.copyFileSync(path.join(photos,i+'.jpg'),path.join(dcim,'DSCF000'+i+'.JPG'));
@@ -1803,7 +1926,7 @@ test('Camera sync / only new photos, batch trash, restart and individual trash',
     await p.waitForSelector('.cameraDone');
     assert.match(await p.innerText('.cameraDone'),/Alles abgeglichen/);
     await p.click('#fly [data-act=dismiss]');
-  });
+  },files);
   photo(4);
   const file=path.join(dcim,'DSCF0004.JPG'),jpeg=fs.readFileSync(file);
   const xmp=Buffer.from('http://ns.adobe.com/xap/1.0/\0<rdf:Description photoshop:City="Berlin"/>');
@@ -1836,7 +1959,7 @@ test('Camera sync / only new photos, batch trash, restart and individual trash',
     await p.waitForFunction(()=>!busy&&session.projects.length===1&&project.photos.length===1);
     assert(fs.existsSync(path.join(files,'Bin','DSCF0004.JPG')));
     assert.equal(fs.readdirSync(dcim).length,5);
-  });
+  },files);
 });
 
 async function testPlacement(p){
@@ -1938,6 +2061,16 @@ async function assertCorner(p,frame,button){
   const a=await p.locator(frame).boundingBox(),b=await p.locator(button).boundingBox();
   assert(Math.abs(a.x+a.width-b.x-b.width)<=1.01&&Math.abs(a.y-b.y)<=1.01);
   assert.equal(await p.locator(button).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(232, 17, 35)');
+}
+async function assertDrawerClose(p){
+  const [box,close,title]=await p.locator('dialog:has(.preferences)').evaluate(async drawer=>{
+    await Promise.allSettled(drawer.getAnimations().map(anim=>anim.finished));
+    return [drawer,drawer.querySelector('.dialogtitle [data-act=close]'),drawer.querySelector('#modalTitle')]
+      .map(el=>el.getBoundingClientRect().toJSON());
+  });
+  assert(Math.abs(close.y+close.height/2-title.y-title.height/2)<1);
+  assert(Math.abs(box.right-close.right-19)<1,JSON.stringify({box,close}));
+  assert(close.y>box.y&&close.width===32&&close.height===32);
 }
 async function mockImmich(root){
   const seen=[],sentTags=[];
@@ -2064,9 +2197,7 @@ async function testPreferences(p){
   assert.equal(await p.inputValue('#jpegQuality'),'88');
   assert(!(await p.isChecked('#defaultTags')));
   await p.check('#defaultTags');await p.mouse.move(50,350);await shots(p,'Einstellungen');
-  const box=await p.locator('dialog').boundingBox();
-  const close=await p.locator('.dialogtitle [data-act=close]').boundingBox();
-  assert.equal(close.y,0);assert.equal(close.x+close.width,box.x+box.width);
+  await assertDrawerClose(p);
   await p.keyboard.press('Escape');
 }
 async function testRename(p){

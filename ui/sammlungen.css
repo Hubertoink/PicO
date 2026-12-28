@@ -49,6 +49,12 @@
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(calc(180deg - atan(var(--slope))),#0006 calc(var(--cut) + var(--bleed)),transparent calc(var(--cut) + 13px))
 }
+/* Give WebKitGTK an explicit paint order when the zoom layer is composited.
+   The button owns hover throughout the transition, including over the labels. */
+#lookShelf[data-linux] .shelfImage{z-index:0;pointer-events:none}
+#lookShelf[data-linux] .shelfCard::before,
+#lookShelf[data-linux] .shelfCard::after{z-index:1;pointer-events:none}
+#lookShelf[data-linux] :is(.shelfName,.shelfCount){z-index:2;pointer-events:none}
 .shelfName{font-size:clamp(12.5px,5.25cqw,15px);font-weight:650;line-height:1.22;
   overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
   overflow:hidden;text-shadow:0 1px 4px #000c;transform:translateY(1.7cqw)}
@@ -58,6 +64,10 @@
 /* Animate only the clipped image. The diagonal hit areas and scroll range stay fixed. */
 @media(hover:hover){
   #shelfCards:has(.shelfCard:hover) .shelfCard[aria-pressed=false]:not(:hover) .shelfImage{filter:saturate(.6)}
+  /* Neither gradient should reappear when WebKit finishes the zoom. */
+  #lookShelf[data-linux] .shelfCard:hover::before{visibility:hidden}
+  #lookShelf[data-linux] .shelfCard:hover::after{background:none}
+  #lookShelf[data-linux] .shelfCard:hover .shelfName{text-shadow:0 1px 3px #000,0 0 7px #0009}
 }
 @media(prefers-reduced-motion:no-preference){
   .shelfImage{transition:transform .32s var(--ease),filter .2s ease;transform-origin:60% 50%}
@@ -65,4 +75,5 @@
 }
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .shelfCard:hover .shelfImage{transform:scale(1.055);transition-delay:60ms,0s}
+  #lookShelf[data-linux] .shelfCard:hover .shelfImage{transition-delay:0s}
 }

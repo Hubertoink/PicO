@@ -58,9 +58,29 @@ dialog:has(#immBrowser) h2{display:flex;align-items:center;gap:11px}
 .immFoot{padding-top:14px;margin-top:12px;border-top:1px solid var(--line)}
 #immCount{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
 .immFoot .primary{padding:11px 17px}
-#immCache{margin-top:22px;border-top:1px solid var(--thin);padding-top:20px}
+/* Settings show the upload requirement even with the feature list folded. */
+.immHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#prefPanel .immHeading .verified{font-size:12px}
+.immPermissions{padding:12px 14px;background:var(--subtle);border-radius:11px;font-size:12.5px}
+.uploadRight,.immPermissions summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.uploadRight{font-weight:550}
+.uploadRight svg,.immPermissions summary{color:var(--accent)}
+.immPermissions code{user-select:all;cursor:text;display:inline-block;font:12px/1.5 'Cascadia Mono',Consolas,monospace;padding:1px 6px;border-radius:5px;background:var(--field);color:var(--fg)}
+.uploadRight code,.immPermissions summary svg{margin-left:auto}
+.immPermissions summary{margin:5px 0 -5px;padding:6px 0;cursor:pointer;font-weight:500;list-style:none}
+.immPermissions summary::-webkit-details-marker{display:none}
+.immPermissions summary:hover{text-decoration:underline;text-underline-offset:3px}
+.immPermissions summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.immPermissions details[open] summary svg{transform:rotate(180deg)}
+.immPermissions dl{display:grid;gap:8px;margin:15px 0 2px}
+.immPermissions dl>div{display:grid;grid-template-columns:37% minmax(0,1fr);gap:8px;line-height:20px}
+.immPermissions dt{color:var(--hint)}
+.immPermissions dd{margin:0;display:flex;flex-wrap:wrap;justify-content:end;gap:4px}
+#prefPanel #warn{background:color-mix(in srgb,currentColor 8%,transparent);padding:10px 13px;border-radius:10px;font-size:12.5px;line-height:1.55}
+#prefPanel #http{margin:3px 1px 0 0}
+#immCache{margin-top:19px;padding:15px;border-radius:12px;background:var(--subtle)}
 #immCache>div{display:flex;gap:10px;margin:10px 0}
-#immCache button,#immCache select{width:auto;flex:1}
+#immCache button,#immCache select{width:auto;flex:1;min-width:0;margin:0}
 #nameButton:disabled{opacity:1}
 #nameButton:disabled .pen{display:none}
 #fly .immSave{display:grid;gap:8px;margin:10px 0 4px}

@@ -183,7 +183,7 @@ header nav [data-mode=looks].hasEdit::after{right:12px;top:7px}
 .toneRow [data-tone],.toneRow [data-tone]:enabled:hover{border-radius:50%;width:26px;height:26px;padding:0;background:var(--tone);border:1px solid #ffffff20}
 .toneRow [data-tone][aria-pressed=true]{box-shadow:0 0 0 2px #242427,0 0 0 3px var(--accent)}
 .toneRow [data-tone]:enabled:hover{border-color:white}
-#prefPanel .backdropOptions{border-radius:14px;background:#1a1a1c;padding:9px;border:1px solid var(--line)}
+#prefPanel .backdropOptions{border-radius:12px;background:var(--subtle);padding:9px}
 #prefPanel .backdropOptions [data-background]{padding-block:11px}
 #prefPanel .backdropOptions .sample{width:54px;height:37px}
 #prefPanel .toneRow [data-tone]{width:30px;height:30px}

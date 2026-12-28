@@ -73,22 +73,26 @@ const prefPages={
 };
 function settings(page='immich'){
   const items=Object.entries(prefPages).map(([key,[label,icon]])=>
-    '<button data-page="'+key+'" aria-controls="prefPanel">'+icon+label+'</button>');
+    '<button id="pref-'+key+'" data-page="'+key+'" aria-controls="prefPanel">'+icon+label+'</button>');
   dialog('Einstellungen','<div class="preferences"><div class="prefRail" role="group" aria-label="Einstellungen">'+
     '<div class="title">Verbindungen</div>'+items.slice(0,2).join('')+
     '<div class="title">Vorgaben</div>'+items.slice(2,5).join('')+
     '<div class="title">PicO</div>'+items.slice(5).join('')+
-    '</div><div id="prefPanel"></div></div>');
+    '</div><div id="prefPanel" role="region"></div></div>');
+  $('#modalTitle').insertAdjacentHTML('afterbegin',ic('gear',22));
   function select(key){
     for(const btn of $$('.prefRail button'))btn.setAttribute('aria-pressed',String(btn.dataset.page===key));
     const panel=$('#prefPanel');
     panel.replaceChildren();
     prefPages[key][2](panel);
+    panel.setAttribute('aria-labelledby','pref-'+key);
     panel.scrollTop=0;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
       panel.animate([{opacity:.5,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
   }
-  for(const btn of $$('.prefRail button'))btn.onclick=()=>select(btn.dataset.page);
+  for(const btn of $$('.prefRail button'))btn.onclick=()=>{
+    if(btn.getAttribute('aria-pressed')!=='true')select(btn.dataset.page);
+  };
   select(page);
 }
 async function credentialAction(task){
@@ -112,17 +116,35 @@ async function updateImmichConnection(next){
   }
   filmUploads.refresh();
 }
+function immichPermissions(){
+  const permissions=[
+    ['Bibliothek öffnen','asset.read','asset.view','asset.download'],
+    ['Fotos pro Tag zählen','user.read'],
+    ['Alben anzeigen','album.read'],
+    ['Personen anzeigen','person.read'],
+    ['Tags anzeigen','tag.read'],
+    ['Tags ergänzen','tag.create','tag.asset'],
+    ['Stapel erstellen','stack.create'],
+    ['Alben übernehmen','asset.copy']
+  ];
+  return '<div class="immPermissions">'+
+    '<div class="uploadRight">'+ic('key',17)+'Für den Foto-Upload erforderlich <code>asset.upload</code></div>'+
+    '<details><summary>Weitere Berechtigungen nach Funktion'+ic('down',16)+'</summary>'+
+    '<dl>'+permissions.map(([label,...keys])=>'<div><dt>'+label+'</dt><dd>'+
+      keys.map(key=>'<code>'+key+'</code>').join(' ')+'</dd></div>').join('')+'</dl></details></div>';
+}
 function immichPage(panel){
-  panel.innerHTML='<h3>Immich</h3><p>Verbinde PicO mit deiner Immich-Bibliothek auf dem NAS.</p>'+
-    (server?'<div class="verified">'+ic('pick')+'Gespeichert · Immich '+Number(server.major)+' · '+(server.tags?'mit Tags':'ohne Tag-Rechte')+'</div>':'')+
+  panel.innerHTML='<div class="immHeading"><h3>Immich</h3>'+
+    (server?'<div class="verified">'+ic('pick',16)+'Gespeichert · Immich '+Number(server.major)+' · '+(server.tags?'mit Tags':'ohne Tag-Rechte')+'</div>':'')+
+    '</div><p>Verbinde PicO mit deiner Immich-Bibliothek.</p>'+
     '<form id="credentials" autocomplete="off"><label>Serveradresse<input id="address" type="url" placeholder="https://immich.example.org" value="'+esc(server?.base||'')+'" required></label>'+
     '<label>API-Schlüssel<input type="password" id="secret" autocomplete="new-password" required></label>'+
-    '<small>Rechte für Fotos · asset.upload<br>Für die Bibliothek · asset.read, asset.view, asset.download<br>Tageszahlen · user.read · Stapel · stack.create<br>Alben · album.read · Personen · person.read · Tags · tag.read<br>Tags ergänzen · tag.create, tag.asset · Alben übernehmen · asset.copy</small>'+
+    immichPermissions()+
     '<label class="opt" id="warn" hidden><input type="checkbox" id="http"><span id="httpNote"></span></label>'+
     '<div id="authError" role="alert"></div><div class="actions">'+(server?'<button type="button" data-act="disconnect">Trennen</button>':'')+'<button class="primary">Prüfen und speichern</button></div></form>'+
-    keyNote()+'<div id="immCache"><b>Lokaler Immich-Cache</b><div><select aria-label="Speicherlimit für Immich">'+
+    keyNote()+'<div id="immCache"><label for="cacheLimit">Lokaler Immich-Cache</label><div><select id="cacheLimit" aria-label="Speicherlimit für Immich">'+
     [[0,'Aus'],[256,'256 MB'],[1024,'1 GB'],[4096,'4 GB'],[8192,'8 GB']].map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')+
-    '</select><button class="outline">Cache leeren</button></div><small role="status"></small></div>';
+    '</select><button class="outline">'+ic('trash',16)+'Cache leeren</button></div><small role="status"></small></div>';
   immichCacheOptions(panel);
   const address=$('#address'),secret=$('#secret'),http=$('#http');
   const savedAddress=()=>!!server&&address.value.trim()===server.base;
@@ -137,8 +159,9 @@ function immichPage(panel){
     http.checked=plain&&saved;
     http.disabled=!plain||saved;
     http.required=plain&&!saved;
-    $('#httpNote').textContent=(saved?'HTTP für diese Adresse bestätigt. ':'Ich vertraue dem lokalen Netz für diese Adresse. ')+
-      'Über HTTP werden Schlüssel und Fotos unverschlüsselt übertragen.'+(saved?' „Trennen“ hebt die Freigabe auf.':'');
+    $('#httpNote').textContent=saved?
+      'HTTP für diese Adresse bestätigt. Schlüssel und Fotos werden unverschlüsselt übertragen. „Trennen“ hebt die Freigabe auf.':
+      'Ich vertraue dem lokalen Netz für diese Adresse. Über HTTP werden Schlüssel und Fotos unverschlüsselt übertragen.';
     secret.required=!saved;
     secret.placeholder=saved?'Gespeichert · zum Ändern erneut eingeben':'Schlüssel einfügen';
     updateButton();
