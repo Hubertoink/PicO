@@ -368,15 +368,15 @@ async function overview(local=false){
   const remote=!local&&server;
   const fromImmich=remote&&picks.every(f=>f.remote===remote.account);
   const canStack=fromImmich&&picks.every(f=>hasEdits(f));
-  const check=remote&&!fromImmich&&picks.length===1;
+  const check=remote?picks.filter(f=>!f.remote):[];
   const confirm=local?'Zielordner wählen':fromImmich?'In Immich speichern':server?'Jetzt importieren':'Immich einrichten';
   const info=local?(single?'<p>Volle Auflösung. Vorhandene Dateien bleiben erhalten.</p>':'<p>Volle Auflösung. Gleiche Dateinamen erhalten eine Nummer. Tags bleiben in PicO.</p>'):
     remote?'<p>Ziel · '+esc(server.base)+'</p>'+
       (tagged?(server.tags?'<label class="opt"><input id="sendTags" type="checkbox"'+(prefs().tags?' checked':'')+'>'+(fromImmich?'PicO-Tags ergänzen':'Tags auch bei vorhandenen Fotos ergänzen')+'</label>':'<p class="note">Die Verbindung erlaubt nur Fotos. Tags bleiben lokal.</p>'):'')+
-      (single?'<p>Originale können Standortdaten enthalten.</p>':'<p>Originale können Standortdaten enthalten. PicO überspringt bereits übertragene Fassungen. Eine neue Bearbeitung kann ein weiteres Foto ergeben.</p>'):
+      '<p>Originale können Standortdaten enthalten.</p>':
       '<p>Verbinde PicO mit Immich. Danach kannst du den Import hier bestätigen.</p>';
   const summary=single?singleSummary(single.photo):
-    '<div class="previews"></div><strong>'+esc(project.name)+' · '+picks.length+(picks.length===1?' Foto':' Fotos')+'</strong>'+
+    '<div class="previews"></div><strong>'+esc(project.name)+' · <span id="exportCount">'+picks.length+(picks.length===1?' Foto':' Fotos')+'</span></strong>'+
     '<div id="outputCounts"><div class="row">Unveränderte Originale <b>'+(picks.length-n)+'</b></div><div class="row">Entwickelt oder KI-Kopie <b>'+n+'</b></div>'+
     (picks.some(f=>f.raw||hasEdits(f))?'<div class="row">JPEG-Qualität <b>'+prefs().quality+' %</b></div>':'')+'</div>';
   const versionPicker=canStack?'<div class="immSave"><select id="immSaveMode" aria-label="In Immich speichern"><option value="version">Als Hauptbild stapeln</option><option value="copy">Als Kopie speichern</option></select>'+
@@ -388,8 +388,8 @@ async function overview(local=false){
     '<label class="opt"><input type="checkbox" id="exportTiff">Als TIFF exportieren</label>':'';
   menu(single?.anchor||'#share',single?'photoDelivery':'delivery',menuTitle(local?'Lokal herunterladen':fromImmich?'In Immich speichern':'In Immich importieren','destinations')+summary+versionPicker+
     formats+
-    '<div class="deliveryInfo">'+(check?'<p role="status">PicO prüft frühere Uploads …</p>':info)+'</div>'+
-    '<button class="primary deliver" data-act="'+(local||remote?'transfer':'settings')+'"'+(check?' disabled':'')+'>'+confirm+'</button>',single?.edge);
+    '<div class="deliveryInfo">'+(check.length?'<p role="status">PicO prüft frühere Uploads …</p>':info)+'</div>'+
+    '<button class="primary deliver" data-act="'+(local||remote?'transfer':'settings')+'"'+(check.length?' disabled':'')+'>'+confirm+'</button>',single?.edge);
   thumbList(picks);
   if(canStack){
     const select=$('#immSaveMode');
@@ -424,26 +424,107 @@ async function overview(local=false){
       button.disabled=large>0;
     };
   }
-  if(!check)return;
-  const f=picks[0],details=fly.querySelector('.deliveryInfo'),button=fly.querySelector('.deliver');
-  try{
-    const done=await invoke('immich_status',{id:f.id,edit:engineEdit(f,f.e),account:remote.account,quality:prefs().quality});
-    // The user can close this menu or open another photo while the full export renders.
+  if(check.length)await reviewUploads(check,picks,remote,info);
+}
+async function reviewUploads(check,picks,remote,info){
+  const details=fly.querySelector('.deliveryInfo'),button=fly.querySelector('.deliver');
+  const matches=new Map(),duplicates=new Map(),errors=new Map(),unmatched=[];
+  const images=[...fly.querySelectorAll('.previews img')],previews=fly.querySelector('.previews');
+  const single=picks.length===1,summary=$('#exportCount');
+  delivery.matches=matches;
+  delivery.duplicates=duplicates;
+  const inspect=async f=>{
+    const {tags,base}=await invoke('immich_status',{id:f.id,edit:engineEdit(f,f.e),account:remote.account,quality:prefs().quality});
+    if(tags!=null)duplicates.set(f,tags);
+    else if(base&&hasEdits(f))matches.set(f,base);
+    else if(!base)unmatched.push(f);
+  };
+  for(const [i,f] of check.entries()){
+    if(!single)details.firstChild.textContent='Prüfe frühere Uploads · '+(i+1)+' / '+check.length;
+    try{await inspect(f)}catch(error){errors.set(f,String(error))}
     if(!details.isConnected)return;
-    if(done===null){
-      details.innerHTML=info;
-    }else{
-      const missing=remote.tags&&f.tags.some(tag=>!done.includes(tag));
-      details.innerHTML='<p>Ziel · '+esc(remote.base)+'</p><p class="alreadySent" role="status">'+
-        'Diese Fassung hast du bereits an Immich übertragen.</p>';
+  }
+  details.innerHTML='<div class="revisionCheck"></div>'+info;
+  const review=details.firstChild;
+  function render(){
+    if(single&&duplicates.size){
+      const f=picks[0],tags=duplicates.get(f);
+      const missing=remote.tags&&f.tags.some(tag=>!tags.includes(tag));
+      details.innerHTML='<p>Ziel · '+esc(remote.base)+'</p><p class="alreadySent" role="status">Diese Fassung wurde bereits an Immich übertragen.</p>';
       delivery.tagsOnly=missing;
       button.textContent=missing?'Nur Tags ergänzen':'Schließen';
       if(!missing)button.dataset.act='dismiss';
+      button.disabled=false;
+      return;
     }
-    button.disabled=false;
-  }catch(error){
-    if(details.isConnected)details.textContent=String(error);
+    const count=matches.size,known=duplicates.size,fresh=picks.length-count-known-errors.size;
+    const revision=$('#immRevision')?.value,withNew=$('#immNew')?.checked,withKnown=$('#immKnown')?.checked;
+    const label=n=>n+(n===1?' Foto':' Fotos');
+    const counts=$('#outputCounts');
+    if(counts&&(known||count||errors.size))counts.hidden=true;
+    review.innerHTML=(count?'<div class="immSave"><strong class="alreadySent">'+label(count)+' seit dem Upload bearbeitet</strong>'+
+      '<div class="revisionNames">'+[...matches.keys()].map(f=>esc(f.name)).join('<br>')+'</div>'+
+      '<select id="immRevision" aria-label="Bearbeitete Fotos mit früherem Upload">'+(single?'<option value="">Aktion wählen …</option>':'')+
+      '<option value="version">Als Hauptbild stapeln</option><option value="copy">Separat hochladen</option><option value="skip">Überspringen</option></select>'+
+      '<p id="revisionHint"></p></div>':'')+
+      (count&&fresh?'<label class="opt"><input id="immNew" type="checkbox" checked>'+label(fresh)+' ohne früheren Upload</label>':'')+
+      (known?'<p>'+label(known)+' bereits übertragen. PicO lädt diese Fassungen nicht erneut hoch.</p>'+
+        '<label class="opt"><input id="immKnown" type="checkbox">Auch diese Fotos prüfen'+(remote.tags&&picks.some(f=>duplicates.has(f)&&f.tags.length)?' und ggf. Tags ergänzen':'')+'</label>':'')+
+      (errors.size?'<p role="alert">Nicht geprüft und ausgelassen<br>'+[...errors].map(([f,e])=>esc(f.name)+' · '+esc(e)).join('<br>')+'</p>':'');
+    const select=$('#immRevision'),includeKnown=$('#immKnown'),includeNew=$('#immNew');
+    if(select&&!single)select.value=revision||(remote.stacking?'version':'copy');
+    if(includeNew)includeNew.checked=withNew!==false;
+    if(includeKnown)includeKnown.checked=!!withKnown;
+    function update(){
+      const include=f=>!errors.has(f)&&(duplicates.has(f)?includeKnown.checked:matches.has(f)?select.value!=='skip':includeNew?.checked!==false);
+      const files=delivery.queue=picks.filter(include);
+      for(const img of images){
+        img.hidden=!include(img.photo);
+        img.classList.toggle('revised',matches.has(img.photo));
+      }
+      previews.hidden=!files.length;
+      const total=files.length,upload=total-(includeKnown?.checked?known:0);
+      if(summary&&!single)summary.textContent=upload+' von '+label(picks.length)+' zum Upload';
+      if(select)$('#revisionHint').textContent=select.value==='copy'?'Die neue Fassung erscheint als eigenes Foto.':
+        select.value==='skip'?'Die Änderungen bleiben in PicO.':'Beim Stapeln bleibt die vorige Fassung erhalten.';
+      button.disabled=!!select&&!select.value;
+      button.dataset.act=total?'transfer':'dismiss';
+      button.textContent=!total?'Schließen':!upload?'Vorhandene Fotos prüfen':single?'Jetzt importieren':
+        label(upload)+(select?.value==='version'&&upload===count?' importieren und stapeln':' importieren');
+      placeMenu();
+    }
+    review.onchange=update;
+    update();
   }
+  render();
+  if(!unmatched.length)return;
+  const lookup=document.createElement('button');
+  lookup.className='outline';
+  lookup.textContent='Originale in Immich suchen ('+unmatched.length+')';
+  lookup.title='Nur Prüfsummen der Originaldateien an Immich senden';
+  details.insertBefore(lookup,review.nextSibling);
+  lookup.onclick=async()=>{
+    button.disabled=lookup.disabled=true;
+    review.inert=true;
+    lookup.textContent='Immich prüft die Originale …';
+    let found=0;
+    try{
+      for(let start=0;start<unmatched.length;start+=100){
+        const batch=unmatched.slice(start,start+100);
+        const bases=await invoke('immich_originals',{account:remote.account,ids:batch.map(f=>f.id)});
+        if(!details.isConnected)return;
+        for(const [i,base] of bases.entries()){
+          if(!base)continue;
+          found++;
+          const f=batch[i];
+          if(hasEdits(f))matches.set(f,base);
+          else if(!f.raw)duplicates.set(f,[]);
+        }
+      }
+      lookup.replaceWith(document.createTextNode('Originale geprüft · '+found+' gefunden'));
+    }catch(error){lookup.replaceWith(document.createTextNode('Abgleich fehlgeschlagen · '+error))}
+    finally{if(details.isConnected){review.inert=false;render()}}
+  };
 }
 function freezeWorkspace(locked){
   $('header').inert=locked;

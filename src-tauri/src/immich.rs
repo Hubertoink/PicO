@@ -1,4 +1,5 @@
 pub mod browse;
+pub mod history;
 use crate::library::{hash, Library, Output};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use reqwest::{
@@ -16,6 +17,8 @@ pub struct Server {
     pub base: String,
     pub major: u64,
     pub tags: bool,
+    #[serde(default)]
+    pub stacking: bool,
     account: String,
 }
 
@@ -122,6 +125,7 @@ async fn validate(base: String, key: &str) -> Result<Server> {
         base,
         major,
         tags: allowed("tag.create") && allowed("tag.asset"),
+        stacking: allowed("stack.create") && allowed("asset.read"),
     })
 }
 pub async fn connect(lib: &Library, input: &str, key: &str, accept_http: bool) -> Result<Server> {
@@ -169,8 +173,8 @@ fn previous(lib: &Library, account: &str, checksum: &str) -> Result<Option<(Stri
 }
 
 // None means a new file. An empty list means the photo is known without tags.
-pub fn confirmed_tags(lib: &Library, account: &str, out: &Output) -> Result<Option<Vec<String>>> {
-    previous(lib, account, &hash(&out.bytes))?
+fn confirmed_tags(lib: &Library, account: &str, digest: &str) -> Result<Option<Vec<String>>> {
+    previous(lib, account, digest)?
         .map(|(_, tags)| serde_json::from_str(&tags).map_err(Into::into))
         .transpose()
 }
@@ -184,6 +188,19 @@ pub fn film_badge(
     edit: Value,
     quality: u8,
 ) -> Result<bool> {
+    let Some(checksum) = export_checksum(lib, account, id, edit, quality)? else {
+        return Ok(false);
+    };
+    Ok(previous(lib, account, &checksum)?.is_some())
+}
+
+fn export_checksum(
+    lib: &Library,
+    account: &str,
+    id: &str,
+    edit: Value,
+    quality: u8,
+) -> Result<Option<String>> {
     let recipe = hash(serde_json::to_vec(&(
         env!("CARGO_PKG_VERSION"),
         quality,
@@ -197,7 +214,7 @@ pub fn film_badge(
             [account],
             |r| r.get::<_, bool>(0),
         )? {
-            return Ok(false);
+            return Ok(None);
         }
         db.query_row(
             "SELECT checksum FROM film_checksums WHERE id=?1 AND recipe=?2",
@@ -217,11 +234,12 @@ pub fn film_badge(
         )?;
         checksum
     };
-    Ok(previous(lib, account, &checksum)?.is_some())
+    Ok(Some(checksum))
 }
 
 pub async fn send(
     lib: &Library,
+    id: &str,
     out: Output,
     tags: Vec<String>,
     account: &str,
@@ -235,7 +253,18 @@ pub async fn send(
     let key = entry(&s.account)?
         .get_password()
         .context("API-Schlüssel fehlt. Bitte Immich erneut verbinden.")?;
-    transmit(lib, &s, &client(&key)?, out, tags, tags_only).await
+    let digest = hash(&out.bytes);
+    let checksum = history::checksum(&out.bytes);
+    let result = transmit(lib, &s, &client(&key)?, out, tags, tags_only).await;
+    // Tags can fail after a successful upload. Keep the link for retries.
+    if let Some((asset, _)) = previous(lib, account, &digest)? {
+        history::remember(lib, account, id, &asset, &checksum)?;
+        // Choosing a separate copy after a failed stack completes that export.
+        if result.is_ok() && !tags_only {
+            history::clear_pending(lib, account, id, &digest)?;
+        }
+    }
+    result
 }
 async fn transmit(
     lib: &Library,
@@ -363,6 +392,47 @@ mod tests {
         net::TcpListener,
     };
     #[test]
+    fn previous_edit_survives_upgrade_and_is_bound_to_the_same_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("db");
+        let lib = Library::new(&home).unwrap();
+        std::fs::write(
+            dir.path().join("3.jpg"),
+            include_bytes!("../../entwurf/fotos/3.jpg"),
+        )
+        .unwrap();
+        let id = &lib.scan(dir.path()).unwrap().photos[0].id;
+        // Simulate a pre-upgrade database with only an edited export in its history.
+        lib.db
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "DROP TABLE immich_links;
+            INSERT INTO deliveries VALUES('a','edited','earlier','[]');
+            INSERT INTO deliveries VALUES('b','different','other','[]');",
+            )
+            .unwrap();
+        lib.db
+            .lock()
+            .unwrap()
+            .execute("INSERT INTO film_checksums VALUES(?1,'old','edited')", [id])
+            .unwrap();
+        drop(lib);
+        let lib = Library::new(&home).unwrap();
+        let next = json!({"ev":20});
+        assert_eq!(
+            history::status(&lib, "a", id, next.clone(), 96).unwrap()["base"],
+            "earlier"
+        );
+        assert!(history::status(&lib, "b", id, next, 96).unwrap()["base"].is_null());
+        history::remember(&lib, "a", id, "later", "sum").unwrap();
+        assert_eq!(
+            history::anchor(&lib, "a", id).unwrap().unwrap().asset,
+            "earlier"
+        );
+    }
+
+    #[test]
     fn filmstrip_matches_existing_deliveries_by_account_and_export() {
         let dir = tempfile::tempdir().unwrap();
         let lib = Library::new(&dir.path().join("db")).unwrap();
@@ -471,13 +541,16 @@ mod tests {
             modified: "2026-01-01".into(),
         };
         let send = || transmit(&lib, &s, &c, out(), vec!["Reise".to_owned()], false);
-        assert_eq!(confirmed_tags(&lib, &s.account, &out()).unwrap(), None);
+        assert_eq!(
+            confirmed_tags(&lib, &s.account, &hash(out().bytes)).unwrap(),
+            None
+        );
         assert!(transmit(&lib, &s, &c, out(), vec!["Reise".into()], true)
             .await
             .is_err());
         assert!(send().await.is_err());
         assert_eq!(
-            confirmed_tags(&lib, &s.account, &out()).unwrap(),
+            confirmed_tags(&lib, &s.account, &hash(out().bytes)).unwrap(),
             Some(vec![])
         );
         assert_eq!(
@@ -489,12 +562,18 @@ mod tests {
         let mut copy = out();
         copy.name = "anders.jpg".into();
         assert_eq!(
-            confirmed_tags(&lib, &s.account, &copy).unwrap(),
+            confirmed_tags(&lib, &s.account, &hash(&copy.bytes)).unwrap(),
             Some(vec!["Reise".to_owned()])
         );
-        assert_eq!(confirmed_tags(&lib, "other", &copy).unwrap(), None);
+        assert_eq!(
+            confirmed_tags(&lib, "other", &hash(&copy.bytes)).unwrap(),
+            None
+        );
         copy.bytes.push(3);
-        assert_eq!(confirmed_tags(&lib, &s.account, &copy).unwrap(), None);
+        assert_eq!(
+            confirmed_tags(&lib, &s.account, &hash(&copy.bytes)).unwrap(),
+            None
+        );
         assert_eq!(send().await.unwrap(), "schon übertragen");
         thread.join().unwrap();
     }

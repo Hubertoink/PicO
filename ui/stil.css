@@ -194,41 +194,4 @@ progress{accent-color:var(--orange);width:100%;margin-bottom:14px}
  nav button{padding-inline:13px}
  #rate .tools{gap:0}
 }
-@media (max-width:900px){
- header>.primary span,.brand span,#rate>button span{display:none}
- header>.primary{padding:9px 13px}
- #layout:not(.wide){grid-template-columns:minmax(0,1fr) var(--right)}
- #layout:not(.wide) #left{display:none}
-}
-@media (max-width:670px){
- .brand svg,.brand span,nav svg,#topbar #name,.line{display:none}
- .brand b{font-size:18px}
- header{height:52px;padding:0 8px;gap:4px}
- nav button{font-size:11px;padding:7px 6px}
- header>.primary{padding:7px}
- #layout:not(.wide){display:flex;overflow:auto;flex-direction:column}
- #layout:not(.wide) main{flex:none;height:59dvh}
- #layout.wide{display:flex;flex-direction:column;overflow:auto}
- #layout.wide main{flex:1;min-height:290px}
- .wide #left{flex:none}
- .wide .sidebody{padding:8px 10px 0}
- .wide .sidebody>:is(.title,#tags,.grow,hr),#hist{display:none}
- .wide .foot{padding:0 10px}
- .wide .outline{display:none}
- .wide .sidebody>.title:first-child{display:flex;position:absolute;right:13px;font-size:0;top:61px}
- #filters{display:flex}
- #filters button{font-size:11px;gap:4px;justify-content:center}
- #filters small{margin:0}
- .status{margin-top:0}
- #right{flex:none;overflow:visible}
- #looks{grid-template-columns:repeat(4,1fr)}
- #overview .bar{margin:12px}
- h1{font-size:14px}
- #grid{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:12px;gap:10px}
- #grid .badge:not(.picked,.rejected){opacity:.9}
- #overview input{width:130px}
- #topbar{display:flex}
- #canvasArea{grid-template-rows:40px minmax(0,1fr) 40px auto}
- #strip{padding:9px 12px 12px}
-}
 

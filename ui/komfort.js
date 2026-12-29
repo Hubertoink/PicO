@@ -9,7 +9,18 @@ function updateNav(){
   nav.style.setProperty('--width',active.offsetWidth+'px');
 }
 
+function setDockVisible(visible){
+  const toggle=$('#toggleDock');
+  document.body.classList.toggle('dockHidden',!visible);
+  toggle.setAttribute('aria-expanded',String(visible));
+  toggle.title=visible?'Werkzeuge ausblenden':'Werkzeuge einblenden';
+  toggle.setAttribute('aria-label',toggle.title);
+}
+document.getElementById('toggleDock').onclick=()=>setDockVisible(document.body.classList.contains('dockHidden'));
+matchMedia('(max-width:947px)').addEventListener('change',()=>setDockVisible(true));
+
 function switchMode(next){
+  setDockVisible(true);
   const previous=mode();
   if(previous===next)return;
   session.mode=next;

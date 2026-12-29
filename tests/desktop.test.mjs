@@ -7,6 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const exe=path.resolve('output/PicO-test.exe');
@@ -2553,7 +2554,14 @@ async function testImmich(p){
     assert.equal(await p.innerText('#credentials .primary'),'Verbindung prüfen');
     await p.click('#credentials .primary');await p.waitForSelector('dialog',{state:'hidden'});
     for(let i=0;i<2;i++){
-      await p.click('#share');await p.click('[data-act=import]');await p.click('[data-act=transfer]');
+      await p.click('#share');await p.click('[data-act=import]');
+      if(i){
+        await p.waitForSelector('#immKnown');
+        assert(!await p.isChecked('#immKnown'));
+        assert.equal(await p.innerText('#fly .deliver'),'Schließen');
+        await p.check('#immKnown');
+      }
+      await p.click('[data-act=transfer]');
       await p.waitForSelector('#deliveryToast.success');
       await p.mouse.move(330,310);
       assert.equal(await p.innerText('.deliveryHeadline'),i?'2 Fotos bereits in Immich':'2 Fotos an Immich übertragen');
@@ -3411,6 +3419,11 @@ test('Single photo export, Immich history and tags without changing the selectio
       assert(!await p.isVisible(badge));
       await right('#photo');
       await p.click('#fly [data-act=import]');
+      await p.waitForSelector('#immRevision');
+      assert(await p.isDisabled('#fly .deliver'));
+      assert.equal(await p.locator('#fly .previews img.revised').count(),1);
+      assert.match(await p.innerText('.revisionNames'),/3\.jpg/);
+      await p.selectOption('#immRevision','copy');
       await p.waitForSelector('#fly .deliver:enabled');
       assert.equal(await p.innerText('#fly .deliver'),'Jetzt importieren');
       await confirm();
@@ -3467,6 +3480,179 @@ test('Single photo export, Immich history and tags without changing the selectio
       await p.click('[data-act=disconnect]');
       await p.waitForSelector('[data-act=disconnect]',{state:'detached'});
       assert.equal(await p.locator('#strip .immichBadge').count(),0);
+    },root);
+  }finally{api.close();api.closeAllConnections()}
+});
+
+test('Compact tiles keep aspect ratios, tool access and crop guides in sync',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/compact-'));
+  fs.cpSync('entwurf/fotos',path.join(root,'Fotos'),{recursive:true});
+  await run('compact',async page=>{
+    await page.setViewportSize({width:640,height:800});
+    await page.click('#welcome [data-act=open]');
+    await page.click('#grid [data-go="1"]');
+    await page.waitForSelector('#picture:visible');
+    await page.click('[data-tab=crop]');
+    await page.waitForSelector('#guides:visible');
+    // Even the grain fast path and pending renders must hide the grid immediately.
+    await page.evaluate(()=>{painting=true;changeTab('tones')});
+    assert(await page.isHidden('#guides'));
+    await page.evaluate(()=>{painting=false;return paint()});
+    await page.click('[data-tab=crop]');
+    await page.click('[data-mode=looks]');
+    assert(await page.isHidden('#guides'));
+    for(const [width,height] of [[540,620],[640,820],[760,980],[820,1000],[935,790]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>$('#picture').clientWidth<=$('#stage').clientWidth&&$('#picture').clientHeight<=$('#stage').clientHeight);
+      const state=await page.evaluate(()=>{
+        const box=q=>$(q).getBoundingClientRect(),dock=box('#right'),image=box('#picture');
+        return [document.body.scrollWidth<=innerWidth,box('#stage').right<=dock.left,
+          dock.bottom<=box('#film').top+1,box('#strip').width>=300,
+          box('nav').right<=box('#editActions').left,box('#share').right<=box('#windowBar').left||box('#share').top>=box('#windowBar').bottom,
+          Math.abs(image.width-image.height*frame.width/frame.height)<2,box('#shot').top>=box('#strip .active').bottom];
+      });
+      assert(state.every(Boolean),JSON.stringify({width,state}));
+      if(width===820)await shots(page,'Kachel');
+    }
+    await page.click('#toggleDock');
+    assert(await page.isHidden('#right'));
+    await page.waitForFunction(()=>$('#stage').clientWidth>800);
+    await page.click('#libraryButton');
+    assert(await page.isVisible('#left'));
+    await page.click('[data-mode=edit]');
+    assert(await page.isVisible('#right'));
+    await page.setViewportSize({width:1280,height:850});
+    assert(await page.isHidden('#toggleDock'));
+  },root);
+});
+
+test('Immich revisions / only the three changed versions out of twenty selected photos',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/repeat-'));
+  const dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  for(let i=0;i<20;i++){
+    const bytes=fs.readFileSync('entwurf/fotos/'+i%8+'.jpg');
+    fs.writeFileSync(path.join(dir,i+'.jpg'),Buffer.concat([bytes,Buffer.from([i])]));
+  }
+  const {api,seen}=await mockImmich(root);
+  const uploads=()=>seen.filter(([,url])=>url==='/api/assets').length;
+  try{
+    await run('repeat',async page=>{
+      await page.click('#welcome [data-act=open]');
+      await page.click('header [data-act=settings]');
+      await page.fill('#address','http://127.0.0.1:'+api.address().port);
+      await page.fill('#secret','fixture-pico');await page.check('#http');
+      await page.click('#credentials .primary');await page.waitForSelector('dialog',{state:'hidden'});
+      const open=async()=>{await page.click('#share');await page.click('#fly [data-act=import]')};
+      const send=async()=>{
+        await page.click('#fly [data-act=transfer]');
+        await page.waitForSelector('#deliveryToast.success',{timeout:20000});
+        await closeNotice(page);
+      };
+      await page.click('#grid [data-go="0"]');
+      await page.evaluate(()=>{for(const f of project.photos)f.flag=1;adjust({ev:10})});
+      await open();await send();assert.equal(uploads(),20);
+      await page.evaluate(()=>adjust({ev:30}));
+      for(const ev of [40,50]){
+        await page.keyboard.press('ArrowRight');
+        await page.waitForFunction(()=>!!currentImage);
+        await page.evaluate(value=>adjust({ev:value}),ev);
+      }
+      await open();await page.waitForSelector('#immKnown');
+      assert(!await page.isChecked('#immKnown'));
+      assert.equal(await page.inputValue('#immRevision'),'copy');
+      assert.equal(await page.locator('.previews img:visible').count(),3);
+      assert.equal(await page.locator('.previews img.revised').count(),3);
+      assert.match(await page.innerText('.revisionCheck'),/17 Fotos/);
+      assert.equal(await page.innerText('#exportCount'),'3 von 20 Fotos zum Upload');
+      assert.equal(await page.innerText('#fly .deliver'),'3 Fotos importieren');
+      await shots(page,'Immich-Drei-von-zwanzig');
+      await send();assert.equal(uploads(),23);
+      await open();await page.waitForSelector('#immKnown');
+      assert.equal(await page.innerText('#fly .deliver'),'Schließen');
+      assert.equal(await page.locator('.previews img:visible').count(),0);
+      await page.click('#fly .deliver');
+      assert.equal(await page.evaluate(()=>selected().length),20);
+      assert.equal(uploads(),23);
+    },root);
+  }finally{api.close();api.closeAllConnections()}
+});
+
+test('Immich revisions / earlier export, external original, mixed selection and stack retry',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/versions-'));
+  const dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  const sum=i=>createHash('sha1').update(fs.readFileSync(path.join(dir,i+'.jpg'))).digest('base64');
+  for(let i=0;i<3;i++)fs.copyFileSync('entwurf/fotos/'+i+'.jpg',path.join(dir,i+'.jpg'));
+  const stacks=[],checks=[],uploads=[];
+  let fail=true;
+  const api=createServer(async(req,res)=>{
+    const data=[];for await(const chunk of req)data.push(chunk);
+    const bytes=Buffer.concat(data);
+    const json=o=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(o))};
+    switch(req.url){
+      case '/api/server/version':return json({major:3});
+      case '/api/api-keys/me':return json({id:'revisions-'+path.basename(root),permissions:['asset.upload','asset.read','stack.create']});
+      case '/api/assets':uploads.push(bytes.length);return json({id:'sent'+uploads.length,status:'created'});
+      case '/api/assets/sent1':return json({id:'sent1',checksum:sum(0)});
+      case '/api/assets/other':return json({id:'other',checksum:sum(1)});
+      case '/api/assets/sent3':return json({id:'sent3',stack:null});
+      case '/api/assets/bulk-upload-check':{
+        const {assets}=JSON.parse(bytes);checks.push(assets);
+        return json({results:assets.map(a=>a.checksum===sum(1)?
+          {id:a.id,action:'reject',reason:'duplicate',assetId:'other',isTrashed:false}:{id:a.id,action:'accept'})});
+      }
+      case '/api/stacks':{
+        const {assetIds}=JSON.parse(bytes);stacks.push(assetIds);
+        if(fail){fail=false;res.statusCode=500;return json({message:'retry'})}
+        return json({primaryAssetId:assetIds[0]});
+      }
+      default:res.statusCode=404;return json({});
+    }
+  });
+  await new Promise(resolve=>api.listen(0,'127.0.0.1',resolve));
+  try{
+    await run('revisions',async page=>{
+      await page.click('#welcome [data-act=open]');
+      await page.click('header [data-act=settings]');
+      await page.fill('#address','http://127.0.0.1:'+api.address().port);
+      await page.fill('#secret','fixture-pico');await page.check('#http');
+      await page.click('#credentials .primary');await page.waitForSelector('dialog',{state:'hidden'});
+      const open=async()=>{await page.click('#share');await page.click('#fly [data-act=import]')};
+      const transfer=async(failed=false)=>{
+        await page.click('#fly [data-act=transfer]');
+        await page.waitForSelector(failed?'#deliveryToast.attention':'#deliveryToast.success');
+        await closeNotice(page);
+      };
+      await page.click('#grid [data-go="0"]');await page.keyboard.press('a');
+      await open();await transfer();
+      await page.evaluate(()=>adjust({ev:25}));
+      await page.keyboard.press('ArrowRight');await page.keyboard.press('a');
+      await page.evaluate(()=>adjust({ev:35}));
+      await page.keyboard.press('ArrowRight');await page.keyboard.press('a');
+      await open();
+      await page.waitForSelector('#immRevision');
+      assert.equal(checks.length,0);
+      assert.equal(await page.innerText('.revisionNames'),'0.jpg');
+      await page.click('#fly .deliveryInfo .outline');
+      await page.waitForSelector('.previews img.revised:nth-child(2)');
+      assert.deepEqual(checks,[[{id:'0',checksum:sum(1)},{id:'1',checksum:sum(2)}]]);
+      assert.equal(await page.locator('.previews img.revised').count(),2);
+      assert.equal(await page.inputValue('#immRevision'),'version');
+      await page.uncheck('#immNew');
+      assert.equal(await page.locator('.previews img:visible').count(),2);
+      await page.check('#immNew');
+      await page.selectOption('#immRevision','skip');
+      await transfer();assert.equal(uploads.length,2);assert.equal(stacks.length,0);
+      await open();await page.selectOption('#immRevision','version');
+      await shots(page,'Immich-Versionen');
+      await transfer(true);
+      assert.deepEqual(stacks,[['sent3','sent1'],['sent4','other']]);
+      await open();await page.waitForSelector('#immRevision');
+      assert.equal(await page.innerText('.revisionNames'),'0.jpg');
+      await page.selectOption('#immRevision','version');await transfer();
+      assert.deepEqual(stacks[2],['sent3','sent1']);
+      assert.equal(uploads.length,4);
     },root);
   }finally{api.close();api.closeAllConnections()}
 });

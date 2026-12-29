@@ -3382,7 +3382,7 @@ dependencies = [
 
 [[package]]
 name = "pico"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3403,6 +3403,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.10.9",
  "tauri",
  "tauri-build",

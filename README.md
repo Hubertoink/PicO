@@ -25,6 +25,20 @@ Alternativ kannst du die Datei mit `chmod +x PicO-x86_64.AppImage` ausführbar m
 
 </details>
 
+### Schmale Fenster und Grafikdiagnose unter Linux
+
+PicO lässt sich bis auf 540 Pixel Breite verkleinern. Bei schmalen Kacheln liegen die Bildinformationen unter dem Filmstreifen. Über das Seitenleistensymbol oben kannst du die Werkzeuge ausblenden, um mehr Platz für das Bild zu bekommen.
+
+Falls Omarchy beim Start einen Absturz von `WebKitWebProcess` meldet, beende PicO vollständig. Zum Vergleich kannst du im App-Menü die Zusatzaktion **Mit Software-Rendering starten** verwenden, sofern dein Launcher sie anzeigt. Alternativ funktioniert nach der Installation folgender einmaliger Start im Terminal.
+
+```bash
+WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 ~/.local/opt/pico/PicO.AppImage
+```
+
+Diese Einstellungen gelten nur für diesen Start. Falls die Meldung damit ausbleibt, ist der Grafikpfad ein möglicher Auslöser. Die Signalnummer allein verrät die Ursache nicht.
+
+Mit `coredumpctl --no-pager info PID` kannst du gezielt den Absturz aus der Meldung prüfen. Ersetze `PID` durch die dort angezeigte Prozessnummer. Kontrolliere Zeitpunkt und Pfad, da auch andere Apps WebKit verwenden. Für einen Fehlerbericht helfen die ersten Zeilen ab `Stack trace` und die Terminalmeldungen beim normalen Start mit `~/.local/opt/pico/PicO.AppImage`. Persönliche Pfade kannst du schwärzen.
+
 ## Neue Fotos von der Kamera
 
 1. Schließe die Kamera mit einem Datenkabel an und schalte sie für die Bildübertragung ein. Klicke beim Start auf **Kamera** oder auf dem Arbeitstisch links auf **Kamera abgleichen**.
@@ -125,7 +139,7 @@ Im selben Menü findest du weitere Aktionen.
 - **Teilen …** öffnet unter Windows das Teilen-Menü und unter Linux die App-Auswahl. Du entscheidest, an welche App du die Datei übergibst. PicO verwendet die gleichen Einstellungen wie beim Export und entfernt die temporären Kopien beim Beenden. Unbearbeitete Originale können Standortdaten enthalten.
 - **Bild entfernen …** zeigt eine Vorschau und den Namen des angeklickten Fotos. Erst mit **In den Papierkorb** verschiebst du die lokale Datei und entfernst ihre Bearbeitungen aus PicO. Bei einer Originaldatei weist PicO ausdrücklich darauf hin. Fotos auf der Kamera und in Immich bleiben erhalten.
 
-Der Exportbutton oben rechts gilt weiterhin für die gesamte Auswahl. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
+Der Exportbutton oben rechts öffnet die aktuelle Auswahl. Die Übertragung an Immich startet erst nach deiner Bestätigung. Für den lokalen Download wählst du einen Zielordner.
 
 Über dem Foto zoomt **Strg + Mausrad** zum Mauszeiger. Halte die **mittlere Maustaste** gedrückt und ziehe das Foto, um die Ansicht zu verschieben. Das funktioniert auch bei aktivem Pinsel, Radierer und Zuschnitt. Beim Loslassen kannst du direkt weiterarbeiten. **Einpassen** im Zoommenü zentriert das Foto wieder. Unter Linux und Omarchy kannst du zum Zoomen auch zwei Finger auf dem Touchpad auseinander- oder zusammenziehen. Die Bedienelemente behalten ihre Größe. Die Ansicht ist unabhängig vom gespeicherten Zuschnitt.
 
@@ -303,9 +317,15 @@ Für die AMD-NPU enthält PicO drei INT8-Modelle mit fester Eingabegröße. Die 
 
 ## Rückmeldung zum Export
 
-Bei einem einzelnen Foto zeigt PicO schon vor der Bestätigung an, ob du genau diese Fassung bereits an Immich übertragen hast. Mit **Nur Tags ergänzen** kannst du bei Bedarf fehlende Tags nachtragen. Bei mehreren Fotos überspringt PicO bekannte Fassungen automatisch und nennt sie im Ergebnis.
+Wenn du von 20 bereits übertragenen Fotos drei bearbeitest, kannst du alle 20 im Ordner markiert lassen. Beim nächsten Immich-Export zeigt PicO die drei Änderungen mit Bild und Dateinamen. Die übrigen 17 sind für diesen Export abgewählt. Wenn auch neue Fotos in der Auswahl sind, kannst du diese als Gruppe ausschließen.
 
-PicO vergleicht die Prüfsumme der fertigen Datei mit dem lokalen Übertragungsprotokoll für diese Serveradresse und diesen API-Schlüssel. Umbenennen allein ändert die Prüfsumme nicht. Eine andere Bearbeitung oder JPEG-Qualität kann eine neue Datei ergeben. Die Vorabprüfung erfasst nur hier protokollierte Übertragungen. Sie fragt den aktuellen Bestand auf dem Server nicht ab.
+Mit **Als Hauptbild stapeln** wird die neue Fassung zum Titelbild und die bisherige bleibt im Stapel. PicO schlägt diese Option bei mehreren Fotos vor, wenn die Verbindung die Rechte `asset.read` und `stack.create` bestätigt hat. Mit **Separat hochladen** bleibt das frühere Foto selbstständig. Mit **Überspringen** nimmst du die Änderungen aus dem Export. Keine dieser Optionen löscht frühere Fassungen.
+
+Identische Fassungen werden auch bei erneuter Auswahl nur geprüft. Dabei kannst du fehlende Tags ergänzen. Für ein einzelnes Foto gibt es dafür **Nur Tags ergänzen**.
+
+PicO vergleicht die Prüfsumme der fertigen Datei mit dem lokalen Übertragungsprotokoll für diese Serveradresse und diesen API-Schlüssel. Umbenennen allein ändert die Prüfsumme nicht. Eine andere Bearbeitung oder JPEG-Qualität kann eine neue Datei ergeben. Der Verlauf kann veraltet sein, wenn du Fotos in Immich gelöscht hast.
+
+Über **Originale in Immich suchen** kannst du bei unbekannten Fotos zusätzlich den Server fragen. PicO sendet dafür nur Prüfsummen der Originaldateien und laufende Nummern an `/api/assets/bulk-upload-check`. Gefundene Originale merkt sich PicO für diese Verbindung. War nur eine frühere Bearbeitung auf dem Server und fehlt die lokale Zuordnung, lässt sie sich über das Original allein nicht erkennen.
 
 Bei lokalem Export und Immich erscheint rechts unten eine kurze Meldung. Öffne **Details** für Ziel und Ergebnis je Foto. Die Meldung bleibt bei Fehlern und angehaltenen Übertragungen stehen. Bei Erfolg verschwindet sie nach fünf Sekunden. Die Zeit pausiert, solange du die Maus darüber hältst, mit der Tastatur in der Meldung navigierst oder die Details geöffnet hast. **Esc** oder das **X** schließt sie sofort. Die Animation berücksichtigt die Einstellung für reduzierte Bewegung.
 

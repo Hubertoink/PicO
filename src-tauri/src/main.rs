@@ -249,13 +249,22 @@ async fn immich_badge(
 async fn immich_status(
     data: Data<'_>,
     id: String,
-    edit: Edit,
+    edit: serde_json::Value,
     account: String,
-    quality: Option<u8>,
-) -> Cmd<Option<Vec<String>>> {
+    quality: u8,
+) -> Cmd<serde_json::Value> {
     let lib = data.inner().clone();
-    let out = render_delivery(lib.clone(), id, edit, quality, Some(false), false, None).await?;
-    worker(move || immich::confirmed_tags(&lib, &account, &out)).await
+    let permit = lib
+        .slots
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| e.to_string())?;
+    worker(move || {
+        let _permit = permit;
+        immich::history::status(&lib, &account, &id, edit, quality)
+    })
+    .await
 }
 #[tauri::command]
 async fn deliver(
@@ -273,6 +282,7 @@ async fn deliver(
     hardware: Option<upscale::Device>,
     progress: Option<tauri::ipc::JavaScriptChannelId>,
     version: Option<bool>,
+    stack_on: Option<String>,
     albums: Option<bool>,
     source_tags: Option<bool>,
 ) -> Cmd<String> {
@@ -291,16 +301,16 @@ async fn deliver(
         if a != &s.account {
             return Err("Immich-Konto geändert".into());
         }
-        if version.unwrap_or(false)
-            && !edit.changed()
-            && data.upscale_factor(&id).map_err(explain)?.is_none()
-        {
-            return Err("Bitte zuerst das Foto bearbeiten.".into());
-        }
+    }
+    if version.unwrap_or(false)
+        && !edit.changed()
+        && data.upscale_factor(&id).map_err(explain)?.is_none()
+    {
+        return Err("Bitte zuerst das Foto bearbeiten.".into());
     }
     let out = render_delivery(
         data.inner().clone(),
-        id,
+        id.clone(),
         edit,
         quality,
         suffix,
@@ -311,10 +321,23 @@ async fn deliver(
     if let Some(key) = account {
         ensure_tags(&tags).map_err(explain)?;
         if version.unwrap_or(false) {
-            let src = source.ok_or("Kein Immich-Original")?;
+            let local_id = source.is_none().then_some(id.as_str());
+            let src = if let Some(src) = source {
+                immich::history::Anchor {
+                    account: src.account,
+                    asset: src.photo.asset,
+                    checksum: src.photo.checksum,
+                }
+            } else {
+                immich::history::anchor(&data, &key, &id)
+                    .map_err(explain)?
+                    .filter(|s| Some(&s.asset) == stack_on.as_ref())
+                    .ok_or("Immich-Zuordnung geändert. Bitte erneut prüfen.")?
+            };
             return immich::browse::save_version(
                 &data,
                 src,
+                local_id,
                 out,
                 tags,
                 albums.unwrap_or(false),
@@ -323,7 +346,7 @@ async fn deliver(
             .await
             .map_err(explain);
         }
-        immich::send(&data, out, tags, &key, tags_only.unwrap_or(false))
+        immich::send(&data, &id, out, tags, &key, tags_only.unwrap_or(false))
             .await
             .map_err(explain)
     } else {
@@ -397,6 +420,23 @@ fn main() {
         }
         return;
     }
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    let context = {
+        // Hyprland can scale the entire surface if a tile is narrower than
+        // the size advertised to GTK. Allow the compact layout to reflow.
+        let mut context = context;
+        if let Some(window) = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|w| w.label == "main")
+        {
+            window.min_width = Some(540.0);
+        }
+        context
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(grade::Analysis::default())
@@ -464,6 +504,7 @@ fn main() {
             immich::browse::immich_workspace,
             immich::browse::immich_cache,
             immich_status,
+            immich::history::immich_originals,
             immich_badge,
             deliver,
             rename::rename_photo,
@@ -480,7 +521,7 @@ fn main() {
             retouch::retouch_accept,
             retouch::retouch_discard
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("PicO konnte nicht gestartet werden")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {

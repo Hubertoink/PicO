@@ -34,6 +34,11 @@ Icon=$id
 Terminal=false
 Categories=Graphics;Photography;
 StartupNotify=true
+Actions=SoftwareRendering;
+
+[Desktop Action SoftwareRendering]
+Name=Mit Software-Rendering starten
+Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 "$dest/PicO.AppImage"
 DESKTOP
 echo "PicO ist im App-Menü verfügbar. Die Datei liegt unter $dest/PicO.AppImage."
 if [[ ! -x /usr/bin/gphoto2 ]]; then

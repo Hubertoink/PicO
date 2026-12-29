@@ -86,3 +86,9 @@ dialog:has(#immBrowser) h2{display:flex;align-items:center;gap:11px}
 #fly .immSave{display:grid;gap:8px;margin:10px 0 4px}
 #fly .immSave select{width:100%;padding:8px;font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--thin);border-radius:7px}
 #fly .immSave p{margin:0}
+#fly .previews img.revised{outline:2px solid var(--accent);outline-offset:-2px}
+#fly .previews img{flex:none}
+#fly .revisionCheck .opt{margin-top:10px}
+#fly .revisionCheck .immSave{padding:10px;border-radius:10px;background:var(--tint);font-size:12px}
+#fly .revisionNames{max-height:76px;overflow:auto;line-height:1.55;overflow-wrap:anywhere;scrollbar-width:thin}
+#fly .deliveryInfo .outline{font-size:12px;padding:8px;margin:6px 0}

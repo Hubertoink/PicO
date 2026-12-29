@@ -1,0 +1,50 @@
+/* A half-screen tile can be considerably narrower than the normal editor. */
+#toggleDock{display:none}
+@media(max-width:947px){
+  :root{--edge:10px;--deskTop:58px;--film:clamp(115px,14vh,146px)}
+  body:not(.start) header{grid-template-columns:minmax(0,1fr) auto auto}
+  header nav button[data-mode],body.editing header nav button{width:38px}
+  header .topActions{margin-right:108px}
+  #toggleDock{display:inline-flex}
+  #toggleDock[aria-expanded=true]{color:var(--accent)}
+  #canvasArea{grid-template-columns:minmax(0,1fr)}
+  #right,#right.looksPanel:has(#looks){top:4px;bottom:var(--film);max-height:calc(100% - var(--film) - 4px)}
+  #right:not(.looksPanel){bottom:auto}
+  body.dockHidden #layout:not(.wide) #right{display:none}
+  body.dockHidden #stage{margin-right:var(--edge)}
+  /* Free the full width for thumbnails. Keep metadata and the A/X buttons
+     on their own row, below the strip and outside the tool panel. */
+  #film{padding:0 var(--edge) 44px;--thumb:calc(var(--film) - 52px)}
+  #strip .tile{width:var(--thumb)}
+  #count{bottom:calc(50% + 24px + var(--thumb) * .35)}
+  #shot{inset:auto var(--edge) 4px;width:auto;transform:none;display:flex;align-items:center;justify-content:space-between}
+  #shotInfo{min-width:0;gap:1px}
+  .shotKeys{margin-right:5px}
+  #layout.wide{gap:10px;grid-template-columns:198px minmax(0,1fr)}
+  #overview .bar{margin:4px 5px 12px;gap:8px;flex-wrap:wrap}
+  #overview h1{font-size:16px;flex:1 1 130px}
+  #overview input{width:150px;flex:1 1 140px}
+  #grid{padding-inline:5px;gap:14px 10px;grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}
+  body.start #welcome{width:92vw;grid-template-columns:minmax(225px,40%) minmax(0,1fr);gap:4%}
+  #welcome figcaption{flex-wrap:wrap;gap:4px}
+  body.upscaling #film{padding:0 var(--edge)}
+  body.upscaling #film>button,body.upscaling #strip{display:none}
+}
+@media(max-width:799px){
+  body.editing header,body.upscaling header{
+    height:86px;grid-template-columns:auto minmax(0,1fr);grid-template-rows:36px 44px;gap:2px 6px
+  }
+  body.editing .brand,body.upscaling .brand{grid-column:1/-1;margin-right:108px}
+  body.editing #nameButton,body.upscaling #nameButton{max-width:calc(100% - 90px)}
+  body.editing header .topActions,body.upscaling header .topActions{margin-right:0}
+  header nav button[data-mode],body.editing header nav button{width:36px;height:32px}
+  #right.looksPanel #looks{min-height:54px}
+  #right.looksPanel #fineControls{min-height:68px}
+  body.start #welcome{grid-template-columns:minmax(0,1fr);gap:14px;align-content:center}
+  #welcome article{padding:0}
+  #welcome p{max-width:none;margin-bottom:16px}
+  #welcome figure{grid-row:1}
+  #welcome img{height:clamp(140px,34vh,360px)}
+  #welcome .startSources .primary{flex-basis:auto}
+  #welcome h1{font-size:30px}
+}

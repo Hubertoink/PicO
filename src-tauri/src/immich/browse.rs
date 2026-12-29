@@ -13,14 +13,14 @@ fn active(lib: &Library, account: &str) -> Result<Server> {
         .filter(|s| s.account == account)
         .context("Bitte das ursprüngliche Immich-Konto verbinden.")
 }
-fn connection(lib: &Library, account: &str) -> Result<(Server, Client)> {
+pub(super) fn connection(lib: &Library, account: &str) -> Result<(Server, Client)> {
     let s = active(lib, account)?;
     let token = entry(account)?
         .get_password()
         .context("Immich-Schlüssel fehlt. Bitte erneut verbinden.")?;
     Ok((s, client(&token)?))
 }
-fn valid(key: &str) -> bool {
+pub(super) fn valid(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= 100
         && key
@@ -539,7 +539,8 @@ fn register(lib: &Library, account: String, mut photos: Vec<Photo>) -> Result<Va
 // or fold an unrelated, deduplicated upload into a user's stack.
 pub async fn save_version(
     lib: &Library,
-    src: Source,
+    src: history::Anchor,
+    local_id: Option<&str>,
     out: Output,
     mut tags: Vec<String>,
     albums: bool,
@@ -547,12 +548,14 @@ pub async fn save_version(
 ) -> Result<String> {
     let (s, c) = connection(lib, &src.account)?;
     let base = &s.base;
-    let asset = &src.photo.asset;
+    let asset = &src.asset;
+    ensure!(valid(asset), "Ungültige Bild-ID");
     let original = answer(c.get(format!("{base}/assets/{asset}"))).await?;
     ensure!(
         original["id"] == *asset
             && original["isTrashed"] != true
-            && (src.photo.checksum.is_empty() || original["checksum"] == src.photo.checksum),
+            && original["isOffline"] != true
+            && (src.checksum.is_empty() || original["checksum"] == src.checksum),
         "Das Immich-Original hat sich geändert. Bitte neu auswählen."
     );
     let caps = answer(c.get(format!("{base}/api-keys/me"))).await?;
@@ -616,6 +619,12 @@ pub async fn save_version(
         "INSERT OR REPLACE INTO immich_versions VALUES(?1,?2,?3,?4)",
         params![src.account, asset, digest, target],
     )?;
+    if let Some(id) = local_id {
+        lib.db.lock().unwrap().execute(
+            "UPDATE immich_links SET pending=?3 WHERE account=?1 AND id=?2",
+            params![src.account, id, digest],
+        )?;
+    }
     let primary = original["stack"]["primaryAssetId"]
         .as_str()
         .unwrap_or(asset);
@@ -653,6 +662,9 @@ pub async fn save_version(
     }
     if !tags.is_empty() {
         super::attach_tags(lib, &s, &c, &digest, &target, tags).await?;
+    }
+    if let Some(id) = local_id {
+        history::clear_pending(lib, &src.account, id, &digest)?;
     }
     Ok(if primary == target {
         "schon als Hauptbild gespeichert"

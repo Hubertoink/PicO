@@ -315,6 +315,7 @@ function contents(key){
   return rawNote+ui[key].slice(1).map(slider).join('');
 }
 function panel(){
+  syncCropGuides();
   if(mode()!=='looks')lookShelf.hide();
   if(mode()!=='edit'||group!=='overlays'||addOverlayTo!==p.e)addOverlayTo=null;
   discardRetouch();
@@ -832,7 +833,12 @@ function fit(){
   positionLayerBox();
 }
 let painting=false,pending=false,fullPreview=null,editRevision=0;
+function syncCropGuides(){
+  $('#guides').hidden=mode()!=='edit'||group!=='crop'||compare||!!mutedTool||!currentImage;
+}
 async function paint(){
+  // Tool visibility must not wait for a render or a cached grain frame.
+  syncCropGuides();
   cancelAnimationFrame(paintRequest);
   if(!currentImage||$('#canvasArea').hidden)return;
   if(compare||mutedTool)$('#layerBox').hidden=true;
@@ -880,7 +886,6 @@ async function paint(){
     $('#before').textContent=omit?'Ohne '+toolName(omit):review?'Vorher':'Original';
     $('#before').hidden=!compare&&!omit;
     $('[data-act="compare"]').setAttribute('aria-pressed',compare);
-    $('#guides').hidden=group!=='crop'||compare||!!omit||mode()!=='edit';
     setFrame(f,original?null:edit,review,grain,baseKey);
     fit();overlay();
   }catch(err){
@@ -1081,14 +1086,18 @@ function thumbList(files){
 let cancelled=false;
 async function transfer(){
   if(busy||!delivery)return;
-  const {files,local,tagsOnly}=delivery,account=local?null:server.account;
+  const {local,tagsOnly,matches,duplicates}=delivery,account=local?null:server.account;
+  const revision=$('#immRevision')?.value;
+  if(matches?.size&&!revision)return;
+  const files=delivery.queue||delivery.files;
+  if(!files.length)return;
   const tiff=local&&!!$('#exportTiff')?.checked;
   const factor=local?Number($('#exportScale')?.value):1;
   const upscale=factor>1?factor:null;
   const hardware=prefs().hardware;
-  const version=!local&&$('#immSaveMode')?.value==='version';
-  const albums=version&&!!$('#immAlbums')?.checked;
-  const sourceTags=version&&!!$('#immSourceTags')?.checked;
+  const remoteVersion=!local&&$('#immSaveMode')?.value==='version';
+  const albums=remoteVersion&&!!$('#immAlbums')?.checked;
+  const sourceTags=remoteVersion&&!!$('#immSourceTags')?.checked;
   const attach=tagsOnly||(!local&&!!$('#sendTags')?.checked);
   busy=true;cancelled=false;freezeWorkspace(true);fly.inert=true;
   try{
@@ -1114,7 +1123,9 @@ async function transfer(){
         bar.value=i+done/total;
       };
       try{
-        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly,tiff,upscale,hardware,progress,version,albums,sourceTags});
+        const stackOn=revision==='version'?matches.get(f):null;
+        const known=duplicates?.has(f);
+        const result=await invoke('deliver',{id:f.id,edit:engineEdit(f,f.e),tags:attach?f.tags:[],account,quality:prefs().quality,suffix:prefs().suffix,tagsOnly:tagsOnly||!!known,tiff,upscale,hardware,progress,version:remoteVersion||!!stackOn,stackOn,albums,sourceTags});
         rows.push({f,result,device:active,failed:false});
       }catch(e){
         if(cancelled&&upscale&&String(e)==='KI-Vergrößerung abgebrochen')break;

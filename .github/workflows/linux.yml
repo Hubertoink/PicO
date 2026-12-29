@@ -25,7 +25,7 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libssl-dev libdbus-1-dev librsvg2-dev libxdo-dev libwayland-dev patchelf libfuse2t64 xvfb xauth xdotool dbus-x11 sway grim python3-pil gphoto2
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libssl-dev libdbus-1-dev librsvg2-dev libxdo-dev libwayland-dev patchelf libfuse2t64 xvfb xauth xdotool dbus-x11 sway grim strace python3-pil gphoto2
           rustup update stable --no-self-update
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -47,6 +47,8 @@ jobs:
           bash -n scripts/install-omarchy.sh
           bash scripts/install-omarchy.sh dist/PicO-x86_64.AppImage
           test -s "$HOME/.local/share/applications/app.pico.fototisch.desktop"
+          # Expand $! and $pid in the shell that starts PicO.
+          # shellcheck disable=SC2016
           xvfb-run -a dbus-run-session -- bash -ec '
             export WEBKIT_DISABLE_DMABUF_RENDERER=1
             "$HOME/.local/opt/pico/PicO.AppImage" &
@@ -57,7 +59,12 @@ jobs:
             test -s "$HOME/.local/share/app.pico.fototisch/pico.sqlite3"
             kill "$pid" || true
           '
-      - name: Check that the welcome screen renders on native Wayland
+      - name: Check Wayland startup and shutdown with software rendering
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: timeout 90 dbus-run-session -- bash tests/wayland.sh
+      - name: Check Wayland startup and shutdown with default WebKit settings
         run: timeout 90 dbus-run-session -- bash tests/wayland.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

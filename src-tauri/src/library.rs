@@ -121,6 +121,19 @@ impl Library {
                 name TEXT NOT NULL,collection TEXT NOT NULL,data BLOB NOT NULL,thumb BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS deliveries(account TEXT NOT NULL,checksum TEXT NOT NULL,asset TEXT NOT NULL,tags TEXT NOT NULL,PRIMARY KEY(account,checksum));
             CREATE TABLE IF NOT EXISTS film_checksums(id TEXT PRIMARY KEY,recipe TEXT NOT NULL,checksum TEXT NOT NULL);")?;
+        // Recover links from the last known filmstrip checksums before edits replace them.
+        let migrated: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='immich_links')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !migrated {
+            db.execute_batch("BEGIN;
+                CREATE TABLE immich_links(account TEXT NOT NULL,id TEXT NOT NULL,asset TEXT NOT NULL,checksum TEXT NOT NULL,pending TEXT,PRIMARY KEY(account,id));
+                INSERT INTO immich_links(account,id,asset,checksum)
+                  SELECT d.account,f.id,d.asset,'' FROM film_checksums f JOIN deliveries d ON d.checksum=f.checksum;
+                COMMIT;")?;
+        }
         Ok(Self {
             raw_frame: Mutex::default(),
             remote_cache: crate::immich::browse::Cache::new(&cache)?,
@@ -360,7 +373,7 @@ impl Library {
             }
         }
     }
-    fn source(&self, id: &str) -> Result<(Vec<u8>, PathBuf, DateTime<Utc>)> {
+    pub(crate) fn source(&self, id: &str) -> Result<(Vec<u8>, PathBuf, DateTime<Utc>)> {
         ensure!(valid_id(id), "Ungültige Bildkennung");
         if let Some(src) = crate::immich::browse::lookup(self, id)? {
             return src.original(self);

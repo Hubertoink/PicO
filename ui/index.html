@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="presets.css">
 <link rel="stylesheet" href="immich.css">
 <link rel="stylesheet" href="omarchy.css">
+<link rel="stylesheet" href="kompakt.css">
 </head>
 <body class="booting">
 <div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
@@ -51,6 +52,9 @@
       <span class="line"></span>
       <button data-act="zoom" id="zoom" title="Zoom (Touchpad oder Strg + Mausrad)" aria-haspopup="true"><span id="zoomText"></span><span data-i="down"></span></button>
       <button data-act="fit" data-i="fit" title="Ganzes Bild einpassen"></button>
+      <button id="toggleDock" aria-controls="right" aria-expanded="true" title="Werkzeuge ausblenden" aria-label="Werkzeuge ausblenden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16"/></svg>
+      </button>
     </div>
     <button data-act="settings" data-i="gear" title="Einstellungen" disabled></button>
     <button id="share" data-act="share" data-i="share" title="Exportieren" aria-haspopup="true"></button>
