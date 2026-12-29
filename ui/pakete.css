@@ -42,7 +42,7 @@
 #placement summary:hover{color:white}
 #placement[open] summary svg{transform:rotate(180deg)}
 #placement p{font-size:11.5px}
-#placement .slider label{font-size:11.5px}
+#placement .slider .sliderLabel{font-size:11.5px}
 /* Keep the selection outside the rendered canvas, including for exports. */
 #layerBox{position:absolute;cursor:grab;touch-action:none;box-shadow:inset 0 0 0 1px #fffc,inset 0 0 0 2px #15151954;opacity:.76}
 #layerBox:hover,#layerBox.moving{opacity:1}

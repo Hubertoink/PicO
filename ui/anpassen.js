@@ -196,7 +196,7 @@ function reviewLook(job){
   $('#right').innerHTML='<div class="ptitle">KI-Vorschlag<button id="revise" title="Wunsch ändern">'+ic('left',16)+'Zurück</button></div>'+
     '<div class="proposed"><h3>'+esc(title)+'</h3><p class="reason">'+esc(advice.reason)+'</p>'+
     '<div class="gradeView"><button data-split="100">Vorher</button><button data-split="50">Vergleich</button><button data-split="0">Nachher</button></div>'+
-    '<label class="blend"><span>Stärke</span><output id="mixValue" for="gradeMix"></output><input id="gradeMix" type="range" min="0" max="100" value="100"></label>'+
+    '<div class="blend">'+sliderLabel('gradeMix','Stärke')+'<output id="mixValue" for="gradeMix"></output><input id="gradeMix" aria-labelledby="label-gradeMix" type="range" min="0" max="100" value="100"></div>'+
     '<div class="adjustmentList">'+(filter?'<label class="proposedValue filterRow"><input type="checkbox" checked id="useFilter"><span>Filter · '+esc(filter.name)+'</span><output id="filterAmount"></output></label>':'')+keys.map(k=>gradeRow(k,base,controls)).join('')+'</div>'+
     '<label class="saveGrade"><input id="keepGrade" type="checkbox">Als Preset speichern</label>'+
     '<input id="gradeTitle" aria-label="Name des Looks" hidden maxlength="50" value="'+esc(title)+'">'+

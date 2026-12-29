@@ -27,7 +27,7 @@ section:not(.edited) .toolEye,.fine:not(.tuned)~.toolEye,.activeLook:not(.change
 .slider .value{display:flex;align-items:center;gap:6px;height:18px}
 .value button{visibility:hidden;padding:3px;color:var(--changed)}
 .slider.edited .value button{visibility:visible}
-.slider.edited :is(output,label),#right button.rotated{color:var(--changed)}
+.slider.edited :is(output,.sliderLabel),#right button.rotated{color:var(--changed)}
 .slider.edited input::-webkit-slider-thumb{background:var(--changed)}
 .rateActions{display:flex;justify-self:end;align-items:center;gap:8px}
 .variantLabel{position:absolute;top:5px;left:6px;padding:3px 6px;font-size:10px;font-weight:650;color:#ffbe97;background:#1a110edb;border-radius:6px;pointer-events:none}

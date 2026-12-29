@@ -2,12 +2,13 @@
 
 // The workspace keeps one anchored menu open at a time.
 const fly=document.getElementById('fly');
-let flyAnchor,flyEdge;
+let flyAnchor,flyEdge,flyAnchorTop;
 let delivery=null;
 function hideMenu(restore=false){
   if(fly.hidden)return;
   const anchor=flyAnchor;
   anchor?.setAttribute('aria-expanded','false');
+  if(flyEdge==='slider')anchor?.removeAttribute('aria-describedby');
   fly.hidden=true;flyAnchor=null;delivery=null;fly.replaceChildren();
   if(restore&&anchor?.isConnected)anchor.focus({preventScroll:true});
 }
@@ -24,6 +25,7 @@ function hideFloating(){
 function placeMenu(){
   if(!flyAnchor?.isConnected){hideMenu();return}
   const a=flyAnchor.getBoundingClientRect();
+  flyAnchorTop=a.top;
   const width=fly.offsetWidth,height=fly.offsetHeight,margin=12;
   let left=a.right-width,top=a.bottom+9;
   if(typeof flyEdge==='object'){
@@ -37,6 +39,12 @@ function placeMenu(){
     const side=flyAnchor.closest('.sidebody').getBoundingClientRect();
     if(!a.width||a.bottom<=Math.max(list.top,side.top)||a.top>=Math.min(list.bottom,side.bottom)){hideMenu();return}
     left=a.right+8;top=a.top-5;
+  }
+  if(flyEdge==='slider'){
+    const row=flyAnchor.parentElement.getBoundingClientRect();
+    left=row.left;
+    top=row.bottom+4;
+    if(top+height>innerHeight-margin)top=row.top-height-4;
   }
   if(flyEdge==='left')left=a.left;
   if(flyEdge==='panel')left=$('#right').getBoundingClientRect().right-width-12;
@@ -67,7 +75,11 @@ function menuTitle(name,back=''){
 new ResizeObserver(()=>{if(!fly.hidden)placeMenu()}).observe(fly);
 window.addEventListener('resize',()=>{if(!fly.hidden)placeMenu()});
 document.addEventListener('scroll',ev=>{
-  if(!fly.hidden&&ev.target.contains?.(flyAnchor))placeMenu();
+  if(!fly.hidden&&ev.target.contains?.(flyAnchor)){
+    // A scroll queued before the click may arrive after the hint opens.
+    if(flyEdge==='slider'&&flyAnchor.getBoundingClientRect().top!==flyAnchorTop)hideMenu();
+    else placeMenu();
+  }
 },true);
 document.addEventListener('focusin',ev=>{
   if(!busy&&!fly.hidden&&!fly.contains(ev.target)&&!flyAnchor.contains(ev.target))hideMenu();

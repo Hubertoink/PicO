@@ -1013,6 +1013,51 @@ test('Twilight / mixed Neo kit, grading, export and restore',{skip:!process.env.
     assert.deepEqual(await values(p),[26,65,50,208,40,35]);
   },root);
 });
+test('Slider help / contextual hints, keyboard, dismissal and unchanged edits',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/slider-help-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/3.jpg',path.join(root,'Fotos','Foto.jpg'));
+  await run('sliderHelp',async page=>{
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    const ev=page.locator('#label-ev'),contrast=page.locator('#label-contrast');
+    const hint=page.getByRole('tooltip'),range=page.getByRole('slider',{name:'Belichtung',exact:true});
+    await page.waitForSelector('#picture:visible');
+    await range.waitFor();
+    await page.locator('#right .controls').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    assert.deepEqual(await page.evaluate(()=>[...presetRows().map(row=>row[0]),...lutKeys,...maskPrefixes.flatMap(k=>
+      [k,k+'_ev',k+'_sat',k+'_contrast',k+'_strength'])].filter(k=>!sliderHint(k))),[]);
+    const positions=()=>page.locator('#right .slider, #right input[type=range], #right .heading').evaluateAll(
+      nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+    const before=await positions();
+    await ev.click();
+    assert.match(await hint.innerText(),/heller oder dunkler/);
+    assert.equal(await ev.getAttribute('aria-expanded'),'true');
+    const box=await range.boundingBox(),popup=await hint.boundingBox();
+    assert(popup.y>box.y+box.height);
+    assert.deepEqual(await positions(),before);
+    await ev.click();
+    assert(await hint.isHidden());
+    assert.deepEqual(await positions(),before);
+    await contrast.press('Space');
+    assert.match(await hint.innerText(),/Hell und Dunkel/);
+    await page.keyboard.press('Escape');
+    assert(await hint.isHidden());
+    assert(await contrast.evaluate(el=>document.activeElement===el));
+    assert.equal(await contrast.getAttribute('aria-expanded'),'false');
+    await ev.press('Enter');
+    assert(await hint.isVisible());
+    await page.click('#hist');
+    assert(await hint.isHidden());
+    assert.equal(await range.inputValue(),'0');
+    assert.equal(await page.inputValue('#control-contrast'),'0');
+    assert.equal(await page.evaluate(()=>historyOf(p).past.length),0);
+    await page.click('[data-group=zones]');
+    await page.click('#label-zones_mids');
+    assert.match(await hint.innerText(),/Mitteltöne/);
+    await page.locator('#right').evaluate(el=>el.scrollTop=el.scrollTop?0:el.scrollHeight);
+    await hint.waitFor({state:'hidden'});
+  },root);
+});
 test('Slider reset / stable panel, single value, group and reduced motion',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/slider-reset-'));
   fs.mkdirSync(path.join(root,'Fotos'));
@@ -1556,6 +1601,83 @@ test('Middle mouse / move the view without changing tools, mask, crop or history
     await page.mouse.down({button:'middle'});await page.mouse.move(10,10);
     await page.mouse.up({button:'middle'});
     assert(await page.evaluate(()=>!drag&&!stroke&&p.e.mask.length===2&&paintMode==='erase'));
+  },root);
+});
+
+test('Film grain / native reference, zoom, panning, detail swap and comparison',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/grain-')),dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  await run('filmGrain',async page=>{
+    const data=await page.evaluate(()=>{
+      const c=surface(3840,2560),ctx=c.getContext('2d');
+      ctx.fillStyle='#808080';ctx.fillRect(0,0,c.width,c.height);
+      return c.toDataURL('image/jpeg',1).split(',')[1];
+    });
+    fs.writeFileSync(path.join(dir,'Grau.jpg'),Buffer.from(data,'base64'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');
+    await page.evaluate(()=>{
+      window.sampleGrain=()=>{
+        fit();
+        const c=$('#grainView'),ctx=surface(128,128).getContext('2d');
+        const x=Math.round((parseFloat(c.style.left)||0)*devicePixelRatio);
+        const y=Math.round((parseFloat(c.style.top)||0)*devicePixelRatio);
+        ctx.drawImage(c,1856-x,1216-y,128,128,0,0,128,128);
+        return ctx.getImageData(0,0,128,128).data.filter((_,i)=>i%4===0);
+      };
+      adjust({grain:75,grain_size:50,grain_roughness:35});
+      magnify=frame.oneToOne;
+      window.initialGrain=sampleGrain();
+    });
+    await page.waitForSelector('#grainView:visible');
+    await page.waitForFunction(()=>$('#detailPhoto')?.naturalWidth===3840);
+    const result=await page.evaluate(async()=>{
+      const delta=(a,b)=>a.reduce((s,n,i)=>s+Math.abs(n-b[i]),0)/a.length;
+      const ref=await getImage(p,8192,p.e),ctx=surface(128,128).getContext('2d');
+      ctx.drawImage(ref,1856,1216,128,128,0,0,128,128);
+      const native=ctx.getImageData(0,0,128,128).data.filter((_,i)=>i%4===0);
+      const base=sampleGrain();
+      offset={x:65,y:-38};
+      const shifted=sampleGrain();
+      magnify*=1.38;fit();
+      magnify=frame.oneToOne;offset={x:0,y:0};
+      const restored=sampleGrain();
+      return {native:delta(base,native),swap:delta(base,initialGrain),pan:delta(base,shifted),
+        zoom:delta(base,restored),contrast:base.reduce((s,n)=>s+Math.abs(n-128),0)/base.length};
+    });
+    assert(result.contrast>6&&result.native<3&&result.swap<2&&result.pan<.2&&result.zoom<.2,JSON.stringify(result));
+    const zoom=await page.evaluate(()=>{
+      const detail=$('#detailPhoto');
+      adjust({grain_size:0,grain_roughness:0});
+      const changed=sampleGrain().some((n,i)=>n!==initialGrain[i]);
+      const retained=detail===$('#detailPhoto');
+      // Fractional scales either side of 50% must not wash out fine grain.
+      const strengths=[.48,.5,.52].map(scale=>{
+        magnify=frame.oneToOne*scale;fit();
+        const ctx=surface(180,180).getContext('2d');
+        ctx.drawImage($('#grainView'),20,20,180,180,0,0,180,180);
+        const pixels=ctx.getImageData(0,0,180,180).data.filter((_,i)=>i%4===0);
+        return pixels.reduce((s,n)=>s+Math.abs(n-128),0)/pixels.length;
+      });
+      return {changed,retained,strengths};
+    });
+    assert(zoom.changed&&zoom.retained);
+    assert(Math.min(...zoom.strengths)>4&&Math.max(...zoom.strengths)/Math.min(...zoom.strengths)<1.25,JSON.stringify(zoom));
+    await page.keyboard.down('Space');
+    await page.waitForSelector('#grainView',{state:'hidden'});
+    await page.keyboard.up('Space');
+    await page.waitForSelector('#grainView:visible');
+    await page.evaluate(()=>adjust({grain:0}));
+    await page.waitForSelector('#grainView',{state:'hidden'});
+    await page.evaluate(()=>adjust({grain:50,ratio:1,zoom:200}));
+    await page.waitForFunction(()=>frame?.width===1280&&frame.height===1280&&!$('#grainView').hidden);
+    await page.evaluate(()=>$('#grainView').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+    await page.waitForFunction(()=>$('#grainView').hidden&&frame?.edit?.grain===50&&!painting);
+    assert(await page.evaluate(()=>{
+      const data=$('#photo').getContext('2d').getImageData(0,0,128,128).data;
+      return data.some((value,i)=>i%4===0&&value>145);
+    }));
   },root);
 });
 

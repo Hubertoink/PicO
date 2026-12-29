@@ -1,3 +1,21 @@
+#right button.sliderLabel{
+  justify-self:start;justify-content:start;padding:0;gap:6px;min-height:18px;
+  background:none;text-align:left;border-radius:3px;font:inherit;
+}
+#right .sliderLabel::after{
+  content:"";width:5px;height:5px;flex:none;margin:-2px 2px 0 0;
+  border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);opacity:0;
+}
+#right .slider:hover .sliderLabel::after{opacity:.55}
+#right button.sliderLabel:is(:hover:enabled,:focus-visible,[aria-expanded=true]){color:var(--accent)}
+#right button.sliderLabel:is(:hover:enabled,:focus-visible,[aria-expanded=true])::after{opacity:1}
+#right .sliderLabel[aria-expanded=true]::after{transform:rotate(225deg);margin-top:3px}
+#fly[data-menu=sliderHelp]{
+  width:calc(var(--dock) - 38px);padding:10px 12px;border-radius:10px;
+  background:#303035;border:var(--rim);box-shadow:0 6px 20px #0005;
+}
+#fly[data-menu=sliderHelp] p{margin:0;color:var(--fg);line-height:1.5}
+
 @property --reset-offset{
   syntax:"<length>";
   inherits:true;

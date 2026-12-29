@@ -142,6 +142,7 @@ function bindThumb(im,f){
 }
 function show(keepView=false){
   endMiddlePan();
+  filmPreview.release();
   clearDetail();
   focusDetails=[];
   lookShelf.hide();
@@ -284,7 +285,7 @@ function display(k,val){
   return k==='ev'?(val/100).toLocaleString('de-DE',{minimumFractionDigits:2}):val+(['amount','zoom'].includes(k)?' %':'');
 }
 function slider([k,s,min=-100,max=100]){
-  return '<div class="slider"><label for="control-'+k+'">'+s+'</label><div class="value"><button data-reset-key="'+k+'" title="'+s+' zurücksetzen" aria-label="'+s+' zurücksetzen">'+ic('reset',13)+'</button><output for="control-'+k+'" id="v'+k+'">'+display(k,p.e[k])+'</output></div><input id="control-'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+(maskPrefixes.includes(k)?Math.abs(p.e[k]):p.e[k])+'" data-k="'+k+'" title="Doppelklick zum Zurücksetzen"></div>';
+  return '<div class="slider">'+sliderLabel(k,s)+'<div class="value"><button data-reset-key="'+k+'" title="'+s+' zurücksetzen" aria-label="'+s+' zurücksetzen">'+ic('reset',13)+'</button><output for="control-'+k+'" id="v'+k+'">'+display(k,p.e[k])+'</output></div><input id="control-'+k+'" aria-labelledby="label-'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+(maskPrefixes.includes(k)?Math.abs(p.e[k]):p.e[k])+'" data-k="'+k+'" title="Doppelklick zum Zurücksetzen"></div>';
 }
 function toneForm(key){
   const sections={
@@ -444,7 +445,7 @@ function localTools(){
   const has=p.e.mask.length>0,k=activeMaskLayer();
   const tool=(name,text)=>'<button data-tool="'+name+'" aria-pressed="'+(paintMode===name)+'">'+text+'</button>';
   const tools='<div class="segments">'+tool('add','Pinsel')+tool('erase','Radierer')+tool('pan','Hand')+'</div>'+
-    '<label class="slider"><span>Pinselgröße</span><output id="diameter">'+brushSize+' %</output><input id="brush" type="range" min="1" max="40" value="'+brushSize+'"></label>'+
+    '<div class="slider">'+sliderLabel('brush','Pinselgröße')+'<output id="diameter" for="brush">'+brushSize+' %</output><input id="brush" aria-labelledby="label-brush" type="range" min="1" max="40" value="'+brushSize+'"></div>'+
     (has?slider(['feather','Weiche Kante',0]):'');
   const suggest='<button data-act="suggest" class="outline" title="Lokal auf diesem Gerät · PPHumanSeg">'+ic('magic')+'Personen auswählen</button>';
   if(!has)return suggest+'<small class="localHint">Lokal auf diesem Gerät · PPHumanSeg</small>'+tools+
@@ -531,7 +532,7 @@ function syncLooks(gallery){
   if(active)syncTemplateStrength();
   else{
     const label=pack?'Filterstärke':'Stärke',reset=$('[data-reset-key=amount]');
-    $('label[for=control-amount]').textContent=label;
+    $('#label-amount').textContent=label;
     reset.title=label+' zurücksetzen';
     reset.setAttribute('aria-label',reset.title);
   }
@@ -741,12 +742,13 @@ let frame=null,detailTimer,detailLoading=false,focusDetails=[];
 function clearDetail(){
   clearTimeout(detailTimer);
   frame=null;
+  filmPreview.hide();
   $('#detailPhoto')?.remove();
 }
-function setFrame(photo,edit,review){
+function setFrame(photo,edit,review,grain,key){
   const {cw,ch}=cropInfo({width:photo.w,height:photo.h},edit||defaults);
   frame={photo,edit,width:Math.max(1,Math.round(cw)),height:Math.max(1,Math.round(ch)),
-    review,level:1800,wanted:1800};
+    review,grain,key,level:1800,wanted:1800};
 }
 function showDetail(target,img,size){
   img.id='detailPhoto';img.alt='';img.draggable=false;
@@ -784,6 +786,7 @@ async function loadDetail(){
     const img=await getImage(target.photo,size,target.edit);
     if(target!==frame||target.wanted===1800||target.photo!==p||$('#canvasArea').hidden)return;
     showDetail(target,img,size);
+    if(target.grain)fit();
     if(target.detailKey){
       focusDetails=[{key:target.detailKey,size,img},...focusDetails.slice(0,1)];
     }
@@ -822,6 +825,7 @@ function fit(){
   if(frame)frame.oneToOne=1/(scale*devicePixelRatio);
   syncFocusZoom();
   queueDetail(w,h);
+  filmPreview.draw(frame,w,h,x+shift,y,box);
   $('#stage').classList.toggle('move',magnify>1||group==='crop'&&mode()==='edit');
   positionLayerBox();
 }
@@ -829,9 +833,8 @@ let painting=false,pending=false,fullPreview=null,editRevision=0;
 async function paint(){
   cancelAnimationFrame(paintRequest);
   if(!currentImage||$('#canvasArea').hidden)return;
-  clearDetail();
   if(compare||mutedTool)$('#layerBox').hidden=true;
-  if(drag?.layer&&drag.moved&&drawPlacement())return;
+  if(drag?.layer&&drag.moved&&drawPlacement()){clearDetail();return}
   if(painting){pending=true;return}
   const job=sequence,revision=editRevision,f=p,original=compare,img=currentImage,omit=mutedTool;
   const review=gradeJob?.after?gradeJob:null;
@@ -839,16 +842,28 @@ async function paint(){
   const stillCurrent=()=>revision===editRevision&&facePreview===drag?.preview&&review===(gradeJob?.after?gradeJob:null)&&job===sequence&&p===f&&compare===original&&omit===mutedTool&&!$('#canvasArea').hidden;
   painting=true;pending=false;
   try{
-    const edit=omit?previewEdit(f.e,omit):{...(facePreview??f.e)};
+    const settings=omit?previewEdit(f.e,omit):{...(facePreview??f.e)};
+    // Review images already include grain. For live editing keep both JPEG
+    // detail levels clean and composite grain once at the current pixel scale.
+    const grain=!original&&!review&&settings.grain>0&&filmPreview.available()?settings:null;
+    const neutralGrain=grain||(!settings.grain&&(settings.grain_size||settings.grain_roughness));
+    const edit=neutralGrain?{...settings,grain:0,grain_size:0,grain_roughness:0}:settings;
     // Keep one full frame so releasing the eye restores it without rendering twice.
-    const key=original||omit?null:JSON.stringify(edit);
+    const key=original||omit||review?null:JSON.stringify(settings);
+    const baseKey=key&&edit!==settings?JSON.stringify(edit):key;
+    if((grain||frame?.grain)&&baseKey&&fullPreview&&frame?.key===baseKey&&frame.photo===f){
+      fullPreview.key=key;
+      frame.grain=grain;fit();return;
+    }
     let out=img;
     if(review)out=original?review.before:review.after;
     else if(!original&&changed(edit)){
-      out=key&&fullPreview?.key===key?fullPreview.image:await getImage(f,1800,edit);
+      out=baseKey&&fullPreview?.baseKey===baseKey?fullPreview.image:await getImage(f,1800,edit);
     }
-    if(!stillCurrent()||drag?.layer&&drag.moved&&drawPlacement())return;
-    if(key&&!review)fullPreview={key,image:out};
+    if(!stillCurrent())return;
+    if(drag?.layer&&drag.moved&&drawPlacement()){clearDetail();return}
+    clearDetail();
+    if(key)fullPreview={key,baseKey,image:out};
     const c=$('#photo');c.width=out.width;c.height=out.height;c.getContext('2d').drawImage(out,0,0);
     if(review&&!original&&review.split){
       const ctx=c.getContext('2d'),x=c.width*review.split/100;
@@ -864,7 +879,7 @@ async function paint(){
     $('#before').hidden=!compare&&!omit;
     $('[data-act="compare"]').setAttribute('aria-pressed',compare);
     $('#guides').hidden=group!=='crop'||compare||!!omit||mode()!=='edit';
-    setFrame(f,original?null:edit,review);
+    setFrame(f,original?null:edit,review,grain,baseKey);
     fit();overlay();
   }catch(err){
     if(stillCurrent()){$('#picture').style.visibility='hidden';$('#stage').classList.add('unavailable');toast(String(err))}
@@ -1247,6 +1262,11 @@ document.addEventListener('click',async ev=>{
   if(d.act&&['reject','reset','apply','settings','open','similar','help'].includes(d.act))hideFloating();
   if(d.act){try{await actions[d.act]?.()}catch(err){problem(err)}return}
   if(!project)return;
+  if(d.sliderHelp){
+    menu(b,'sliderHelp','<p role="tooltip">'+esc(sliderHint(d.sliderHelp))+'</p>','slider');
+    b.setAttribute('aria-describedby','fly');
+    return;
+  }
   if(d.tab){changeTab(d.tab);return}
   if(d.layerAction){layerAction(d.layerAction,+d.index);return}
   if(d.texture!=null){useOverlay(+d.texture);return}
@@ -1343,7 +1363,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.target.matches('input[type=range]')&&k.startsWith('arrow'))return;
   const bind={arrowleft:'prev',arrowright:'next',a:'pick',x:'reject'};
-  if(k===' '&&e.target.closest('[data-preview],#deliveryNotice,#lookShelf'))return;
+  if(k===' '&&e.target.closest('[data-preview],#deliveryNotice,#lookShelf,[data-slider-help]'))return;
   if(k===' '){e.preventDefault();if(!compare){compare=true;paint()}}
   else if(bind[k]){e.preventDefault();if(!e.repeat||k.startsWith('arrow'))actions[bind[k]]()}
 });

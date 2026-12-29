@@ -167,10 +167,10 @@ async function loadPresetPreviews(root){
 }
 function strengthSlider(kind,strength=100){
   const id=kind+'Strength',reset=kind==='preset'?'resetStrength':'resetTemplateStrength';
-  return '<div class="slider strength"><label for="'+id+'">Gesamtstärke</label><div class="value">'+
+  return '<div class="slider strength">'+sliderLabel(id,'Gesamtstärke')+'<div class="value">'+
     '<button data-act="'+reset+'" title="Gesamtstärke auf 100 % zurücksetzen">'+ic('reset',14)+'</button>'+
     '<output id="'+kind+'Percent" for="'+id+'">'+strength+' %</output></div>'+
-    '<input id="'+id+'" type="range" min="0" max="150" value="'+strength+'" style="--level:'+strength/1.5+'%"></div>';
+    '<input id="'+id+'" aria-labelledby="label-'+id+'" type="range" min="0" max="150" value="'+strength+'" style="--level:'+strength/1.5+'%"></div>';
 }
 function presetBar(){
   const preset=activePreset(p.e),strength=p.e.presetState?.strength;
