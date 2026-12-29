@@ -234,7 +234,7 @@ function updateSurround(image){
 }
 
 const toolTabs={
-  basic:{name:'Grundlagen',icon:'light',groups:['light','zones','curve','faces','color','fx','detail']},
+  basic:{name:'Grundlagen',icon:'light',groups:['light','zones','curve','faces','fx','detail']},
   tones:{name:'Farbe und Farbmischer',icon:'color',groups:['mixer','color','split','balance','dusk']},
   mask:{name:'Lokale Maske',icon:'mask',groups:['local']},
   crop:{name:'Zuschneiden',icon:'crop',groups:['crop']},

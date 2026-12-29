@@ -1059,6 +1059,24 @@ test('Slider help / contextual hints, keyboard, dismissal and unchanged edits',a
     await hint.waitFor({state:'hidden'});
   },root);
 });
+test('Color controls and change indicator belong to the tones tab, not basics',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/color-tab-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/3.jpg',path.join(root,'Fotos','Foto.jpg'));
+  await run('colorTab',async page=>{
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.click('[data-tab=basic]');
+    assert.equal(await page.locator('[data-group=color]').count(),0);
+    await page.click('[data-tab=tones]');await page.click('[data-group=color]');
+    assert.deepEqual(await page.locator('#right .controls input[data-k]').evaluateAll(inputs=>inputs.map(i=>i.dataset.k)),
+      ['heat','tint','vibrance','sat']);
+    await page.fill('#control-heat','25');
+    await page.click('[data-tab=basic]');
+    assert.deepEqual(await page.locator('.toolTabs .hasChanges').evaluateAll(tabs=>tabs.map(t=>t.dataset.tab)),['tones']);
+    await page.click('[data-tab=tones]');await page.click('[data-group=color]');
+    assert.equal(await page.inputValue('#control-heat'),'25');
+  },root);
+});
 test('Slider reset / stable panel, single value, group and reduced motion',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/slider-reset-'));
   fs.mkdirSync(path.join(root,'Fotos'));
