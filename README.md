@@ -91,9 +91,9 @@ Bei **Looks**, **Bearbeiten** und **KI anpassen** öffnet ein Klick auf den Date
 
 ## Bedienung
 
-Mit gedrückter linker Maustaste kannst du den Filmstreifen seitlich verschieben, ohne das aktuelle Bild zu wechseln. Passen alle Bilder in die Leiste, ziehe von einem Vorschaubild zum nächsten und lasse dort los. Klicks, Mausrad und Pfeiltasten funktionieren weiterhin.
+Mit gedrückter linker Maustaste kannst du den Filmstreifen seitlich verschieben, ohne das aktuelle Bild zu wechseln. Passen alle Bilder in die Leiste, ziehe von einem Vorschaubild zum nächsten und lasse dort los. Beim Bildwechsel per Klick, Ziehen oder Pfeiltaste zeigt PicO kurz die Position in der aktuellen Ansicht an, etwa **04 / 08**. Bewege den Mauszeiger über den Filmstreifen, um die Position erneut zu sehen.
 
-Der Papierkorb neben **Aussortiert** erfasst den gesamten aktiven Ordner einschließlich seiner eingelesenen Unterordner, unabhängig von der aktuellen Suche. Die Rückfrage nennt den Ordner, die Anzahl und gegebenenfalls die Zahl der lokalen Originaldateien. KI-Kopien legt PicO als JPEG in den Papierkorb. Die Bearbeitungen in PicO werden entfernt. Fehlende, zwischenzeitlich geänderte und in mehreren geöffneten Ordnern erfasste Dateien bleiben erhalten. Kameraordner namens DCIM sind geschützt. Die Schaltfläche erscheint auch beim Navigieren per Tabulatortaste.
+Über **… → Aussortierte entfernen** im Editor oder den Papierkorb neben **Aussortiert** kannst du alle mit **X** aussortierten lokalen Fotos in den Papierkorb verschieben. Das gilt für den gesamten aktiven Ordner einschließlich seiner eingelesenen Unterordner, unabhängig von der aktuellen Suche. Die Rückfrage nennt den Ordner, die Anzahl und gegebenenfalls die Zahl der lokalen Originaldateien. KI-Kopien legt PicO als JPEG in den Papierkorb. Die Bearbeitungen in PicO werden entfernt. Fehlende, zwischenzeitlich geänderte und in mehreren geöffneten Ordnern erfasste Dateien bleiben erhalten. Kameraordner namens DCIM sind geschützt. Die Schaltfläche neben dem Filter erscheint auch beim Navigieren per Tabulatortaste.
 
 In der Titelleiste ziehst du das Fenster an freien Stellen oder am PicO-Schriftzug. Minimieren, Maximieren und Schließen findest du ganz rechts. Verfügbare Updates erscheinen bei aktivierter Startprüfung als Meldung rechts unten. Mit **Update ansehen** öffnest du die Einstellungen. Die Installation startest du dort separat.
 
@@ -109,7 +109,7 @@ Unter **Einstellungen → Darstellung** oder direkt im Editor unter **… → Hi
 
 Einfarbig · Foto weichzeichnen · Schachbrett · Hintergrund wechseln
 
-Die vier Symbole oben wechseln zwischen Arbeitstisch, Bearbeiten, Looks und KI anpassen. Beim Bearbeiten steht das Foto zwischen zwei schwebenden Leisten. Links öffnet das Bildsymbol die Ordner und Filter. Das Herz nimmt das Foto in die Exportauswahl auf, das Etikett öffnet die Tags. Enter fügt einen Tag hinzu. Über die drei Punkte kannst du aussortieren, ähnliche Fotos suchen oder den Bildstand zurücksetzen.
+Die vier Symbole oben wechseln zwischen Arbeitstisch, Bearbeiten, Looks und KI anpassen. Beim Bearbeiten steht das Foto zwischen zwei schwebenden Leisten. Links öffnet das Bildsymbol die Ordner und Filter. Das Herz nimmt das Foto in die Exportauswahl auf, das Etikett öffnet die Tags. Enter fügt einen Tag hinzu. Über die drei Punkte kannst du aussortierte Fotos entfernen, ähnliche Fotos suchen oder den Bildstand zurücksetzen.
 
 Links unten am Filmstreifen kannst du mit **A** ein Foto auswählen und mit **X** aussortieren. Beide Kürzel sind anklickbar. **T** öffnet die Tag-Eingabe für das aktuelle Foto. **Enter** fügt den Tag hinzu und lässt das Feld für den nächsten Tag offen. **Esc** schließt die Eingabe. Ein Klick auf die Auflösung öffnet Bildinformationen wie Aufnahmezeit, Kamera, Objektiv, ISO und Belichtungszeit. Für den Ort liest PicO die Stadt aus den XMP-Daten oder zeigt die GPS-Koordinaten des JPEGs. Die Ortsanzeige funktioniert lokal ohne Kartenabfrage.
 
@@ -123,6 +123,7 @@ Im selben Menü findest du weitere Aktionen.
 - **Bild kopieren** legt das Foto mit deinen Bearbeitungen in voller Auflösung in die Zwischenablage. Mit **Strg + V** kannst du es in eine andere App einfügen.
 - **Bildpfad kopieren** kopiert den vollständigen Pfad der Originaldatei. Bei internen KI-Kopien ohne eigene Datei ist der Eintrag deaktiviert.
 - **Teilen …** öffnet unter Windows das Teilen-Menü und unter Linux die App-Auswahl. Du entscheidest, an welche App du die Datei übergibst. PicO verwendet die gleichen Einstellungen wie beim Export und entfernt die temporären Kopien beim Beenden. Unbearbeitete Originale können Standortdaten enthalten.
+- **Bild entfernen …** zeigt eine Vorschau und den Namen des angeklickten Fotos. Erst mit **In den Papierkorb** verschiebst du die lokale Datei und entfernst ihre Bearbeitungen aus PicO. Bei einer Originaldatei weist PicO ausdrücklich darauf hin. Fotos auf der Kamera und in Immich bleiben erhalten.
 
 Der Exportbutton oben rechts gilt weiterhin für die gesamte Auswahl. Die Übertragung an Immich startet erst mit **Jetzt importieren**. Für den lokalen Download wählst du einen Zielordner.
 

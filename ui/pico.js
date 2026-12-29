@@ -251,8 +251,10 @@ function renderGrid(){
 }
 function choose(f){
   if(!f)return;
+  const navigating=mode()!=='grid'&&f!==p;
   p=f;if(mode()==='grid')session.mode='edit';
   show();save();
+  if(navigating)showFilmPosition();
 }
 function step(n){
   const items=filtered(),idx=items.indexOf(p);if(idx<0)return;
@@ -1232,7 +1234,7 @@ const actions={
   dismiss:()=>hideMenu(true),
   closeDelivery:()=>closeDeliveryToast(),
   includeCurrent:()=>{flag(p,1);exportMenu()},
-  camera:()=>cameraMenu('detect'),trashBatch:()=>confirmTrash(true),trashPhoto:()=>confirmTrash(false),
+  camera:()=>cameraMenu('detect'),trashBatch:()=>confirmTrash({batch:true}),trashPhoto:()=>confirmTrash({single:delivery?.single}),
   shotInfo:shotMenu,shotPick:()=>flag(p,1),shotReject:()=>flag(p,2),
   include:()=>{for(const f of project.photos)if(!f.flag&&(f.variant||hasEdits(f)))f.flag=1;show();save();exportMenu()},
   browseImmich,open:openFolder,close:()=>dlg.close(),help,settings,rename:renameDialog,transfer,batch:applyMany,apply:batch,
@@ -1354,7 +1356,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='?'){help();return}
   if($('#canvasArea').hidden)return;
   const k=e.key.toLowerCase();
-  if(k==='delete'&&canTrashPhoto(p)&&!e.repeat){e.preventDefault();confirmTrash(false);return}
+  if(k==='delete'&&canTrashPhoto(p)&&!e.repeat){e.preventDefault();confirmTrash();return}
   if(e.ctrlKey){if(['z','y'].includes(k)){e.preventDefault();undo(k==='y'||e.shiftKey)}return}
   if(k==='t'){
     e.preventDefault();

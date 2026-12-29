@@ -775,14 +775,24 @@ fn recycle(path: &Path) -> Result<()> {
         linux::recycle(path)
     }
 }
+#[derive(Clone, Copy)]
+enum TrashScope<'a> {
+    Rejected(&'a str),
+    Original(&'a str),
+    Copy,
+}
+
 fn trash_one(
     lib: &Library,
     id: &str,
-    rejected_in: Option<&str>,
+    scope: TrashScope<'_>,
     move_to_bin: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<Vec<String>> {
-    // Resolve only registered IDs. The batch action is scoped to the saved active
-    // folder and a current X flag. Single removal allows camera imports and AI copies.
+    // Both ways of moving originals require a registered ID in the saved active folder.
+    let active_folder = match scope {
+        TrashScope::Rejected(folder) | TrashScope::Original(folder) => Some(folder),
+        TrashScope::Copy => None,
+    };
     let mut db = lib.db.lock().unwrap();
     let tx = db.transaction()?;
     let raw: Option<String> = tx
@@ -793,14 +803,17 @@ fn trash_one(
         .map(serde_json::from_str)
         .transpose()?
         .unwrap_or_default();
-    if let Some(folder) = rejected_in {
+    if let Some(folder) = active_folder {
         let eligible = state["projects"]
             .as_array()
             .and_then(|projects| projects.iter().find(|f| f["id"] == folder))
             .and_then(|f| f["photos"].as_array())
             .is_some_and(|photos| {
                 photos.iter().any(|photo| {
-                    photo["id"] == id && photo["flag"] == 2 && photo["missing"] != true
+                    photo["id"] == id
+                        && photo["missing"] != true
+                        && photo["remote"].is_null()
+                        && (!matches!(scope, TrashScope::Rejected(_)) || photo["flag"] == 2)
                 })
             });
         ensure!(
@@ -813,7 +826,7 @@ fn trash_one(
         [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
     let staged;
     let (path, ids) = if let Some((folder, name, expected, digest)) = record {
-        if let Some(scope) = rejected_in {
+        if let Some(scope) = active_folder {
             ensure!(scope == folder, "Foto gehört zu einem anderen Ordner.");
         } else {
             ensure!(
@@ -848,7 +861,7 @@ fn trash_one(
             let rows = stmt.query_map(params![name, expected], |r| r.get::<_, String>(0))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
-        if let Some(scope) = rejected_in {
+        if let Some(scope) = active_folder {
             let shared = state["projects"].as_array().unwrap().iter().any(|other| {
                 other["id"] != scope
                     && other["photos"].as_array().is_some_and(|photos| {
@@ -864,6 +877,10 @@ fn trash_one(
         )?;
         (path, ids)
     } else {
+        ensure!(
+            !matches!(scope, TrashScope::Original(_)),
+            "Originaldatei nicht gefunden."
+        );
         // Single AI copies may be picked or unmarked, but must be in the active folder.
         let folder = state["active"].as_str().context("Kein aktiver Ordner.")?;
         let (name, bytes): (String, Vec<u8>) = tx
@@ -924,13 +941,20 @@ pub async fn camera_trash(
     data: Data<'_>,
     ids: Vec<String>,
     rejected_in: Option<String>,
+    original_in: Option<String>,
 ) -> Cmd<serde_json::Value> {
     let lib = data.inner().clone();
     worker(move || {
+        let scope = match (rejected_in.as_deref(), original_in.as_deref()) {
+            (Some(folder), None) => TrashScope::Rejected(folder),
+            (None, Some(folder)) if ids.len() == 1 => TrashScope::Original(folder),
+            (None, None) if ids.len() == 1 => TrashScope::Copy,
+            _ => bail!("Ungültige Fotoauswahl."),
+        };
         let mut removed = vec![];
         let mut error = None;
         for id in ids {
-            match trash_one(&lib, &id, rejected_in.as_deref(), recycle) {
+            match trash_one(&lib, &id, scope, recycle) {
                 Ok(list) => removed.extend(list),
                 Err(e) => {
                     error.get_or_insert_with(|| crate::explain(e));
@@ -988,7 +1012,7 @@ mod tests {
         }
     }
     #[test]
-    fn only_rejected_in_active_folder_and_variants_reach_trash() {
+    fn batch_requires_rejection_and_both_actions_protect_shared_or_changed_originals() {
         let t = Test::new();
         fs::create_dir_all(&t.dest).unwrap();
         let file = t.dest.join("Local.jpg");
@@ -1006,13 +1030,17 @@ mod tests {
             }
             t.lib.save("session", &state.to_string()).unwrap();
         };
-        let scope = Some(folder.id.as_str());
+        let scope = TrashScope::Rejected(&folder.id);
+        let single = TrashScope::Original(&folder.id);
         save(1, false);
         assert!(trash_one(&t.lib, id, scope, |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, id, TrashScope::Copy, |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, id, TrashScope::Original("other"), |_| panic!()).is_err());
         save(2, true);
         assert!(trash_one(&t.lib, id, scope, |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, id, single, |_| panic!()).is_err());
         save(2, false);
-        assert!(trash_one(&t.lib, id, Some("other"), |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, id, TrashScope::Rejected("other"), |_| panic!()).is_err());
         assert!(trash_one(&t.lib, id, scope, |_| bail!("Kein Papierkorb")).is_err());
         assert!(file.is_file());
         trash_one(&t.lib, &variant.id, scope, |path| {
@@ -1024,6 +1052,7 @@ mod tests {
         .unwrap();
         fs::write(&file, b"changed").unwrap();
         assert!(trash_one(&t.lib, id, scope, |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, id, single, |_| panic!()).is_err());
         assert_eq!(fs::read(file).unwrap(), b"changed");
     }
     #[test]
@@ -1042,12 +1071,15 @@ mod tests {
             t.lib.save("session", &state.to_string()).unwrap();
         };
         save("other");
-        assert!(trash_one(&t.lib, &first.id, None, |_| panic!()).is_err());
+        assert!(trash_one(&t.lib, &first.id, TrashScope::Copy, |_| panic!()).is_err());
         save(&folder.id);
-        assert!(trash_one(&t.lib, &first.id, None, |_| bail!("Kein Papierkorb")).is_err());
+        assert!(trash_one(&t.lib, &first.id, TrashScope::Copy, |_| bail!(
+            "Kein Papierkorb"
+        ))
+        .is_err());
         assert_eq!(t.lib.scan(&t.dest).unwrap().photos.len(), 3);
         let bin = t._dir.path().join("first.jpg");
-        let removed = trash_one(&t.lib, &first.id, None, |path| {
+        let removed = trash_one(&t.lib, &first.id, TrashScope::Copy, |path| {
             fs::rename(path, &bin)?;
             Ok(())
         })
@@ -1057,7 +1089,7 @@ mod tests {
         let third = t.lib.save_copy(id, 64, 64, JPG).unwrap();
         assert_ne!(third.id, second.id);
         let child = t.lib.save_copy(&second.id, 64, 64, JPG).unwrap();
-        trash_one(&t.lib, &second.id, None, |path| {
+        trash_one(&t.lib, &second.id, TrashScope::Copy, |path| {
             fs::rename(path, t._dir.path().join("second.jpg"))?;
             Ok(())
         })
@@ -1085,11 +1117,17 @@ mod tests {
         assert_eq!(t.scan().0.fresh, 0);
         let original = t.lib.scan(&t.card).unwrap();
         assert!(!original.photos[0].imported);
-        assert!(trash_one(&t.lib, &original.photos[0].id, None, |_| panic!()).is_err());
+        assert!(trash_one(
+            &t.lib,
+            &original.photos[0].id,
+            TrashScope::Copy,
+            |_| panic!()
+        )
+        .is_err());
         t.lib.rename_photo(id, "DSCF0002.JPG", "Auswahl").unwrap();
         let trash = t._dir.path().join("trashed.jpg");
-        assert!(trash_one(&t.lib, id, None, |_| bail!("Kein Papierkorb")).is_err());
-        let removed = trash_one(&t.lib, id, None, |path| {
+        assert!(trash_one(&t.lib, id, TrashScope::Copy, |_| bail!("Kein Papierkorb")).is_err());
+        let removed = trash_one(&t.lib, id, TrashScope::Copy, |path| {
             assert_eq!(path.file_name().unwrap(), "Auswahl.JPG");
             fs::rename(path, &trash)?;
             Ok(())
@@ -1136,7 +1174,7 @@ mod tests {
                 .unwrap();
             assert!(Path::new(&local).starts_with(&dir));
             fs::write(&local, b"replaced").unwrap();
-            assert!(trash_one(&t.lib, &f.id, None, |_| panic!()).is_err());
+            assert!(trash_one(&t.lib, &f.id, TrashScope::Copy, |_| panic!()).is_err());
         }
         assert_eq!(t.scan().0.fresh, 0);
     }

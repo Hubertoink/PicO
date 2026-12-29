@@ -1,5 +1,13 @@
 'use strict';
 
+let countTimer;
+function showFilmPosition(){
+  const count=document.getElementById('count');
+  clearTimeout(countTimer);
+  count.classList.add('visible');
+  countTimer=setTimeout(()=>count.classList.remove('visible'),1400);
+}
+
 // Check visible thumbnails against local Immich history, one at a time.
 const filmUploads=(()=>{
   const strip=document.getElementById('strip'),pending=new Set();

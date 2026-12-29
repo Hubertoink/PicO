@@ -2221,6 +2221,8 @@ test('AI copy / Delete and menu confirm only the chosen local variant',async()=>
     assert(await p.isDisabled('#fly [data-act=copyPath]'));
     assert(await p.isEnabled('#fly [data-act=copyImage]'));
     assert(await p.isEnabled('#fly [data-act=shareImage]'));
+    await p.click('#fly [data-act=trashPhoto]');
+    assert.match(await p.innerText('#fly'),/Original-KI-01\.jpg/);
     await p.keyboard.press('Escape');
     await p.click('[data-act=pick]');
     await p.keyboard.press('Delete');
@@ -3348,8 +3350,9 @@ test('Single photo export, Immich history and tags without changing the selectio
       await shots(p,'Einzelexport');
       assert.equal(await p.innerText('#fly .flyTitle strong'),'3.jpg');
       const menu=await p.locator('#fly').boundingBox();
-      assert(menu.width<=230&&menu.height<230);
-      assert.equal(await p.locator('#fly .menuRow').count(),6);
+      assert(menu.width<=230&&menu.height<270);
+      assert.equal(await p.locator('#fly .menuRow').count(),7);
+      assert.equal(await p.locator('#fly .menuRow').last().getAttribute('data-act'),'trashPhoto');
       await p.click('#fly [data-act=copyPath]');
       await p.waitForFunction(()=>!busy);
       assert.equal(fs.readFileSync(path.join(root,'Clipboard.txt'),'utf8'),path.join(dir,'3.jpg'));
@@ -3468,6 +3471,51 @@ test('Single photo export, Immich history and tags without changing the selectio
   }finally{api.close();api.closeAllConnections()}
 });
 
+test('Photo menu targets the clicked file and the rail removes only rejected photos',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/photo-trash-'));
+  const dir=path.join(root,'Fotos'),bin=path.join(root,'Bin');
+  fs.mkdirSync(dir);
+  for(let i=0;i<5;i++)fs.copyFileSync('entwurf/fotos/'+i+'.jpg',path.join(dir,i+'.jpg'));
+  await run('trash',async p=>{
+    const remove=async selector=>{
+      await p.click(selector,{button:'right'});
+      await p.click('#fly [data-act=trashPhoto]');
+      assert.match(await p.innerText('#fly'),/Originaldatei/);
+    };
+    await p.click('#welcome [data-act=open]');
+    await remove('#grid [data-go="1"]');
+    assert.match(await p.getAttribute('#confirmTrash','aria-label'),/1\.jpg/);
+    await p.keyboard.press('Escape');
+    assert(!fs.existsSync(bin));
+    await p.click('#grid [data-go="2"]');
+    await p.waitForSelector('#picture:visible');
+    await remove('#picture');
+    assert.match(await p.getAttribute('#confirmTrash','aria-label'),/2\.jpg/);
+    await p.click('#fly .actions [data-act=dismiss]');
+    await remove('#strip [data-go="0"]');
+    assert.match(await p.getAttribute('#confirmTrash','aria-label'),/0\.jpg/);
+    await p.click('#confirmTrash');
+    await p.waitForFunction(()=>!busy&&project.photos.length===4);
+    assert.deepEqual(fs.readdirSync(bin),['0.jpg']);
+    assert.equal(await p.evaluate(()=>p.name),'2.jpg');
+    await p.keyboard.press('x');
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('x');
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('a');
+    await p.click('#rail [data-act=more]');
+    assert.match(await p.innerText('#fly [data-act=trashBatch]'),/\(2\)/);
+    await p.click('#fly [data-act=trashBatch]');
+    assert.match(await p.innerText('#fly'),/2 Originaldateien/);
+    await p.click('#confirmTrash');
+    await p.waitForFunction(()=>!busy&&project.photos.length===2);
+    assert.deepEqual(fs.readdirSync(bin).sort(),['0.jpg','2.jpg','3.jpg']);
+    assert.equal(await p.evaluate(()=>selected()[0].name),'4.jpg');
+    await p.click('#rail [data-act=more]');
+    assert.equal(await p.locator('#fly [data-act=trashBatch]').count(),0);
+  },root);
+});
+
 test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/strip-'));
   const dir=path.join(root,'Fotos'),bin=path.join(root,'Bin');
@@ -3492,8 +3540,19 @@ test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
     assert.equal(await p.evaluate(()=>p.name),'00.jpg');
     await p.click('#strip [data-go="6"]');
     assert.equal(await p.evaluate(()=>p.name),'06.jpg');
+    await p.mouse.move(10,10);
+    const waitForCount=value=>p.waitForFunction(value=>getComputedStyle($('#count')).opacity===value,value);
+    await waitForCount('1');
+    assert.equal(await p.innerText('#count'),'07 / 15');
+    await waitForCount('0');
+    await p.hover('#strip .active');
+    await waitForCount('1');
+    await p.mouse.move(10,10);
+    await waitForCount('0');
     await p.keyboard.press('ArrowRight');
     assert.equal(await p.evaluate(()=>p.name),'07.jpg');
+    await waitForCount('1');
+    assert.equal(await p.innerText('#count'),'08 / 15');
     await p.click('#rail [data-act=pick]');
     await p.mouse.move(10,10);await delay(240);
     const style=el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor];
@@ -3515,6 +3574,9 @@ test('Filmstrip dragging and confirmed trash in a local folder',async()=>{
     await p.waitForSelector('#picture:visible');
     await slide(9,8);
     assert.equal(await p.evaluate(()=>p.name),'08.jpg');
+    await p.mouse.move(10,10);
+    await waitForCount('1');
+    assert.equal(await p.innerText('#count'),'01 / 02');
     await p.click('[data-mode=grid]');
     await p.click('#filters [data-filter="0"]');
     await p.fill('#search','07.jpg');
@@ -3605,6 +3667,7 @@ test('Immich browser / opt-in day, tag, lazy originals, stacking and cache',asyn
       await page.waitForFunction(()=>!painting&&!pending&&frame?.edit?.ev===35);
       assert.equal(originals,1);
       await page.click('#picture',{button:'right'});
+      assert.equal(await page.locator('#fly [data-act=trashPhoto]').count(),0);
       await page.click('#fly [data-act=import]');
       assert.equal(await page.inputValue('#immSaveMode'),'version');
       await page.check('#immAlbums');

@@ -73,7 +73,9 @@ header nav [data-mode].hasEdit::after{right:clamp(4px,16%,12px);top:7px}
 #film>button{padding:8px 6px;border-radius:50%;color:#e0e0e0aa}
 #film>button:hover:enabled{color:white}
 #count{position:absolute;bottom:calc(50% + var(--film) * .37);left:50%;transform:translateX(-50%);pointer-events:none;border-radius:13px;font-size:11px;line-height:20px;background:#131317ca;opacity:0;transition:opacity .15s}
-#film>button:is(:hover,:focus-visible)~#count{opacity:1}
+#film>button:is(:hover,:focus-visible)~#count,#strip:is(:hover,:focus-within)~#count{opacity:1}
+#count.visible{opacity:1;transition:none}
+body.upscaling #count{display:none}
 #rail,#layout:not(.wide) #left{position:absolute;top:calc((100% - var(--film)) / 2);translate:0 -50%;max-height:calc(100% - var(--film) - 10px);border-radius:var(--round)}
 #rail{--railRadius:22px;--railPad:4px;left:var(--edge);width:48px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:var(--railPad);z-index:2;border-radius:var(--railRadius)}
 /* Inset the button curve by the padding and the one-pixel outer rim. */
@@ -233,6 +235,7 @@ header nav [data-mode].hasEdit::after{right:clamp(4px,16%,12px);top:7px}
 #fly[data-menu=photoExport] .menuRow{gap:9px;min-height:28px;padding:5px 8px;font-size:12.5px;font-weight:450;border-radius:6px}
 #fly[data-menu=photoExport] .menuRow>svg:first-child{color:#c6c6ce}
 #fly[data-menu=photoExport] .destination>svg:first-child{color:var(--accent)}
+#fly[data-menu=photoExport] [data-act=trashPhoto],#fly[data-menu=photoExport] [data-act=trashPhoto]>svg:first-child{color:#ffb5bb}
 #fly[data-menu=photoExport] hr{border:0;border-top:1px solid var(--thin);margin:4px 7px}
 #fly[data-menu=photoDelivery] .flyTitle{margin-left:0;font-size:13px}
 #fly[data-menu=photoDelivery] .flyTitle button:first-child{padding:5px;margin-left:-4px}

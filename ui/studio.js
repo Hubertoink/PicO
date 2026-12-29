@@ -167,8 +167,10 @@ document.getElementById('tagForm').onsubmit=ev=>{
 };
 document.getElementById('tag').oninput=tagSuggestions;
 function moreActions(){
+  const rejected=discardedPhotos().length;
   menu('[data-act=more]','more',
     (canTrashPhoto(p)?'<button class="menuRow" data-act="trashPhoto">'+ic('trash')+'In den Papierkorb<kbd>Entf</kbd></button>':'')+
+    (rejected?'<button class="menuRow" data-act="trashBatch">'+ic('trash')+'Aussortierte entfernen ('+rejected+')</button>':'')+
     '<button class="menuRow" data-act="similar">'+ic('stack')+'Ähnliche Fotos</button>'+
     '<button class="menuRow" data-act="background">'+ic('image')+'Hintergrund'+ic('right',14)+'</button>'+
     '<button class="menuRow" data-act="reset">'+ic('reset')+'Alles zurücksetzen</button>'+
@@ -345,7 +347,8 @@ function exportMenu(single=null){
   const extras=single?'<button class="menuRow destination" data-act="upscaleMenu"'+(single.photo.missing?' disabled':'')+'>'+ic('stars',size)+'KI-Vergrößerung'+ic('right',14)+'</button>'+
     '<hr><button class="menuRow" data-act="copyImage">'+ic('copy',size)+'Bild kopieren</button>'+
     '<button class="menuRow" data-act="copyPath" '+(single.photo.remote?'disabled title="Immich-Fotos haben keinen lokalen Dateipfad"':single.photo.variant?'disabled title="KI-Kopien haben keinen eigenen Dateipfad"':'title="Pfad zur Originaldatei kopieren"')+'>'+ic('path',size)+'Bildpfad kopieren</button>'+
-    '<button class="menuRow" data-act="shareImage" title="App zum Teilen auswählen">'+ic('send',size)+'Teilen …</button>':'';
+    '<button class="menuRow" data-act="shareImage" title="App zum Teilen auswählen">'+ic('send',size)+'Teilen …</button>'+
+    (localPhoto(single.photo)?'<hr><button class="menuRow" data-act="trashPhoto">'+ic('trash',size)+'Bild entfernen …</button>':''):'';
   const more=!single&&project.photos.filter(f=>!f.flag&&(f.variant||hasEdits(f))).length;
   menu(single?.anchor||'#share',single?'photoExport':'export',menuTitle(title)+actions+extras+(more?'<button class="menuRow newPreset" data-act="include">'+ic('plus',16)+'Bearbeitete hinzufügen ('+more+')</button>':''),single?.edge);
   if(single)fly.querySelector('.flyTitle strong').title=title;
