@@ -20,12 +20,17 @@ use tempfile::NamedTempFile;
 use walkdir::WalkDir;
 
 pub mod enlargement;
+mod previews;
+pub const LIVE_SIZE: u32 = 720;
 
 pub fn hash(data: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 pub struct Library {
     raw_frame: Mutex<Option<raw::Frame>>,
+    previews: previews::Inputs,
+    remote_preview: Mutex<Option<(String, Vec<u8>)>>,
+    filters: crate::develop::PreviewFilters,
     pub remote_cache: crate::immich::browse::Cache,
     pub overlay_cache: Mutex<std::collections::VecDeque<(i64, Arc<image::RgbaImage>)>>,
     pub cubes: Mutex<std::collections::HashMap<usize, Arc<Cube>>>,
@@ -36,6 +41,7 @@ pub struct Library {
     pub upscale_stop: Arc<std::sync::atomic::AtomicBool>,
     draft: Mutex<Option<enlargement::Draft>>,
     pub slots: Arc<tokio::sync::Semaphore>,
+    pub thumbnail_slots: Arc<tokio::sync::Semaphore>,
     pub retouch: Mutex<crate::retouch::Workspace>,
 }
 #[derive(Serialize)]
@@ -136,6 +142,9 @@ impl Library {
         }
         Ok(Self {
             raw_frame: Mutex::default(),
+            previews: Default::default(),
+            remote_preview: Mutex::default(),
+            filters: Default::default(),
             remote_cache: crate::immich::browse::Cache::new(&cache)?,
             overlay_cache: Mutex::default(),
             cubes: Mutex::default(),
@@ -146,6 +155,7 @@ impl Library {
             upscale_stop: Arc::default(),
             draft: Mutex::default(),
             slots: Arc::new(tokio::sync::Semaphore::new(3)),
+            thumbnail_slots: Arc::new(tokio::sync::Semaphore::new(2)),
             retouch: Mutex::default(),
         })
     }
@@ -362,6 +372,7 @@ impl Library {
         Ok(file.into_temp_path())
     }
     pub(crate) fn clear_previews(&self, ids: &[String]) {
+        self.clear_remote_preview();
         for id in ids {
             if valid_id(&id) {
                 for n in [420, 1800] {
@@ -372,6 +383,9 @@ impl Library {
                 }
             }
         }
+    }
+    pub(crate) fn clear_remote_preview(&self) {
+        self.remote_preview.lock().unwrap().take();
     }
     pub(crate) fn source(&self, id: &str) -> Result<(Vec<u8>, PathBuf, DateTime<Utc>)> {
         ensure!(valid_id(id), "Ungültige Bildkennung");
@@ -484,23 +498,50 @@ impl Library {
         let image = frame.develop(size, &mut edit);
         let meta = frame.meta.clone();
         drop(slot);
-        Ok((self.process_image(image, &edit)?, meta))
+        let out = match size {
+            Some(LIVE_SIZE | 1800) => self.process_preview(image, &edit)?,
+            _ => self.process_image(image, &edit)?,
+        };
+        Ok((out, meta))
     }
 
     pub fn render_preview(&self, id: &str, size: u32, edit: Option<Edit>) -> Result<Vec<u8>> {
-        let Some(edit) = edit.filter(Edit::changed) else {
+        let Some(edit) = edit.filter(|e| size == LIVE_SIZE || e.changed()) else {
             return self.preview(id, size);
         };
         ensure!(
-            matches!(size, 420 | 1800 | 3600 | 8192),
+            valid_id(id) && matches!(size, 420 | LIVE_SIZE | 1800 | 3600 | 8192),
             "Ungültige Vorschau"
         );
-        if self.upscale_factor(id)?.is_some() {
+        let enlarged = self.upscale_factor(id)?.is_some();
+        if !enlarged && self.raw_preview(id)? {
+            let (img, _) = self.develop_raw(id, Some(size), edit, None)?;
+            return previews::encode(img, size, vec![]);
+        }
+        if size == 420 {
             return self.render_photo(self.preview(id, size)?, &edit, 96);
         }
-        if crate::immich::browse::lookup(self, id)?.is_some_and(|s| s.photo.raw) {
-            let (img, _) = self.develop_raw(id, Some(size), edit, None)?;
-            return photo::jpeg(&img.into_rgb8(), 96, vec![], vec![]);
+        let (image, icc) = if size <= 1800 {
+            self.previews.decode(self.preview(id, 1800)?, size)?
+        } else if enlarged {
+            let (img, icc) = self.upscaled_image(id)?;
+            (fit_preview(img, size), icc)
+        } else {
+            // Resize the oriented pixels once. Do not JPEG-encode a temporary
+            // detail image just to decode it again for the edit.
+            self.previews.decode(self.source(id)?.0, size)?
+        };
+        let result = if size <= 1800 {
+            self.process_preview(image, &edit)?
+        } else {
+            self.process_image(image, &edit)?
+        };
+        previews::encode(result, size, icc)
+    }
+
+    fn raw_preview(&self, id: &str) -> Result<bool> {
+        if let Some(remote) = crate::immich::browse::lookup(self, id)? {
+            return Ok(remote.photo.raw);
         }
         let record: Option<(String, String)> = self
             .db
@@ -515,10 +556,9 @@ impl Library {
                 stamp(&fs::metadata(path)?)? == expected,
                 "Original wurde geändert"
             );
-            let (img, _) = self.develop_raw(id, Some(size), edit, None)?;
-            return photo::jpeg(&img.into_rgb8(), 96, vec![], vec![]);
+            return Ok(true);
         }
-        self.render_photo(self.preview(id, size)?, &edit, 96)
+        Ok(false)
     }
     pub fn preview(&self, id: &str, size: u32) -> Result<Vec<u8>> {
         ensure!(
@@ -530,6 +570,15 @@ impl Library {
         if let Some(src) = remote.as_ref().filter(|_| factor.is_none()) {
             if size == 420 {
                 return src.bytes(self, true);
+            }
+            // lookup() has checked the account and the ID includes the asset
+            // checksum. Avoid fetching and resizing the original on every drag.
+            if size == 1800 {
+                if let Some((key, data)) = self.remote_preview.lock().unwrap().as_ref() {
+                    if key == id {
+                        return Ok(data.clone());
+                    }
+                }
             }
         }
         let detail = size > 1800;
@@ -569,8 +618,12 @@ impl Library {
                         return Ok(bytes);
                     }
                 }
-                let (img, icc) = photo::decode(&bytes)?;
-                (fit_preview(img, size), icc)
+                if size == 3600 {
+                    self.previews.decode(bytes, size)?
+                } else {
+                    let (img, icc) = photo::decode(&bytes)?;
+                    (fit_preview(img, size), icc)
+                }
             }
         };
         let quality = match size {
@@ -580,6 +633,9 @@ impl Library {
         };
         let jpg = photo::jpeg(&resized.into_rgb8(), quality, vec![], icc)?;
         if transient {
+            if size == 1800 && jpg.len() <= 8 * 1024 * 1024 {
+                *self.remote_preview.lock().unwrap() = Some((id.to_owned(), jpg.clone()));
+            }
             return Ok(jpg);
         }
         if let Ok(mut tmp) = NamedTempFile::new_in(&self.cache) {

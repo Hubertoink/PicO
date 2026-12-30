@@ -216,6 +216,7 @@ function immichCacheOptions(panel){
     size.disabled=clear.disabled=true;
     try{
       const data=await invoke('immich_cache',{limit,clear:erase});
+      if(erase)editorPreviews.clear();
       size.value=String(data.limit);
       status.textContent=(data.used/1048576).toLocaleString('de-DE',{maximumFractionDigits:1})+' MB belegt · Bei Bedarf lädt PicO Fotos erneut. Deine Bearbeitungen bleiben lokal erhalten.';
     }catch(err){status.textContent=String(err)}

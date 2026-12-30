@@ -124,8 +124,8 @@ function retouchComparison(job){
   dlg.addEventListener('close',initComparison(),{once:true});
 }
 function comparisonView(){
-  return '<div class="comparePane"><div class="wipe" title="Strg + Mausrad zum Zoomen"><img id="afterPhoto" alt="KI-Vorschlag"><div class="beforeClip"><img id="beforePhoto" alt="Bisheriger Bildstand"></div><span class="divider"></span><input id="split" type="range" min="0" max="100" value="50" aria-label="Anteil vorher"></div></div>'+
-    '<div class="chooseView"><button data-split="100">Vorher</button><button data-split="50" aria-pressed="true">'+ic('compare',15)+'Vergleichen</button><button data-split="0">Nachher</button><span class="line"></span><button id="reviewZoom" title="Mit Strg + Mausrad zoomen oder zum Einpassen klicken">Strg + Mausrad</button></div>';
+  return '<div class="comparePane"><div class="wipe" title="Mausrad zum Zoomen"><img id="afterPhoto" alt="KI-Vorschlag"><div class="beforeClip"><img id="beforePhoto" alt="Bisheriger Bildstand"></div><span class="divider"></span><input id="split" type="range" min="0" max="100" value="50" aria-label="Anteil vorher"></div></div>'+
+    '<div class="chooseView"><button data-split="100">Vorher</button><button data-split="50" aria-pressed="true">'+ic('compare',15)+'Vergleichen</button><button data-split="0">Nachher</button><span class="line"></span><button id="reviewZoom" title="Mit dem Mausrad zoomen oder zum Einpassen klicken">Mausrad</button></div>';
 }
 function initComparison(){
   const wipe=$('.wipe');
@@ -138,7 +138,7 @@ function initComparison(){
     tx=project(tx,x,wipe.clientWidth);ty=project(ty,y,wipe.clientHeight);
     scale=next;
     move();
-    $('#reviewZoom').textContent=next===1?'Strg + Mausrad':'Einpassen · '+next.toLocaleString('de-DE',{maximumFractionDigits:1})+'×';
+    $('#reviewZoom').textContent=next===1?'Mausrad':'Einpassen · '+next.toLocaleString('de-DE',{maximumFractionDigits:1})+'×';
   };
   bindZoom(wipe,(factor,ev)=>{
     const box=wipe.getBoundingClientRect();

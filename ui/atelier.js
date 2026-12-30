@@ -177,7 +177,9 @@ function indicateChanges(){
 }
 function bindZoom(element,zoom){
   element.addEventListener('wheel',ev=>{
-    if(!ev.ctrlKey)return;
+    if(ev.defaultPrevented||!ev.deltaY)return;
+    // Keep Ctrl+wheel on the surrounding stage, plain wheel on photos only.
+    if(!ev.ctrlKey&&!ev.target.closest('#picture,.wipe'))return;
     ev.preventDefault();
     const delta=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?500:1);
     zoom(Math.exp(-limit(delta,-240,240)*.002),ev);

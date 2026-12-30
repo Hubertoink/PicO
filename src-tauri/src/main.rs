@@ -165,6 +165,18 @@ async fn preview(
     edit: Option<Edit>,
 ) -> Cmd<tauri::ipc::Response> {
     let lib = data.inner().clone();
+    // Reserve capacity for the editor even during a flood of gallery requests.
+    let thumbnail = if size == 420 {
+        Some(
+            lib.thumbnail_slots
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
     let permit = lib
         .slots
         .clone()
@@ -172,7 +184,7 @@ async fn preview(
         .await
         .map_err(|e| e.to_string())?;
     worker(move || {
-        let _p = permit;
+        let _permits = (permit, thumbnail);
         let result = lib.render_preview(&id, size, edit)?;
         Ok(tauri::ipc::Response::new(result))
     })

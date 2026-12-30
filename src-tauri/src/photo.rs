@@ -368,10 +368,20 @@ pub fn render_quality(
 }
 
 pub fn process(
+    img: DynamicImage,
+    e: &Edit,
+    cube: Option<&Cube>,
+    overlay: Option<&crate::overlay::ImageSource<'_>>,
+) -> Result<DynamicImage> {
+    process_cached(img, e, cube, overlay, None)
+}
+
+pub(crate) fn process_cached(
     mut img: DynamicImage,
     e: &Edit,
     cube: Option<&Cube>,
     overlay: Option<&crate::overlay::ImageSource<'_>>,
+    filters: Option<&crate::develop::PreviewFilters>,
 ) -> Result<DynamicImage> {
     if !e.changed() {
         return Ok(img);
@@ -513,7 +523,7 @@ pub fn process(
                 }
             }
         });
-    d.details(&mut rgb)?;
+    d.details_cached(&mut rgb, filters)?;
     crate::faces::brighten(
         &mut rgb,
         &e.face_regions,
@@ -534,6 +544,50 @@ pub fn process(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "manual preview timing, run with --release --ignored --nocapture"]
+    fn profile_preview_stages() -> Result<()> {
+        use std::time::Instant;
+        let (source, _) = decode(include_bytes!("../../entwurf/fotos/0.jpg"))?;
+        for size in [1660, 960, 420] {
+            let input = jpeg(
+                &source.thumbnail(size, size).into_rgb8(),
+                94,
+                vec![],
+                vec![],
+            )?;
+            for recipe in [
+                r#"{"ev":25}"#,
+                r#"{"ev":25,"look":2,"sharp":45,"clarity":35,"glow":50}"#,
+            ] {
+                let edit: Edit = serde_json::from_str(recipe)?;
+                let mut samples = [Vec::new(), Vec::new(), Vec::new()];
+                for i in 0..12 {
+                    let start = Instant::now();
+                    let (img, icc) = decode(&input)?;
+                    let decoded = Instant::now();
+                    let result = process(img, &edit, None, None)?.into_rgb8();
+                    let processed = Instant::now();
+                    let bytes = jpeg(&result, 96, vec![], icc)?;
+                    let encoded = Instant::now();
+                    assert!(!bytes.is_empty());
+                    if i > 0 {
+                        samples[0].push(decoded - start);
+                        samples[1].push(processed - decoded);
+                        samples[2].push(encoded - processed);
+                    }
+                }
+                let medians = samples.map(|mut times| {
+                    times.sort_unstable();
+                    times[times.len() / 2]
+                });
+                println!("{size} {recipe} decode / process / encode: {medians:.2?}");
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn protection_preserves_shadow_detail_in_stacked_adjustments() {
         let gradient = RgbImage::from_fn(256, 32, |x, _| image::Rgb([x as u8; 3]));

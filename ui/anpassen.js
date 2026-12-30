@@ -93,6 +93,7 @@ function gradePanel(){
   gradeForm(job);
 }
 function gradeForm(job){
+  clearTimeout(job.settle);
   job.revision++;job.preview=null;job.after=null;compare=false;
   const sets=gradeCollections();
   $('#right').innerHTML=aiTabs()+'<div class="gradeForm">'+
@@ -215,7 +216,7 @@ function reviewLook(job){
     $('#gradeTitle').hidden=!$('#keepGrade').checked;
     if(!$('#gradeTitle').hidden)$('#gradeTitle').select();
   };
-  const refresh=()=>{
+  const refresh=event=>{
     const mix=+$('#gradeMix').value;
     $('#mixValue').textContent=mix+' %';
     const selected=new Set($$('[data-apply-key]:checked').map(box=>box.dataset.applyKey));
@@ -233,10 +234,13 @@ function reviewLook(job){
     }
     if(job.split===100)$('.gradeView [data-split="0"]').click();
     $('#applyGrade').disabled=true;
-    job.preview={patch,revision:++job.revision};
+    const live=event?.type==='input';
+    clearTimeout(job.settle);
+    if(live)job.settle=setTimeout(()=>{if(job===gradeJob&&$('#gradeMix'))refresh()},180);
+    job.preview={patch,revision:++job.revision,live};
     renderGrade(job);
   };
-  $('#gradeMix').oninput=refresh;
+  $('#gradeMix').oninput=$('#gradeMix').onchange=refresh;
   for(const box of $$('[data-apply-key],#useFilter'))box.onchange=refresh;
   $('#applyGrade').onclick=()=>applyGrade(job);
   refresh();
@@ -247,16 +251,16 @@ async function renderGrade(job){
   job.rendering=true;
   try{
     while(job===gradeJob&&job.preview){
-      const {patch,revision}=job.preview;
+      const {patch,revision,live}=job.preview;
       job.preview=null;
       try{
         const values=Object.keys(patch);
-        const after=values.length?await getImage(job.source,1800,{...job.base,...patch}):job.before;
-        if(job!==gradeJob||job.revision!==revision)continue;
+        const after=values.length?await getImage(job.source,live?720:1800,{...job.base,...patch}):job.before;
+        if(job!==gradeJob||job.revision!==revision&&(!live||!job.preview?.live))continue;
         job.after=after;job.patch=patch;
         paint();
         $('#gradeError').textContent='';
-        $('#applyGrade').disabled=!values.length;
+        $('#applyGrade').disabled=live||!values.length;
       }catch(err){
         if(job===gradeJob&&job.revision===revision)$('#gradeError').textContent=String(err);
       }

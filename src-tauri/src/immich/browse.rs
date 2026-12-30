@@ -368,6 +368,7 @@ pub async fn immich_cache(data: Data<'_>, limit: Option<i64>, clear: bool) -> Cm
         let db = lib.remote_cache.db.lock().unwrap();
         if clear {
             db.execute("DELETE FROM cache", [])?;
+            lib.clear_remote_preview();
         }
         Ok(json!({"limit":max/1048576,"used":Cache::trim(&db,max)?}))
     })

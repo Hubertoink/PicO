@@ -135,7 +135,7 @@ function presetStrength(value,reset=false){
     $('#v'+k).textContent=display(k,p.e[k]);
   }
   $('#curveGraph')?.redraw?.();
-  indicateChanges();requestPaint();
+  indicateChanges();requestLiveEdit();
 }
 function finishStrength(reset=false){
   if(!mark)return;

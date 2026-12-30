@@ -3,6 +3,37 @@ use anyhow::{ensure, Result};
 use image::RgbImage;
 use rayon::prelude::*;
 use serde::Deserialize;
+use std::sync::{Arc, Mutex};
+
+// Each filter keeps only its last intermediate, before strength is applied.
+// Compare the actual input, including dimensions, so any upstream edit misses.
+#[derive(Default)]
+pub(crate) struct PreviewFilters {
+    glow: Plane,
+    clarity: Plane,
+    sharp: Plane,
+}
+
+type Plane = Mutex<Option<(RgbImage, usize, Arc<Vec<u8>>)>>;
+
+fn intermediate(
+    slot: Option<&Plane>,
+    input: &RgbImage,
+    radius: usize,
+    build: impl FnOnce() -> Vec<u8>,
+) -> Arc<Vec<u8>> {
+    let Some(slot) = slot else {
+        return Arc::new(build());
+    };
+    if let Some((src, r, value)) = slot.lock().unwrap().as_ref() {
+        if *r == radius && src == input {
+            return value.clone();
+        }
+    }
+    let value = Arc::new(build());
+    *slot.lock().unwrap() = Some((input.clone(), radius, value.clone()));
+    value
+}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Stroke {
@@ -177,22 +208,33 @@ impl Develop {
         };
         rgb.map(|v| (v + lum - c * 0.5) * 255.)
     }
+    #[cfg(test)]
     pub fn details(&self, rgb: &mut RgbImage) -> Result<()> {
+        self.details_cached(rgb, None)
+    }
+    pub(crate) fn details_cached(
+        &self,
+        rgb: &mut RgbImage,
+        cache: Option<&PreviewFilters>,
+    ) -> Result<()> {
         let w = rgb.width() as usize;
         let h = rgb.height() as usize;
         let scale = (w.max(h) as f32 / 1800.).max(0.18);
         if self.glow > 0. {
             // Screen a diffuse copy of the highlights. Dark areas emit no light.
-            let mut halo = rgb.as_raw().clone();
-            halo.par_chunks_exact_mut(3).for_each(|p| {
-                let luma = 0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32;
-                let x = ((luma - 90.) / 135.).clamp(0., 1.);
-                let gate = x * x * (3. - 2. * x);
-                for v in p {
-                    *v = (*v as f32 * gate).round() as u8;
-                }
+            let radius = (20. * scale).round() as usize;
+            let halo = intermediate(cache.map(|c| &c.glow), rgb, radius, || {
+                let mut halo = rgb.as_raw().clone();
+                halo.par_chunks_exact_mut(3).for_each(|p| {
+                    let x = ((luma(p) - 90.) / 135.).clamp(0., 1.);
+                    let gate = x * x * (3. - 2. * x);
+                    for v in p {
+                        *v = (*v as f32 * gate).round() as u8;
+                    }
+                });
+                smooth::<3>(&mut halo, w, h, radius, 3);
+                halo
             });
-            smooth::<3>(&mut halo, w, h, (20. * scale).round() as usize, 3);
             let opacity = self.glow.clamp(0., 100.) * 0.008;
             rgb.as_mut()
                 .par_iter_mut()
@@ -208,6 +250,7 @@ impl Develop {
                 (11. * scale).round() as usize,
                 self.clarity * 0.009,
                 0.,
+                cache.map(|c| &c.clarity),
             );
         }
         if self.sharp > 0. {
@@ -216,6 +259,7 @@ impl Develop {
                 (self.radius * 0.1 * scale).round() as usize,
                 self.sharp * 0.022,
                 self.threshold,
+                cache.map(|c| &c.sharp),
             )
         }
         if !self.has_mask_effect() {
@@ -334,8 +378,14 @@ fn edge_delta(luma: f32, low: u8, threshold: f32) -> f32 {
     let delta = luma - low as f32;
     (delta.abs() - threshold).max(0.) * delta.signum()
 }
-fn sharpen(rgb: &mut RgbImage, radius: usize, strength: f32, threshold: f32) {
-    let low = blurred_luma(rgb, radius);
+fn sharpen(
+    rgb: &mut RgbImage,
+    radius: usize,
+    strength: f32,
+    threshold: f32,
+    cache: Option<&Plane>,
+) {
+    let low = intermediate(cache, rgb, radius, || blurred_luma(rgb, radius));
     rgb.as_mut()
         .par_chunks_exact_mut(3)
         .enumerate()

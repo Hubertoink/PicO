@@ -144,7 +144,7 @@ function setTemplateStrength(value){
   p.e=withTemplateStrength(mark,value);
   compare=false;
   syncTemplateStrength();syncLookValues(false);
-  indicateChanges();requestPaint();
+  indicateChanges();requestLiveEdit();
 }
 function resetTemplateStrength(){
   const prev=p.e;

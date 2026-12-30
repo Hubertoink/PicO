@@ -18,6 +18,7 @@ async function syncUpscales(photos){
   for(const f of photos)if(f.upscale||sizes[f.id])setWorkingSize(f,sizes[f.id]);
 }
 function refreshWorkingPhoto(f,size){
+  editorPreviews.clear();
   setWorkingSize(f,size);
   thumbs.delete(f.id);loading.delete(f.id);
   if(mode()==='grid')$('#grid [data-go="'+f.idx+'"]')?.closest('.tile').replaceWith(tile(f,true));

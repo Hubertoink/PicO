@@ -136,7 +136,7 @@ function initCurve(){
   }
   function update(list){
     p.e={...p.e,curve:setCurveChannel(p.e.curve,curveChannel,list)};
-    compare=false;draw();indicateChanges();requestPaint();
+    compare=false;draw();indicateChanges();requestLiveEdit();
   }
   function move(x,y){
     const list=[...points()];

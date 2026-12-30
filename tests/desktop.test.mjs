@@ -1329,6 +1329,12 @@ test('Working upscale / compare, discard, replace, reopen and restore the origin
     await page.click('.chooseView [data-split="0"]');
     assert.equal(await page.inputValue('#split'),'0');
     await page.click('.chooseView [data-split="50"]');
+    await page.hover('.wipe');
+    await page.mouse.wheel(0,-120);
+    await page.waitForFunction(()=>$('#reviewZoom').textContent.includes('Einpassen'));
+    assert(await page.evaluate(()=>magnify===1&&$('#beforePhoto').style.transform===$('#afterPhoto').style.transform));
+    await page.mouse.wheel(0,200);
+    await page.waitForFunction(()=>!$('#reviewZoom').textContent.includes('Einpassen'));
     await page.click('#reviewZoom');
     const pane=await page.locator('.wipe').boundingBox();
     const transform=()=>page.evaluate(()=>$('#afterPhoto').style.transform);
@@ -1572,6 +1578,114 @@ test('RAW / Fuji X-M5 pair, develop, JPEG and TIFF export, restart',{skip:!proce
   },root);
 });
 
+// Opt in to timing measurements. Machine load should never decide a test result.
+if(process.env.PICO_PERF==='1')test('Editor performance',async()=>{
+  const {profileEditor}=await import('./editor.perf.mjs');
+  const root=fs.mkdtempSync(path.resolve('output/profile-')),dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  fs.copyFileSync('entwurf/fotos/0.jpg',path.join(dir,'A.jpg'));
+  await run('profile',page=>profileEditor(page,dir),root);
+});
+
+test('Live editing / slider drafts, stale results, full resolution, history and navigation cache',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/live-')),dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  for(const name of ['0.jpg','1.jpg'])fs.copyFileSync(path.join('entwurf/fotos',name),path.join(dir,name));
+  await run('live',async page=>{
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    const settled=()=>page.waitForFunction(()=>frame?.photo===p&&!liveEdit&&!painting&&!pending&&
+      fullPreview?.key===JSON.stringify(p.e));
+    await settled();
+    await page.evaluate(()=>{
+      const source=getImage;
+      window.sizes=[];
+      getImage=async(f,size,edit)=>{
+        sizes.push(size);
+        const out=await source(f,size,edit);
+        if(size===720&&window.holdDraft)await new Promise(resolve=>{window.resumeDraft=resolve});
+        return out;
+      };
+      window.moveExposure=(value,done=false)=>{
+        const el=$('#control-ev');
+        el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));
+        if(done)el.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+    });
+    await page.evaluate(()=>moveExposure(35));
+    await page.waitForFunction(()=>!frame&&liveEdit);
+    assert.deepEqual(await page.evaluate(()=>[sizes.filter(n=>n!==420),historyOf(p).past.length]),[[720],0]);
+    await page.evaluate(()=>{window.holdDraft=true;moveExposure(-65)});
+    await page.waitForFunction(()=>window.resumeDraft);
+    await page.evaluate(()=>moveExposure(75,true));await settled();
+    const final=await page.evaluate(()=>$('#photo').toDataURL());
+    await page.evaluate(()=>window.resumeDraft());
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))));
+    assert.equal(await page.evaluate(()=>$('#photo').toDataURL()),final);
+    assert.deepEqual(await page.evaluate(()=>[frame.edit.ev,historyOf(p).past.length,$('#photo').width,currentImage.width]),
+      [75,1,1660,1660]);
+    await page.evaluate(()=>step(1));await settled();
+    await page.evaluate(()=>{sizes.length=0;step(-1)});await settled();
+    await page.evaluate(()=>undo(false));await settled();
+    await page.evaluate(()=>undo(true));await settled();
+    assert.equal(await page.evaluate(()=>$('#photo').toDataURL()),final);
+    assert.equal(await page.evaluate(()=>sizes.includes(1800)),false);
+  },root);
+});
+
+test('Crop drag / local frames, one final render, undo and cancellation',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/crop-')),dir=path.join(root,'Fotos');
+  fs.mkdirSync(dir);
+  fs.copyFileSync('entwurf/fotos/0.jpg',path.join(dir,'Photo.jpg'));
+  await run('crop',async page=>{
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.click('#welcome [data-act=open]');await page.click('#grid [data-go="0"]');
+    await page.waitForSelector('#picture:visible');await page.click('[data-tab=crop]');
+    await page.evaluate(()=>adjust({zoom:160,turn:1,angle:35,look:2}));
+    const settled=()=>page.waitForFunction(()=>!painting&&!pending&&frame?.edit?.zoom===160&&
+      fullPreview?.key===JSON.stringify(p.e)&&cropSource?.image);
+    await settled();
+    const before=await page.evaluate(()=>{
+      const original=getImage;
+      window.renders=0;
+      window.sampleCrop=()=>{
+        const ctx=surface(48,48).getContext('2d');
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage($('#photo'),0,0,48,48);
+        return Array.from(ctx.getImageData(0,0,48,48).data);
+      };
+      getImage=(f,size,edit)=>{
+        if(size===1800&&edit)renders++;
+        return original(f,size,edit);
+      };
+      return historyOf(p).past.length;
+    });
+    const b=await page.locator('#picture').boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
+    const move=async dx=>{
+      await page.mouse.move(x,y);await page.mouse.down();
+      await page.mouse.move(x+dx,y-40,{steps:10});
+      await page.waitForFunction(()=>drag?.cropEdit&&!frame);
+      return page.evaluate(()=>sampleCrop());
+    };
+    const first=await move(30);
+    await page.mouse.move(x+60,y-40);
+    await page.waitForFunction(first=>sampleCrop().some((v,i)=>v!==first[i]),first);
+    const live=await page.evaluate(()=>sampleCrop());
+    assert.equal(await page.evaluate(()=>renders),0);
+    await page.mouse.up();await settled();
+    const final=await page.evaluate(()=>sampleCrop());
+    const error=final.reduce((sum,v,i)=>sum+Math.abs(v-live[i]),0)/final.length;
+    assert(error<5,'Live and final rotated crops differ by '+error);
+    assert.deepEqual(await page.evaluate(()=>[renders,historyOf(p).past.length,p.e.x<.5,p.e.y>.5]),[1,before+1,true,true]);
+    await page.keyboard.press('Control+z');await settled();
+    assert.deepEqual(await page.evaluate(()=>[p.e.x,p.e.y]),[.5,.5]);
+    await move(-35);
+    await page.evaluate(()=>$('#stage').dispatchEvent(new PointerEvent('pointercancel',{pointerId:drag.pointer})));
+    await page.mouse.up();await settled();
+    assert.deepEqual(await page.evaluate(()=>[drag,p.e.x,p.e.y,historyOf(p).past.length]),[null,.5,.5,before]);
+  },root);
+});
+
 test('Middle mouse / move the view without changing tools, mask, crop or history',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/pan-')),dir=path.join(root,'Fotos');
   fs.mkdirSync(dir);
@@ -1700,7 +1814,7 @@ test('Film grain / native reference, zoom, panning, detail swap and comparison',
   },root);
 });
 
-test('Photo zoom / touchpad anchor, 6K detail, edited crop and fit',async()=>{
+test('Photo zoom / mouse wheel, touchpad anchor, 6K detail, edited crop and fit',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/zoom-')),dir=path.join(root,'Fotos');
   fs.mkdirSync(dir);
   await run('zoom',async page=>{
@@ -1718,6 +1832,20 @@ test('Photo zoom / touchpad anchor, 6K detail, edited crop and fit',async()=>{
     await page.click('#welcome [data-act=open]');
     await page.click('#grid [data-go="0"]');
     await page.waitForSelector('#picture:visible');
+    const box=await page.locator('#picture').boundingBox();
+    const px=Math.round(box.x+box.width*.55),py=Math.round(box.y+box.height*.45);
+    await page.mouse.move(px,py);
+    await page.mouse.wheel(0,-200);
+    await page.waitForFunction(()=>magnify>1);
+    const enlarged=await page.locator('#picture').boundingBox();
+    assert(Math.abs((px-enlarged.x)/enlarged.width-(px-box.x)/box.width)<.003);
+    assert(Math.abs((py-enlarged.y)/enlarged.height-(py-box.y)/box.height)<.003);
+    await page.mouse.wheel(0,240);
+    await page.waitForFunction(()=>magnify===1);
+    assert(await page.evaluate(()=>{
+      const scroll=el=>el.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}));
+      return scroll($('#stage'))&&scroll($('#right'))&&magnify===1&&p.e.zoom===100&&!historyOf(p).past.length;
+    }));
     const initial=await page.evaluate(()=>{
       const rect=$('#picture').getBoundingClientRect();
       const x=rect.x+.6*rect.width,y=rect.y+.6*rect.height;
@@ -1734,6 +1862,13 @@ test('Photo zoom / touchpad anchor, 6K detail, edited crop and fit',async()=>{
     assert.equal(initial.magnify,2.5);
     assert(Math.abs(initial.x-.6)<.002&&Math.abs(initial.y-.6)<.002);
     await page.waitForFunction(()=>$('#detailPhoto')?.naturalWidth===3600);
+    assert(await page.evaluate(()=>{
+      const previous=$('#detailPhoto'),old=magnify;
+      magnify=1;fit();
+      const hidden=!$('#detailPhoto');
+      magnify=old;fit();
+      return hidden&&$('#detailPhoto')===previous;
+    }));
     await page.click('#zoom');
     await page.getByText('100 % · 1:1',{exact:true}).click();
     await page.waitForFunction(()=>$('#detailPhoto')?.naturalWidth===6240);

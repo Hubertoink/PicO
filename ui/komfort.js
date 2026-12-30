@@ -253,7 +253,7 @@ function exportPage(panel){
   };
   const refreshFocus=()=>{
     if(!p||!maskPrefixes.some(k=>p.e[k+'_focus']))return;
-    fullPreview=null;focusDetails=[];editRevision++;paint();updateThumb(p);
+    editorPreviews.clear();fullPreview=null;detailCache=[];editRevision++;paint();updateThumb(p);
   };
   hardware.onchange=()=>{setPref('hardware',hardware.value);showResults();refreshFocus()};
   test.onclick=async()=>{

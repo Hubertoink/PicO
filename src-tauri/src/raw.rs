@@ -97,6 +97,7 @@ pub struct Frame {
     pub meta: Meta,
     full: Linear,
     preview: Option<Linear>,
+    live: Option<Linear>,
     small: Option<Linear>,
 }
 
@@ -133,6 +134,7 @@ impl Frame {
                 meta: Meta::from_raw(&md),
                 full: image.into_rgb16(),
                 preview: None,
+                live: None,
                 small: None,
             })
         })
@@ -152,6 +154,8 @@ impl Frame {
                 };
                 if size == 1800 {
                     self.preview.get_or_insert_with(|| shrink(1800))
+                } else if size == crate::library::LIVE_SIZE {
+                    self.live.get_or_insert_with(|| shrink(size))
                 } else if size == 420 {
                     self.small.get_or_insert_with(|| shrink(420))
                 } else {
@@ -202,6 +206,7 @@ fn linear_controls_recover_highlights_and_leave_the_source_untouched() {
         meta: Meta::default(),
         full: full.clone(),
         preview: None,
+        live: None,
         small: None,
     };
     let mut run = |json: &str| {
