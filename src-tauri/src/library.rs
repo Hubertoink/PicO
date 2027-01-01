@@ -453,7 +453,7 @@ impl Library {
         Ok(meta::shot(&header))
     }
     fn process_image(&self, img: image::DynamicImage, edit: &Edit) -> Result<image::DynamicImage> {
-        let cube = self.load_lut(edit.look)?;
+        let cube = self.load_lut(edit.lut_id())?;
         photo::process(
             img,
             edit,

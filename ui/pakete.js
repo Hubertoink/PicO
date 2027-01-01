@@ -493,7 +493,7 @@ function showLibraryStatus(){
   };
 }
 function showImportedLooks(pack){
-  dlg.close();favoritesOnly=false;collection=pack;presetInspector=null;
+  dlg.close();spektra=false;favoritesOnly=false;collection=pack;presetInspector=null;
   if(mode()==='looks'){panel();drawLooks()}
   else switchMode('looks');
   $('#packs')?.focus();

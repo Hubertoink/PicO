@@ -15,7 +15,7 @@ function categoryKeys(name){
   if(name==='curve')return ['curve'];
   if(name==='faces')return ['faces','face_light','face_size'];
   if(name==='overlays')return overlayKeys;
-  if(name==='look')return ['look','amount',...lutKeys];
+  if(name==='look')return ['look','amount','lab',...lutKeys];
   if(Object.hasOwn(creativeTools,name))return creativeKeys.filter(k=>creativeOwner(k)===name);
   if(name==='crop')return ['turn','zoom','angle','ratio','x','y'];
   if(name==='mixer')return mixKeys;

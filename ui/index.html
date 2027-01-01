@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="immich.css">
 <link rel="stylesheet" href="omarchy.css">
 <link rel="stylesheet" href="kompakt.css">
+<link rel="stylesheet" href="spektra.css">
 </head>
 <body class="booting">
 <div id="surround" aria-hidden="true"><canvas id="ambience" width="56" height="40"></canvas></div>
@@ -46,6 +47,7 @@
   </nav>
   <div class="topActions" data-tauri-drag-region>
     <div id="editActions">
+      <button id="presetMenu" data-act="presets" data-i="preset" title="Eigene Presets" aria-label="Eigene Presets" aria-haspopup="true" aria-expanded="false"></button>
       <button data-act="undo" data-i="undo" title="Rückgängig (Strg+Z)"></button>
       <button data-act="redo" data-i="redo" title="Wiederholen (Strg+Y)"></button>
       <button data-act="compare" data-i="compare" title="Vorher / Nachher (Leertaste halten)"></button>
@@ -212,6 +214,7 @@
 <script src="presets.js"></script>
 <script src="immich.js"></script>
 <script src="vorschau.js"></script>
+<script src="spektra.js"></script>
 <script src="pico.js"></script>
 </body>
 </html>

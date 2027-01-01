@@ -409,6 +409,9 @@ impl Library {
         if id < 8 {
             return Ok(None);
         }
+        if crate::spektra::contains(id) {
+            return Ok(Some(crate::spektra::render(id)?));
+        }
         if id >= CC0 {
             return Ok(Some(
                 free().get(id - CC0).context("CC0-LUT fehlt")?.1.clone(),

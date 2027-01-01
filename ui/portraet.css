@@ -1,13 +1,13 @@
 #right #favoriteLooks{margin:0 auto 0 5px;padding:5px;border-radius:50%}
 .lookCard{position:relative;min-width:0}
 #looks .lookCard [data-look]{width:100%}
-#looks [data-favorite]{position:absolute;top:5px;right:5px;width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:#17151bc4;color:#fff;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;backdrop-filter:blur(8px)}
-#looks .lookCard:is(:hover,:focus-within) [data-favorite],#looks [data-favorite][aria-pressed=true]{opacity:1;transform:none}
-#looks [data-favorite]:hover,#looks [data-favorite][aria-pressed=true],#right #favoriteLooks:is(:hover,[aria-pressed=true]){color:var(--changed)}
-:is(#favoriteLooks,[data-favorite])[aria-pressed=true] path:first-child{opacity:1}
+:is(#looks,#stockGallery) .favoriteButton{position:absolute;top:5px;right:5px;width:27px;height:27px;padding:0;border-radius:50%;display:grid;place-items:center;background:#17151bc4;color:#fff;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;backdrop-filter:blur(8px)}
+:is(#looks,#stockGallery) :is(.lookCard,.stockCard):is(:hover,:focus-within) .favoriteButton,:is(#looks,#stockGallery) .favoriteButton[aria-pressed=true]{opacity:1;transform:none}
+:is(#looks,#stockGallery) .favoriteButton:is(:hover,[aria-pressed=true]),#right #favoriteLooks:is(:hover,[aria-pressed=true]){color:var(--changed)}
+:is(#favoriteLooks,.favoriteButton,[data-dark=showStars])[aria-pressed=true] path:first-child{opacity:1}
 .emptyStars{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.55;padding:12px 0}
-@media(hover:none){#looks [data-favorite]{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){#looks [data-favorite]{transition:none}}
+@media(hover:none){:is(#looks,#stockGallery) .favoriteButton{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){:is(#looks,#stockGallery) .favoriteButton{transition:none}}
 #faceTools{display:flex;gap:6px;margin:6px 0 9px}
 #faceTools .outline{margin:0}
 #faceTools #detectFaces{flex:1}

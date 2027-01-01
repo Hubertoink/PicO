@@ -21,6 +21,7 @@ pub struct Edit {
     overlay_below: Vec<crate::overlay::Layer>,
     overlay_above: Vec<crate::overlay::Layer>,
     pub look: usize,
+    lab: Option<crate::spektra::Lab>,
     // The editor samples its editable spline once per render for all output sizes.
     curve_lut: Vec<[u8; 3]>,
     face_regions: Vec<[f32; 3]>,
@@ -57,6 +58,7 @@ impl Default for Edit {
             overlay_below: vec![],
             overlay_above: vec![],
             look: 0,
+            lab: None,
             curve_lut: Vec::new(),
             face_regions: Vec::new(),
             face_contours: Vec::new(),
@@ -115,6 +117,16 @@ impl Edit {
             .chain([&self.layer])
             .chain(&self.overlay_above)
             .filter(|layer| layer.active())
+    }
+
+    // Lab edits sample optical densities between stages. Only legacy Spektra
+    // edits need the single baked colour table.
+    pub fn lut_id(&self) -> usize {
+        if self.lab.is_some() && crate::spektra::contains(self.look) {
+            0
+        } else {
+            self.look
+        }
     }
 
     pub fn changed(&self) -> bool {
@@ -202,10 +214,7 @@ fn decode_bounded(bytes: &[u8], max_pixels: u64) -> Result<(DynamicImage, Vec<u8
     let mut decoder = reader.into_decoder()?;
     let (w, h) = decoder.dimensions();
     ensure!(
-        w > 0
-            && h > 0
-            && w as u64 * h as u64 <= max_pixels
-            && decoder.total_bytes() <= 420_000_000,
+        w > 0 && h > 0 && w as u64 * h as u64 <= max_pixels && decoder.total_bytes() <= 420_000_000,
         "Bild zu groß"
     );
     let orientation = decoder
@@ -386,7 +395,7 @@ pub(crate) fn process_cached(
     if !e.changed() {
         return Ok(img);
     }
-    if e.look >= 8 {
+    if e.lut_id() >= 8 {
         cube.context("LUT nicht gefunden")?.check()?
     }
     ensure!(
@@ -420,7 +429,20 @@ pub(crate) fn process_cached(
     if !e.color_changed() {
         return Ok(img);
     }
-    let mut rgb = img.into_rgb8();
+    // Retain camera precision through the film exposure, before the existing
+    // display-referred details, masks and overlay passes.
+    let lab = e
+        .lab
+        .as_ref()
+        .filter(|_| crate::spektra::contains(e.look) && e.amount > 0.);
+    let (mut rgb, high) = if lab.is_some() && img.color().bits_per_pixel() > 32 {
+        (img.to_rgb8(), Some(img.into_rgb16()))
+    } else {
+        (img.into_rgb8(), None)
+    };
+    let room = lab
+        .map(|settings| crate::spektra::Darkroom::new(e.look, settings, &rgb))
+        .transpose()?;
     let gain = (e.ev / 100.).exp2();
     let contrast = 1. + e.contrast / 110.;
     let protect = (e.tone_protect / 100.).clamp(0., 1.);
@@ -439,7 +461,13 @@ pub(crate) fn process_cached(
             let vy = (iy as f32 / height as f32 - 0.5).powi(2);
             let dusk_row = dusk.map(|d| d.row((iy as f32 + 0.5) / height as f32));
             for (ix, p) in row.chunks_exact_mut(3).enumerate() {
-                let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
+                let [r, g, b] = if let Some(hi) = &high {
+                    hi.get_pixel(ix as u32, iy as u32)
+                        .0
+                        .map(|v| v as f32 / 257.)
+                } else {
+                    [p[0] as f32, p[1] as f32, p[2] as f32]
+                };
                 let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
                 let y = l / 255.;
                 let v = 1. - e.vignette * 0.016 * ((ix as f32 / width as f32 - 0.5).powi(2) + vy);
@@ -492,7 +520,11 @@ pub(crate) fn process_cached(
                     5 => [r * 1.16 + 4., g * 0.89 + 2., b * 0.65 + 13.],
                     6 => [1.12 * l - 13.; 3],
                     7 => [r * 1.19 - 28., g * 1.09 - 18., b * 0.94 + 15.],
-                    _ => cube.unwrap().sample(src),
+                    _ => match &room {
+                        Some(room) => room.pixel(src, ix, iy),
+                        None if a == 0. => src,
+                        None => cube.unwrap().sample(src),
+                    },
                 };
                 let tone = (l / 255.).clamp(0., 1.);
                 let blend = if e.look == 0 {
@@ -523,6 +555,10 @@ pub(crate) fn process_cached(
                 }
             }
         });
+    drop(high);
+    if let Some(room) = room {
+        room.finish(&mut rgb, a);
+    }
     d.details_cached(&mut rgb, filters)?;
     crate::faces::brighten(
         &mut rgb,

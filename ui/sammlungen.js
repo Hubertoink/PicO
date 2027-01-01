@@ -75,6 +75,46 @@ function templateTitle(name){
 }
 
 // Both the compact selector and the visual browser use the same collection keys.
+// Stable IDs shared with src-tauri/src/spektra.rs, outside the imported LUT range.
+const spektraFilms=[
+  ['Sommerurlaub','Kodak Gold 200','Goldene Farben für sonnige Tage.'],
+  ['Sanft & warm','Kodak Portra 400','Weiche Farben für Porträts und Familie.'],
+  ['Lebendige Welt','Fujifilm Velvia 100','Kräftiges Grün und satte Farben für Landschaften.'],
+  ['Klare Momente','Fujifilm Provia 100F','Kühle, klare Farben für draußen.'],
+  ['Erinnerungen','Kodak Portra 800','Warme Töne mit sanft aufgehellten Schatten.'],
+  ['Blaue Stunde','Kodak Vision3 500T','Kühles Licht für Abend und Stadt.'],
+  ['Farbenfroh','Kodak Ektar 100','Leuchtende Farben und tiefe Schatten.'],
+  ['Zeitlos','Ektachrome 100 · S/W','Schwarz-Weiß mit weichen Tiefen.'],
+  ['Zartes Licht','Kodak Portra 160','Feine Hauttöne und sanfte Kontraste.'],
+  ['Alltag','Kodak Ultramax 400','Lebendige Farben für unterwegs.'],
+  ['Kinolicht','Kodak Vision3 250D','Kino bei Tageslicht.'],
+  ['Pastell','Fujifilm Pro 400H','Luftige, kühle Pastelltöne.'],
+  ['Reisetagebuch','Kodak Kodachrome 64','Warme, leuchtende Reisefotos.'],
+  ['Diaabend','Kodak Ektachrome 100','Klare Farben und ein feines Korn.']
+].map(([name,source,note],i)=>({id:2000000+i,name,source,note,collection:'Spektra'}));
+const spektraFilm=id=>spektraFilms.find(f=>f.id===id);
+let spektra=false;
+function filmSwitch(){
+  return '<div id="filmSwitch" role="group" aria-label="Look-Auswahl"><i aria-hidden="true"></i>'+
+    '<button data-gallery="looks" aria-pressed="'+!spektra+'">'+ic('magic',16)+'Looks</button>'+
+    '<button data-gallery="spektra" aria-pressed="'+spektra+'">'+ic('aging',16)+'Spektra</button></div>';
+}
+function switchGallery(next){
+  if(next===spektra&&$('#looks,#labPanel'))return;
+  const from=$('#filmSwitch i').getBoundingClientRect().left;
+  spektra=next;favoritesOnly=false;presetInspector=null;
+  panel();drawLooks();
+  const bar=$('#filmSwitch');
+  bar.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const pill=bar.querySelector('i'),shift=from-pill.getBoundingClientRect().left;
+    pill.animate([{transform:'translateX('+shift+'px)'},{transform:'translateX(0)'}],
+      {duration:245,easing:'cubic-bezier(.2,.8,.2,1)'});
+    $('#looks,#labPanel').animate([{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:185});
+  }
+  fit();
+}
+
 function lookCatalog(filters){
   function group(items,template){
     const groups=new Map();
@@ -90,8 +130,12 @@ function lookCatalog(filters){
   return catalog;
 }
 
+function filmAmount(id){
+  // The monochrome recipe should start without any residual colour.
+  return id===2000007?100:defaults.amount;
+}
 function lookThumbnail(template,id){
-  return template?templateEdit(id):{...templateBase(p.e),amount:95,look:id,mask:[]};
+  return template?templateEdit(id):{...templateBase(p.e),lab:null,amount:95,look:id,mask:[]};
 }
 
 // The two locally bundled contact sheets have slightly different row heights.
@@ -172,7 +216,7 @@ const lookShelf=(()=>{
   }
   function fit(gap){
     const width=Math.min(292,Math.floor(gap)-20);
-    if(width<196){hide();return}
+    if(spektra||width<196){hide();return}
     shelf.style.width=width+'px';
     if(shelf.hidden){shelf.hidden=false;refresh()}
   }

@@ -20,6 +20,24 @@ enum Clipboard {
     Image(image::RgbaImage),
 }
 
+// Only open the fixed contributor links. No URL or command from the webview.
+#[tauri::command]
+pub async fn contributor_link(window: WebviewWindow, project: String) -> Cmd<()> {
+    let url = match project.as_str() {
+        "spektrafilm" => "https://github.com/andreavolpato/spektrafilm",
+        "pico" => "https://github.com/Hubertoink/PicO",
+        _ => return Err("Unbekanntes Projekt".into()),
+    };
+    #[cfg(any(windows, feature = "fixtures"))]
+    return platform::open(window, url.into()).await;
+    #[cfg(all(target_os = "linux", not(feature = "fixtures")))]
+    on_ui(window, move |_| {
+        gtk::gio::AppInfo::launch_default_for_uri(url, None::<&gtk::gio::AppLaunchContext>)?;
+        Ok(())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn open_export(window: WebviewWindow, data: Data<'_>, name: String) -> Cmd<()> {
     let lib = data.inner().clone();

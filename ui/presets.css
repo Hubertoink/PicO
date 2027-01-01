@@ -2,10 +2,8 @@
 #right #personal.hasPreset{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding-bottom:7px}
 #personal .presetTitle{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600}
 #personal #presetCount{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left}
-#personal button[data-act=presets]{display:flex;gap:7px;padding:8px;min-height:33px;flex:auto;background:#1111166b}
-#personal button[data-act=presets]:is(:hover,[aria-expanded=true]){background:#ffffff10}
-#personal button[data-act=remember]{padding:8px;gap:5px;flex:none;color:var(--accent);font-weight:550;background:color-mix(in srgb,var(--accent) 12%,transparent)}
-#personal button[data-act=remember]:hover,#personal.hasPreset button[data-act=remember]{color:#16171b;background:var(--accent)}
+#presetMenu.hasPreset{color:var(--accent)}
+#personal .presetTitle{gap:9px;min-width:0}
 #right .strength .value button{visibility:visible;padding:3px;color:var(--accent);background:none}
 #right .strength output,#fly [data-preset][aria-pressed=true]{color:var(--accent)}
 #right .strength input::-webkit-slider-runnable-track{--fill:calc(var(--level) + var(--reset-offset,0px));background:linear-gradient(to right,var(--accent) var(--fill),#ffffff36 var(--fill))}
@@ -25,15 +23,7 @@
 #right.looksPanel:has(#personal.hasPreset) #fineControls:not([inert]){min-height:65px}
 @media(max-height:750px){
   #right #personal,#right #personal.hasPreset{padding:7px 0;gap:5px}
-  #right #personal.hasPreset{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
-  #personal.hasPreset .presetTitle{grid-column:2;grid-row:1;font-size:0}
-  #personal.hasPreset button[data-act=presets]{grid-row:1;grid-column:1;padding:4px 6px}
-  #personal.hasPreset .slider{grid-column:1/-1}
   #right .presetToggle,#right .presetBrowse{padding:6px 0}
   #right.looksPanel:has(#personal.hasPreset) #looks{min-height:64px}
   #right.looksPanel:has(#personal.hasPreset) #fineControls:not([inert]){min-height:48px}
-}
-@media(max-width:1190px){
-  #personal button[data-act=remember]{font-size:11px;padding-inline:6px}
-  #personal button[data-act=presets]{font-size:11.5px;gap:4px}
 }

@@ -281,7 +281,7 @@ impl Library {
         Ok(result)
     }
     pub fn render_photo(&self, data: Vec<u8>, edit: &photo::Edit, quality: u8) -> Result<Vec<u8>> {
-        let lut = self.load_lut(edit.look)?;
+        let lut = self.load_lut(edit.lut_id())?;
         photo::render_quality(
             data,
             edit,

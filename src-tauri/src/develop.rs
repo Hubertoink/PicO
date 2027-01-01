@@ -397,7 +397,7 @@ fn sharpen(
         });
 }
 // Sliding box passes approximate a Gaussian at constant work per pixel.
-fn smooth<const N: usize>(data: &mut [u8], w: usize, h: usize, r: usize, passes: usize) {
+pub(crate) fn smooth<const N: usize>(data: &mut [u8], w: usize, h: usize, r: usize, passes: usize) {
     let r = r.min(512);
     let mut tmp = vec![0u8; data.len()];
     let window = (r * 2 + 1) as u32;

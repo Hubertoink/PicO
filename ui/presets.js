@@ -17,7 +17,7 @@ function presetState(preset,base,strength=100,tuning={}){
 }
 function presetTarget(preset,base,tuning){
   // Legacy AI looks use relative deltas, older manual ones have only colour keys.
-  return {...base,...preset.edit,...(preset.deltas?gradeValues(base,preset.deltas,100):{}),...tuning};
+  return {...base,...(preset.edit?.look!=null?{lab:null}:{}),...preset.edit,...(preset.deltas?gradeValues(base,preset.deltas,100):{}),...tuning};
 }
 function mixCurve(a,b,t){
   if(a===b)return a;
@@ -108,6 +108,7 @@ function choosePreset(index){
     p.e=withPreset(prev,preset,same?prev.presetState.strength:100);
     commit(prev);
   }
+  spektra=!!spektraFilm(p.e.look);
   panel();$('#right').scrollTop=0;paint();drawLooks();
 }
 function presetStrength(value,reset=false){
@@ -174,12 +175,9 @@ function strengthSlider(kind,strength=100){
 }
 function presetBar(){
   const preset=activePreset(p.e),strength=p.e.presetState?.strength;
-  const saveButton='<button data-act="remember" title="Aktuelle Bearbeitung als Preset speichern">'+ic('save',15)+'Speichern</button>';
-  return '<div id="personal"'+(preset?' class="hasPreset"':'')+'>'+
-    (preset?'<div class="presetTitle">Eigene Presets'+saveButton+'</div>':'')+
-    '<button data-act="presets" aria-haspopup="true">'+(preset?presetPreview(preset):'')+
-    '<span id="presetCount">'+(preset?esc(preset.name):'Eigene Presets ('+session.presets.length+')')+'</span>'+ic('down',14)+'</button>'+
-    (preset?strengthSlider('preset',strength):saveButton)+'</div>';
+  if(!preset)return '';
+  return '<div id="personal" class="hasPreset"><div class="presetTitle">'+presetPreview(preset)+
+    '<span id="presetCount">'+esc(preset.name)+'</span></div>'+strengthSlider('preset',strength)+'</div>';
 }
 function presetAdjustments(){
   const state=p.e.presetState,base=presetBase(p.e),target=presetTarget(activePreset(p.e),base,state.tuning);
@@ -189,7 +187,7 @@ function presetAdjustments(){
     if(target[k]&&(k==='split_amount'?target.split_ssat||target.split_hsat:target.dusk_temp||target.dusk_tint||target.dusk_glow||target.dusk_density))
       controls.push([k,name,0,100]);
   }
-  const extras=[target.curve&&'Gradationskurve',hasOverlay(target)&&'Overlays',target.look&&lookInfo().find(l=>l.id===target.look)?.name].filter(Boolean);
+  const extras=[target.curve&&'Gradationskurve',hasOverlay(target)&&'Overlays',target.look&&(spektraFilm(target.look)??lookInfo().find(l=>l.id===target.look))?.name].filter(Boolean);
   return '<div id="presetAdjustments">'+controls.map(slider).join('')+
     (extras.length?'<p>'+esc(extras.join(' · '))+'</p>':'')+
     (!controls.length&&!extras.length?'<p>Keine abweichenden Reglerwerte.</p>':'')+'</div>';

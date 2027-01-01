@@ -80,8 +80,31 @@ const prefPages={
   names:['Dateinamen',ic('pencil',20),namesPage],
   background:['Darstellung',ic('sliders',20),backgroundPage],
   packs:['Paket-Import',ic('stack',20),packPage],
-  updates:['Updates',ic('rotate',20),updatesPage]
+  updates:['Updates',ic('rotate',20),updatesPage],
+  contributors:['Contributors',ic('contributors',20),contributorsPage]
 };
+function contributorsPage(panel){
+  const github=(id,path)=>'<button class="creditLink" data-repository="'+id+'">'+ic('github',18)+'github.com/'+path+'</button>';
+  panel.innerHTML='<h3>Contributors</h3><p>Die Menschen und Projekte hinter PicO und Spektra.</p>'+
+    '<div class="prefBlock credit"><strong>PicO</strong><small>Entwicklung · Hubertoink</small>'+
+    github('pico','Hubertoink/PicO')+'</div>'+
+    '<div class="prefBlock credit"><strong>spektrafilm</strong><small>Entwicklung und Filmprofile · Andrea Volpato</small>'+
+    github('spektrafilm','andreavolpato/spektrafilm')+
+    '<p>Spektra berechnet die Filmlooks in Rust mit unveränderten Film- und Papierprofilen aus spektrafilm. Die Farbabstimmung und die Schwarz-Weiß-Umsetzung stammen von PicO.</p>'+
+    '<details><summary>Profile und abgeleitete Farbtabellen · CC BY-SA 4.0</summary><pre></pre></details></div>';
+  for(const button of panel.querySelectorAll('[data-repository]')){
+    button.onclick=()=>invoke('contributor_link',{project:button.dataset.repository}).catch(problem);
+  }
+  const details=panel.querySelector('details'),text=details.querySelector('pre');
+  details.ontoggle=async()=>{
+    if(!details.open||text.textContent)return;
+    try{
+      const response=await fetch('SPEKTRAFILM_LICENSE.txt');
+      if(!response.ok)throw Error();
+      text.textContent=await response.text();
+    }catch{text.textContent='https://github.com/andreavolpato/spektrafilm/blob/main/SPEKTRAFILM_LICENSE.txt'}
+  };
+}
 function settings(page='immich'){
   const items=Object.entries(prefPages).map(([key,[label,icon]])=>
     '<button id="pref-'+key+'" data-page="'+key+'" aria-controls="prefPanel">'+icon+label+'</button>');

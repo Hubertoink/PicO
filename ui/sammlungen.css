@@ -68,3 +68,25 @@
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   #lookShelf:not([data-linux]) .shelfCard:hover .shelfImage{transform:scale(1.055);transition-delay:60ms,0s}
 }
+
+#filmSwitch{
+  position:relative;display:grid;grid-template-columns:1fr 1fr;padding:3px;margin:12px 0 2px;
+  border-radius:11px;background:#11111675;box-shadow:inset 0 0 0 1px #ffffff08
+}
+#filmSwitch i{
+  position:absolute;inset:3px 50% 3px 3px;background:color-mix(in srgb,var(--accent) 15%,#ffffff06);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 21%,transparent),0 1px 4px #0002;border-radius:8px
+}
+#filmSwitch:has([data-gallery=spektra][aria-pressed=true]) i{inset-inline:50% 3px}
+#filmSwitch button{z-index:1;gap:7px;height:31px;padding:0;background:none;color:var(--hint);font-size:12px;font-weight:600}
+#filmSwitch button:hover{color:var(--fg)}
+#filmSwitch button[aria-pressed=true]{color:var(--accent)}
+#filmSwitch button:focus-visible{outline-offset:-2px}
+@media(max-height:750px){
+  #filmSwitch{margin-top:7px}
+  #filmSwitch button{height:27px}
+}
+@media(max-width:600px){
+  body.editing #editActions .line{display:none}
+  body.editing .topActions button{min-width:28px;padding-inline:4px}
+}

@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 const root = 'node_modules/@phosphor-icons/core';
 const names = {
+  preset:'bookmarks',contributors:'users-three',github:'github-logo',
   faces:'scan-smiley',
   curve:'bezier-curve',
   camera:'camera',card:'sim-card',sync:'arrows-clockwise',pin:'map-pin',

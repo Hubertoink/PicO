@@ -271,9 +271,9 @@ function toolsPanel(){
 }
 
 function remember(){
-  menu('#personal [data-act=remember]','personal',menuTitle('Preset speichern','presets')+
+  menu('#presetMenu','personal',menuTitle('Preset speichern','presets')+
     '<form id="presetForm"><input id="presetName" maxlength="45" placeholder="Name des Presets" aria-label="Name des Presets" required>'+
-    '<button class="primary">Speichern</button></form><p>Für alle Arbeitstische. Zuschnitt, Masken und Gesichter bleiben pro Foto erhalten.</p>','panel');
+    '<button class="primary">Speichern</button></form><p>Für alle Arbeitstische. Zuschnitt, Masken und Gesichter bleiben pro Foto erhalten.</p>');
   $('#presetForm').onsubmit=ev=>{
     ev.preventDefault();const name=$('#presetName').value.trim();if(!name)return;
     session.presets.push({id:presetId(),name,edit:presetValues(p.e)});
@@ -281,17 +281,19 @@ function remember(){
   };
 }
 function updatePresetCount(){
-  const label=$('#presetCount');
-  if(label&&!activePreset(p.e))label.textContent='Eigene Presets ('+session.presets.length+')';
+  const btn=$('#presetMenu'),preset=activePreset(p.e);
+  btn.title='Eigene Presets ('+session.presets.length+')'+(preset?' · '+preset.name:'');
+  btn.setAttribute('aria-label',btn.title);
+  btn.classList.toggle('hasPreset',!!preset);
 }
 function presets(removing=-1){
   const list=session.presets.map((s,i)=>i===removing?
     '<div class="removeLook">„'+esc(s.name)+'“ entfernen?<div class="actions"><button data-act="presets">Zurück</button><button data-drop-confirm="'+i+'">Entfernen</button></div></div>':
     '<div class="preset"><button data-preset="'+i+'" aria-pressed="'+(activePreset(p.e)===s)+'">'+presetPreview(s)+'<span>'+esc(s.name)+'</span></button><button data-drop="'+i+'" title="Preset entfernen" aria-label="Preset entfernen">'+ic('trash',15)+'</button></div>').join('');
-  menu('#personal [data-act=presets]','personal',
+  menu('#presetMenu','personal',menuTitle('Eigene Presets ('+session.presets.length+')')+
     (activePreset(p.e)?'<button class="menuRow" data-act="clearPreset">'+ic('reset',16)+'Vor dem Preset</button>':'')+
     (list?'<div class="savedList">'+list+'</div>':'<p>Speichere dein erstes Preset für weitere Fotos.</p>')+
-    '<button class="menuRow newPreset" data-act="remember">'+ic('plus',17)+'Preset speichern</button>','panel');
+    '<button class="menuRow newPreset" data-act="remember">'+ic('plus',17)+'Preset speichern</button>');
   loadPresetPreviews(fly);
 }
 function applyMany(){

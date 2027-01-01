@@ -351,7 +351,7 @@ test('Settings / glass drawer, Immich permissions and compact pages',async()=>{
       await p.mouse.move(10,450);
       await p.screenshot({path:'output/Einstellungen-Rechte.png',animations:'disabled'});
       await p.setViewportSize({width:948,height:620});
-      for(const page of ['immich','openai','export','names','background','packs','updates']){
+      for(const page of ['immich','openai','export','names','background','packs','updates','contributors']){
         await p.click('[data-page="'+page+'"]');
         await p.waitForSelector('#prefPanel h3');
         assert(await p.evaluate(()=>['.preferences','.prefRail','#prefPanel'].every(q=>{
@@ -467,7 +467,7 @@ test('Look shelf / collections only, right-side selection and free space',async(
     assert.equal(await p.innerText('#shelfTitle'),'Sammlungen');
     assert.deepEqual(await p.locator('#lookShelf button').evaluateAll(cards=>cards.map(c=>c.dataset.collection)),
       await p.locator('#packs option').evaluateAll(options=>options.map(o=>o.value)));
-    await p.evaluate(()=>window.lookPanelNodes=[$('#personal'),$('#packs'),$('#looks'),$('#control-amount')]);
+    await p.evaluate(()=>window.lookPanelNodes=[$('#filmSwitch'),$('#packs'),$('#looks'),$('#control-amount')]);
     await p.click('#shelfCards [data-collection="Portrait & Pastel"]');
     assert.equal(await p.inputValue('#packs'),'Portrait & Pastel');
     assert.equal(await p.evaluate(()=>changed(p.e)),false);
@@ -510,7 +510,7 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
   const root=fs.mkdtempSync(path.resolve('output/presets-'));
   fs.mkdirSync(path.join(root,'Fotos'));
   for(const id of [1,2])fs.copyFileSync('entwurf/fotos/'+id+'.jpg',path.join(root,'Fotos',id+'.jpg'));
-  const choose=async(p,i)=>{await p.click('#personal [data-act=presets]');await p.click('[data-preset="'+i+'"]')};
+  const choose=async(p,i)=>{await p.click('#presetMenu');await p.click('[data-preset="'+i+'"]')};
   const strength=(p,n)=>p.fill('#presetStrength',String(n));
   const values=p=>p.evaluate(()=>[p.e.ev,p.e.contrast,p.e.grain,p.e.sharp,p.e.ratio,p.e.look,p.e.amount]);
   await run('preset',async p=>{
@@ -520,7 +520,7 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
     await p.click('[data-mode=edit]');
     await p.evaluate(()=>adjust({ev:80,contrast:24,heat:16,grain:32,sharp:36,look:3,amount:60,ratio:1,
       curve:[[[0,0],[128,148],[255,255]],null,null,null]}));
-    await p.click('[data-act=remember]');await p.fill('#presetName','Abendlicht');await p.press('#presetName','Enter');
+    await p.click('#presetMenu');await p.click('[data-act=remember]');await p.fill('#presetName','Abendlicht');await p.press('#presetName','Enter');
     assert(await p.evaluate(()=>!['ratio','mask','faces','presetState'].some(key=>key in session.presets[0].edit)));
     await p.evaluate(()=>{
       actions.reset();adjust({ev:20,ratio:2});project.photos[1].flag=1;project.photos[1].e.ev=10;
@@ -579,7 +579,7 @@ test('Global presets / baseline, strength, repeat, history and batch',async()=>{
   await run('presetRestore',async p=>{
     await p.waitForSelector('#picture:visible');await p.click('[data-mode=looks]');
     await choose(p,1);assert.deepEqual(await values(p),[50,8,0,0,2,0,80]);
-    await p.click('#personal [data-act=presets]');await p.click('[data-act=clearPreset]');
+    await p.click('#presetMenu');await p.click('[data-act=clearPreset]');
     assert.deepEqual(await values(p),[20,0,0,0,2,0,80]);
     assert(await p.isHidden('#presetStrength'));
   },root);
@@ -599,7 +599,7 @@ test('Look selection / keep the gallery, focus and previews through undo, redo a
       const gallery=$('#looks');
       gallery.scrollTop=25;
       window.savedLooks={job:lookJob,scroll:gallery.scrollTop,
-        nodes:[$('#personal'),$('#packs'),gallery,$('#looks img'),$('#control-amount'),$('#fineControls'),...$$('#looks [data-look]')]};
+        nodes:[$('#filmSwitch'),$('#packs'),gallery,$('#looks img'),$('#control-amount'),$('#fineControls'),...$$('#looks [data-look]')]};
     });
     const check=async(id,strength)=>{
       assert.deepEqual(await p.evaluate(()=>{
@@ -627,6 +627,133 @@ test('Look selection / keep the gallery, focus and previews through undo, redo a
     const before=await p.evaluate(()=>lookJob);
     await p.evaluate(()=>adjust({ev:25}));
     assert(await p.evaluate(()=>lookJob)>before);
+  },root);
+});
+test('Spektra / film previews, history, favorites, preset menu and credits',async()=>{
+  const root=fs.mkdtempSync(path.resolve('output/spektra-'));
+  fs.mkdirSync(path.join(root,'Fotos'));
+  fs.copyFileSync('entwurf/fotos/1.jpg',path.join(root,'Fotos','1.jpg'));
+  fs.copyFileSync('entwurf/fotos/2.jpg',path.join(root,'Fotos','2.jpg'));
+  await run('spektra',async p=>{
+    await p.setViewportSize({width:1360,height:860});
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.click('#welcome [data-act=open]');await p.click('#grid [data-go="0"]');
+    await p.waitForSelector('#picture:visible');await p.click('[data-mode=looks]');
+    assert.equal(await p.locator('#right [data-act=presets]').count(),0);
+    await p.click('[data-look="3"]');await p.click('[data-gallery=spektra]');
+    assert.equal(await p.evaluate(()=>p.e.look),3);
+    const choose=async i=>p.click('dialog[open] [data-dark=stock][data-index="'+i+'"]');
+    await p.click('.stockHero');
+    await p.waitForFunction(()=>document.querySelectorAll('[data-stock] img').length===14);
+    await p.hover('#stockGallery .stockFilter');
+    await p.waitForFunction(()=>$$('.stockCard .favoriteButton').every(el=>getComputedStyle(el).opacity==='0'));
+    await shots(p,'Spektra-Filme');
+    await choose(1);
+    await shots(p,'Spektra');
+    assert.deepEqual(await p.evaluate(()=>$$('#labPanel .ptitle button').map(b=>b.id||b.dataset.act)),['favoriteLooks','originalLook','reset']);
+    assert.equal(await p.locator('#labPanel [data-dark=gallery]').count(),1);
+    assert.equal(await p.locator('#labPanel [data-dark=savePreset]').count(),0);
+    assert.equal(await p.innerText('#label-amount'),'Filmstärke');
+    await p.click('[data-act=undo]');
+    assert(await p.isVisible('#packs'));
+    await p.click('[data-act=redo]');
+    assert(await p.isVisible('#labPanel'));
+    await p.click('.stockHero');
+    const star=p.locator('[data-dark=starFilm][data-index="1"]');
+    await p.hover('[data-stock="1"]');
+    await p.waitForFunction(()=>getComputedStyle($('[data-dark=starFilm][data-index="1"]')).opacity==='1');
+    const unhovered=await star.evaluate(el=>getComputedStyle(el).color);
+    await star.hover();
+    await p.waitForFunction(color=>getComputedStyle($('[data-dark=starFilm][data-index="1"]')).color!==color,unhovered);
+    await star.click();await p.click('[data-dark=showStars]');
+    assert.equal(await p.locator('.stockCard').count(),1);
+    await p.keyboard.press('Escape');
+    await p.click('#favoriteLooks');
+    assert.equal(await p.locator('.stockCard').count(),1);
+    await p.keyboard.press('Escape');
+    await p.click('.stockHero');await choose(7);assert.equal(await p.inputValue('#control-amount'),'100');
+    await p.click('.stockHero');await choose(1);assert.equal(await p.inputValue('#control-amount'),'80');
+    await p.click('[data-dark=push][data-index="3"]');await p.click('[data-dark=format][data-index="0"]');
+    await p.fill('#control-exposure','45');
+    await p.click('[data-section=grain] summary');
+    await p.fill('#control-grain','70');await p.click('[data-dark=seed]');await p.click('[data-dark=loupe][data-index="2"]');
+    await p.waitForFunction(()=>!painting&&!pending&&fullPreview?.key===JSON.stringify(p.e));
+    assert(await p.evaluate(()=>$('#grainLoupe').getContext('2d').getImageData(0,0,20,20).data.some(Boolean)));
+    await p.evaluate(()=>{const el=$('[data-section=grain]');$('#labPanel').scrollTop+=el.getBoundingClientRect().top-$('#labPanel').getBoundingClientRect().top});
+    await shots(p,'Spektra-Korn');
+    await p.click('[data-section=light] summary');await p.click('[data-dark=style][data-index="1"]');
+    await p.click('[data-section=paper] summary');await p.selectOption('[data-lab=paper]','5');await p.selectOption('[data-lab=surface]','1');
+    await p.fill('#control-preflash','21');
+    await p.fill('#control-brightness','-100');
+    await p.hover('#control-brightness',{position:{x:5,y:8}});
+    assert(await p.evaluate(()=>{
+      const box=$('#labPanel'),r=box.getBoundingClientRect(),slider=$('#control-brightness').getBoundingClientRect();
+      return box.scrollHeight>box.clientHeight&&getComputedStyle(box).scrollbarWidth==='none'&&slider.left-r.left>=8&&r.right-slider.right>=8;
+    }));
+    await shots(p,'Spektra-Regler');
+    await p.click('[data-dark=reset][data-index=brightness]');
+    assert.equal(await p.inputValue('#control-brightness'),'0');
+    await p.click('[data-section=color] summary');await p.fill('#control-yellow','22');
+    await p.click('[data-section=scan] summary');await p.fill('#control-sharp','27');
+    await p.fill('#control-black','-50');
+    const thumb=await p.evaluate(()=>{
+      const panel=$('#labPanel'),scanner=$('[data-section=scan]'),black=$('#control-black'),scroll=panel.scrollTop;
+      document.addEventListener('dblclick',()=>{
+        window.scanReset=[scanner.isConnected&&scanner.open,black.isConnected,panel.scrollTop===scroll,
+          black.getAnimations().some(a=>a.id==='sliderReset'),p.e.lab.black,$('#lab-black').textContent];
+      },{once:true});
+      const r=black.getBoundingClientRect(),size=parseFloat(getComputedStyle(black).getPropertyValue('--thumb-size'));
+      return [r.left+size/2+(r.width-size)/4,r.top+r.height/2];
+    });
+    await p.mouse.dblclick(...thumb);
+    assert.deepEqual(await p.evaluate(()=>window.scanReset),[true,true,true,true,0,'0 %']);
+    assert.deepEqual(await p.evaluate(()=>{let s=p.e.lab;return [s.format,s.push,s.exposure,s.grain,s.halo,s.paper,s.surface,s.preflash,s.yellow,s.sharp]}),[0,1,45,70,46,5,1,21,22,27]);
+    await p.fill('#control-amount','63');
+    assert.equal(await p.locator('#labFooter,[data-dark=variations],[data-dark=compare],[data-dark=save]').count(),0);
+    assert(await p.isVisible('#labPanel [data-dark=series]'));
+    await p.evaluate(()=>{project.photos[1].flag=1;project.photos[1].e.ev=35});
+    await p.click('[data-dark=series]');await p.click('[data-dark=transfer]');
+    await p.waitForSelector('#picture:visible');
+    assert.deepEqual(await p.evaluate(()=>{const f=project.photos[1];return [f.e.ev,f.e.look,f.e.lab.push,f.e.lab.grain,historyOf(f).past.length]}),[35,2000001,1,70,1]);
+    await p.click('#presetMenu');await p.click('[data-act=remember]');
+    await p.fill('#presetName','Filmporträt');await p.press('#presetName','Enter');
+    await p.click('#labPanel [data-act=noLook]');assert.equal(await p.evaluate(()=>p.e.look),0);
+    await p.click('#presetMenu');await p.click('[data-preset="0"]');
+    assert.deepEqual(await p.evaluate(()=>[p.e.look,p.e.amount]),[2000001,63]);
+    await p.click('.presetBrowse');
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.click('[data-gallery=looks]');await p.click('[data-gallery=spektra]');
+    for(const width of [948,800,540]){
+      await p.setViewportSize({width,height:640});
+      await shots(p,'Spektra-'+width);
+      assert(await p.evaluate(()=>$('#presetMenu').getBoundingClientRect().left>=
+        $('header nav').getBoundingClientRect().right && $('#share').getBoundingClientRect().right<=innerWidth));
+    }
+    await p.setViewportSize({width:1260,height:840});
+    await p.click('header [data-act=settings]');await p.click('[data-page=contributors]');
+    await shots(p,'Contributors');
+    assert.match(await p.innerText('#prefPanel'),/Andrea Volpato/);
+    await p.click('.credit summary');
+    await p.waitForFunction(()=>$('.credit pre').textContent.includes('Creative Commons'));
+    await p.click('[data-repository=spektrafilm]');
+    for(let i=0;i<50&&!fs.existsSync(path.join(root,'Opened.txt'));i++)await delay(30);
+    assert.equal(fs.readFileSync(path.join(root,'Opened.txt'),'utf8'),'https://github.com/andreavolpato/spektrafilm');
+  },root);
+  const dest=path.join(root,'Export');
+  fs.mkdirSync(dest);
+  await run('filmRestore',async p=>{
+    await p.waitForSelector('#picture:visible');await p.click('[data-mode=looks]');
+    assert(await p.isVisible('[data-gallery=spektra][aria-pressed=true]'));
+    assert(await p.evaluate(()=>session.favorites.includes(2000001)&&p.e.lab.grain===70));
+    assert.deepEqual(await p.evaluate(()=>[p.e.look,p.e.amount]),[2000001,63]);
+    await p.click('#strip .active',{button:'right'});
+    await p.click('#fly [data-act=export]');await p.click('#fly [data-act=transfer]');
+    await p.waitForSelector('#deliveryToast.success');
+    const files=fs.readdirSync(dest);
+    assert.equal(files.length,1);
+    const jpeg=fs.readFileSync(path.join(dest,files[0]));
+    assert(jpeg.length>1000&&jpeg[0]===255&&jpeg[1]===216);
+    assert(!jpeg.equals(fs.readFileSync(path.join(root,'Fotos','1.jpg'))));
   },root);
 });
 test('Template strength / live controls, edit badges, tuning, undo and restart',async()=>{
@@ -947,13 +1074,13 @@ test('Collection covers / installed packs and Love Celebration',{skip:!process.e
     assert.equal(await p.locator('#looks [data-look]').count(),9);
     await shots(p,'Sammlungen-Love');
     await p.evaluate(()=>adjust({ev:-12,contrast:12,heat:24,vibrance:16,grain:20}));
-    await p.click('[data-act=remember]');await p.fill('#presetName','Abendlicht');await p.press('#presetName','Enter');
+    await p.click('#presetMenu');await p.click('[data-act=remember]');await p.fill('#presetName','Abendlicht');await p.press('#presetName','Enter');
     await p.click('[data-act=reset]');
-    await p.click('#personal [data-act=presets]');await p.click('[data-preset="0"]');
+    await p.click('#presetMenu');await p.click('[data-preset="0"]');
     await p.fill('#presetStrength','75');
     await p.waitForFunction(()=>!painting&&fullPreview?.key===JSON.stringify(p.e)&&$('#toast').hidden);
     await shots(p,'PicO-Presets');
-    await p.click('#personal [data-act=presets]');await p.click('[data-act=clearPreset]');
+    await p.click('#presetMenu');await p.click('[data-act=clearPreset]');
     await p.click('#lookShelf [data-collection="Portrait & Pastel"]');
     await p.setViewportSize({width:1120,height:900});
     await p.waitForFunction(()=>$('#lookShelf').clientWidth<236);
@@ -1461,12 +1588,12 @@ test('Overlay stack / global import, independent edits, order, export and restor
     await p.waitForSelector('#picture:visible');
     assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
     await p.click('[data-mode=looks]');
-    await p.click('[data-act=remember]');await p.fill('#presetName','Zwei Ebenen');await p.press('#presetName','Enter');
+    await p.click('#presetMenu');await p.click('[data-act=remember]');await p.fill('#presetName','Zwei Ebenen');await p.press('#presetName','Enter');
     await p.click('[data-mode=edit]');
     await p.click('[data-reset-group=overlays]');
     assert.deepEqual(await stack(p),[]);
     assert.equal(await p.evaluate(()=>changed(p.e)),false);
-    await p.click('[data-mode=looks]');await p.click('#personal [data-act=presets]');await p.click('[data-preset="0"]');
+    await p.click('[data-mode=looks]');await p.click('#presetMenu');await p.click('[data-preset="0"]');
     assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
     await p.fill('#presetStrength','50');
     assert.deepEqual(await stack(p),[[1,50,false],[2,25,false]]);
@@ -1488,7 +1615,7 @@ test('Overlay stack / global import, independent edits, order, export and restor
     await p.click('[data-layer-action=select][data-index="0"]');
     await p.click('[data-placement=flip]');
     assert.deepEqual(await p.evaluate(()=>overlayStack(p.e).map(x=>x.overlay_flip)),[true,false,false]);
-    await p.click('[data-mode=looks]');await p.click('#personal [data-act=presets]');await p.click('[data-preset="0"]');
+    await p.click('[data-mode=looks]');await p.click('#presetMenu');await p.click('[data-preset="0"]');
     assert.deepEqual(await stack(p),[[1,100,false],[2,50,false]]);
     await importFiles(p,{name:'Schatten.xmp',mimeType:'application/xml',buffer:Buffer.from('<rdf:Description crs:PresetType="Normal" crs:Shadows2012="35" crs:GrainAmount="18"/>')});
     await p.click('[data-act=toTemplates]');
@@ -2135,9 +2262,9 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     await click('[data-mode=looks]');
     await p.selectOption('#packs',{label:'PicO Originals (7)'});
     await click('[data-look="3"]');
-    await click('[data-act=remember]');await p.fill('#presetName','Mein Look');await p.press('#presetName','Enter');
-    assert.equal(await p.innerText('#presetCount'),'Eigene Presets (1)');
-    await click('#personal [data-act=presets]');
+    await click('#presetMenu');await click('[data-act=remember]');await p.fill('#presetName','Mein Look');await p.press('#presetName','Enter');
+    assert.equal(await p.getAttribute('#presetMenu','title'),'Eigene Presets (1)');
+    await click('#presetMenu');
     assert(!(await p.locator('dialog').isVisible()));
     await shots(p,'Eigene-Looks');
     await click('[data-drop="0"]');await click('#fly [data-act=presets]');
@@ -2339,9 +2466,9 @@ test('Windows desktop / project, previews, crop, LUT, export and restore',async(
     assert(await p.evaluate(()=>Object.entries(templates[0].edit).every(([k,v])=>p.e[k]===v)));
     await p.keyboard.press('Control+z');
     assert.equal(await p.evaluate(()=>JSON.stringify(p.e)),beforeTemplate);
-    assert.equal(await p.innerText('#presetCount'),'Eigene Presets (2)');await p.click('[data-act=presets]');await p.click('[data-preset="1"]');
+    assert.equal(await p.getAttribute('#presetMenu','title'),'Eigene Presets (2)');await p.click('[data-act=presets]');await p.click('[data-preset="1"]');
     assert.deepEqual(await p.evaluate(()=>[p.e.glow,p.e.ev,p.e.s5,p.e.mask.length,p.e.look]),[40,14,-15,0,0]);
-    await p.click('#personal [data-act=presets]');await p.click('[data-drop="0"]');await p.click('[data-drop-confirm="0"]');
+    await p.click('#presetMenu');await p.click('[data-drop="0"]');await p.click('[data-drop-confirm="0"]');
     assert.equal(await p.evaluate(()=>session.presets.length),1);
     assert.equal(await p.innerText('#presetCount'),await p.evaluate(()=>session.presets[0].name));
     await p.keyboard.press('Escape');

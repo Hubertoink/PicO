@@ -128,3 +128,11 @@ dialog:has(#renameForm) h2{font-size:16px}
   #prefPanel p{margin-bottom:16px}
   .prefBlock,.prefNote{margin-top:12px}
 }
+
+#prefPanel .credit strong{font-size:15px}
+#prefPanel .credit small{display:block;margin:5px 0 9px;color:var(--hint)}
+#prefPanel .creditLink{padding:5px 0;gap:7px;color:var(--accent);font-size:12px;text-align:left;overflow-wrap:anywhere;user-select:text}
+#prefPanel .creditLink svg{flex:none}
+#prefPanel .credit p{margin:10px 0 14px;line-height:1.55}
+.credit summary{cursor:pointer;font-size:12px}
+.credit pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:12px/1.5 monospace}

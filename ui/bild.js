@@ -51,13 +51,13 @@ const neutral=()=>({
   ...Object.fromEntries(toneKeys.map(k=>[k,0])),split_amount:50,dusk_amount:70,dusk_horizon:65,dusk_water:50,grain_size:0,grain_roughness:0,
   curve:null,
   faces:[],face_light:0,face_size:100,
-  look:0,amount:80,tone_protect:0,ev:0,contrast:0,lights:0,darks:0,whites:0,blacks:0,
+  lab:null,look:0,amount:80,tone_protect:0,ev:0,contrast:0,lights:0,darks:0,whites:0,blacks:0,
   heat:0,tint:0,sat:0,vibrance:0,fade:0,glow:0,vignette:0,grain:0,ratio:0,turn:0,angle:0,zoom:100,x:.5,y:.5,
   sharp:0,radius:14,threshold:2,clarity:0,mask:[],invert:false,feather:28,...maskDefaults,
   ...Object.fromEntries([...mixKeys,...lutKeys].map(k=>[k,0]))
 });
 const defaults=neutral();
-const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','amount','look','radius','threshold','tone_protect','grain_size','grain_roughness',...toneOptions,...maskKeys,'faces','face_size','face_light',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
+const adjustmentKeys=Object.keys(defaults).filter(k=>!['x','y','lab','amount','look','radius','threshold','tone_protect','grain_size','grain_roughness',...toneOptions,...maskKeys,'faces','face_size','face_light',...overlayKeys,...lutKeys].includes(k)&&creativeOwner(k)===k);
 const changed=e=>adjustmentKeys.some(k=>e[k]!==defaults[k]) || !!(e.dusk_amount&&(e.dusk_density||e.dusk_temp||e.dusk_tint||e.dusk_glow)) || !!(e.split_amount&&(e.split_ssat||e.split_hsat)) || !!(e.look&&e.amount) || !!(e.mask?.length&&maskPrefixes.some(k=>Object.values(maskLayer(e,k)).some(Boolean))) || hasOverlay(e) || !!(e.face_light&&e.faces?.some(f=>!f.off));
 const looks=['Original','Amalfi','Portra','Nordlicht','Salz','Terrakotta','Silber','Nacht'];
 const ratios=['Original','1:1','4:5','3:2','16:9','9:16'];

@@ -239,7 +239,8 @@ struct Links {
 
 impl Links {
     fn look(&self, id: usize) -> Result<usize> {
-        if id < 8 || free().iter().any(|(label, _)| label.id == id) {
+        if id < 8 || crate::spektra::contains(id) || free().iter().any(|(label, _)| label.id == id)
+        {
             return Ok(id);
         }
         self.looks.get(&id).copied().context("Verknüpfte LUT fehlt")
@@ -581,7 +582,7 @@ mod tests {
         source.save(
             "session",
             &json!({
-                "projects":[{"name":"private"}], "favorites":[8,9,3,1000000],
+                "projects":[{"name":"private"}], "favorites":[8,9,3,1000000,2000001],
                 "presets":[{"id":"same","name":"Mix","edit":{"look":9,"overlay":1,
                     "overlay_below":[{"overlay":2}],"overlay_above":[{"overlay":1}]}}]
             })
@@ -596,7 +597,7 @@ mod tests {
         assert_eq!(result.overlays, vec![2]);
         assert_eq!(result.templates, 1);
         assert_eq!(target.templates()?[0].edit["look"], 9);
-        assert_eq!(result.favorites, vec![9, 3, 1000000]);
+        assert_eq!(result.favorites, vec![9, 3, 1000000, 2000001]);
         assert_eq!(result.duplicates, 3);
         let merged = read_session(&target)?;
         assert_eq!(merged["projects"], local["projects"]);
@@ -608,7 +609,7 @@ mod tests {
         assert_eq!(preset["edit"]["overlay"], 2);
         assert_eq!(preset["edit"]["overlay_below"][0]["overlay"], 1);
         assert_eq!(preset["edit"]["overlay_above"][0]["overlay"], 2);
-        assert_eq!(merge(&target, File::open(&path)?)?.duplicates, 10);
+        assert_eq!(merge(&target, File::open(&path)?)?.duplicates, 11);
         assert_eq!(read_session(&target)?, merged);
         assert_eq!(target.user_luts()?.len(), 2);
         assert_eq!(target.overlays()?.len(), 2);

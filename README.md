@@ -200,7 +200,7 @@ Die acht Farbbereiche des HSL-Mischers lassen sich unabhängig in Farbton, Sätt
 
 ### Eigene Presets
 
-Klicke in **Bearbeiten** oder **Looks** rechts oben auf **Speichern** und vergib einen Namen. Das Preset ist auf allen Arbeitstischen verfügbar. Es speichert die globalen Werte für Licht, Farben, Kurven, Details, Filter, Effekte und Overlay-Ebenen. Ausschnitt, Masken, Gesichter und Retuschen bleiben beim jeweiligen Foto. Bereits gespeicherte Looks sind weiter verfügbar und ändern nur die darin enthaltenen Einstellungen.
+Öffne in der oberen Symbolleiste das Lesezeichen **Eigene Presets** links neben **Rückgängig**. Klicke auf **Preset speichern** und vergib einen Namen. Das Preset ist auf allen Arbeitstischen verfügbar. Es speichert die globalen Werte für Licht, Farben, Kurven, Details, Filter, Effekte und Overlay-Ebenen. Ausschnitt, Masken, Gesichter und Retuschen bleiben beim jeweiligen Foto. Bereits gespeicherte Looks sind weiter verfügbar und ändern nur die darin enthaltenen Einstellungen.
 
 Wähle ein Preset aus der Liste. Mit **Gesamtstärke** stellst du die Wirkung auf dem aktuellen Foto ein. Bei 0 % siehst du den Stand vor der Auswahl, bei 100 % die gespeicherten Werte. Bis 150 % kannst du die Wirkung im Rahmen der einzelnen Regler verstärken. Ein erneuter Klick auf das Preset addiert den Effekt nicht. **Vor dem Preset** kehrt zum Ausgangsstand zurück. In **Looks** kannst du unter **Anpassungen** einzelne Werte ändern. Das gespeicherte Preset bleibt dabei erhalten.
 
@@ -220,6 +220,25 @@ Ein Akzentpunkt oben bei **Bearbeiten** zeigt Änderungen an den Werkzeugen an, 
 Wenn du eine Vorlage auswählst, ersetzt sie den bisherigen Look. Nur eine in der Vorlage verknüpfte LUT wird mit angewendet. Beim Wechsel zu einem Farbfilter nimmt PicO die Regler der vorherigen Vorlage zurück. Von Hand nachjustierte Regler bleiben erhalten. **Strg+Z** und **Strg+Y** stellen die Auswahl samt Bildwirkung wieder her. Auch nach einem Neustart erkennt PicO neu angewendete Vorlagen. Bei älteren Bearbeitungen bleiben die bisherigen Reglerwerte erhalten.
 
 Mitgeliefert werden acht 3D-LUTs mit je 33³ Einträgen aus dem [Lightframes-Paket](https://www.lightframes.si/free-presets-luts), freigegeben unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Die CUBE-Dateien liegen in `src-tauri/lightframes-cc0.zip`. Private Pakete bleiben außerhalb der Installationsdateien.
+
+### Spektra
+
+Wechsle unter **Looks** zu **Spektra** und öffne das Bild unter **Filmmaterial**. In der Galerie siehst du dein Foto auf 13 Filmen und in einer zusätzlichen Schwarz-Weiß-Variante. Bewege die Maus über ein Vorschaubild und klicke auf das Herz, um den Film als Favoriten zu markieren. Das Herz neben **Filmmaterial** öffnet deine Lieblingsfilme.
+
+**Film entwickeln**
+
+- **Filmstärke** mischt die Entwicklung mit dem Ausgangsbild. **Filmbelichtung** verändert das Licht vor der virtuellen Aufnahme. Für eine weichere Entwicklung probiere −1 oder −2 (Pull), für mehr Kontrast +1 oder +2 (Push). Bei Portra 800 verwendet PicO für +1 und +2 die zugehörigen Filmprofile. Sonst simuliert PicO diese Wirkung über die Dichtekurve und das Korn.
+- Unter **Filmformat** wirkt das Korn bei 16 mm gröber, beim Mittelformat feiner. **Filmkorn** steuert die Struktur in den Farbschichten. Bewege die Maus über das Foto, um die aktuelle Vorschaustufe mit der Lupe bis auf 400 % zu vergrößern. Der Würfel erzeugt eine neue Kornverteilung. PicO merkt sich die Verteilung mit der Entwicklung. Das separate Korn in **Bearbeiten** kann zusätzlich wirken.
+- Unter **Licht & Halation** legt **Lichtschwelle** fest, welche hellen Bildteile einen Hof bekommen. Für beleuchtete Straßenszenen probiere **Kino** oder **Neon**. **Lichtstreuung** und **Diffusion** mildern harte Übergänge ab.
+- Für Negative stehen sieben Materialien unter **Fotopapier** zur Verfügung. Passe die Helligkeit des Abzugs getrennt von der Filmbelichtung an. Die Oberflächen sind kreative Tonwertvarianten von PicO. Dias werden direkt gescannt. Unter **Farbentwicklung** steuerst du die Farbfilter und das Zusammenspiel der Farbschichten. Zum Schluss bietet **Scanner** Schwarzpunkt, Weißpunkt und Schärfe.
+
+**Filmeinstellungen wiederverwenden**
+
+Über das Lesezeichen in der oberen Leiste speicherst du die gesamte globale Bearbeitung einschließlich der Filmentwicklung als Preset. Mit **Auf Auswahl anwenden** im Spektra-Bereich übernimmst du den Film für die weiteren markierten Bilder.
+
+PicO berechnet in Rust aus den Film- und Papierprofilen getrennte Tabellen für Film, Projektion und Abzug. Dazwischen werden optische Dichten und Lichtwerte mit Gleitkommazahlen verarbeitet. Die Simulation ist auf entwickelte sRGB-Bilder ausgelegt. Sie nähert den analogen Prozess an. Das Ergebnis durchläuft die vorhandene 8-Bit-Bildbearbeitung. Die Kornstruktur kann in verkleinerten Vorschauen anders wirken als im Export. Vorhandene Spektra-Looks ohne Dunkelkammer-Einstellungen behalten ihre frühere Berechnung, bis du die Entwicklung änderst.
+
+Die unveränderten Profile stammen von [Andrea Volpato, spektrafilm](https://github.com/andreavolpato/spektrafilm/tree/3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/src/spektrafilm/data/profiles). Für die Profile und die von PicO daraus abgeleiteten Farbtabellen gilt [CC BY-SA 4.0](ui/SPEKTRAFILM_LICENSE.txt). Die Farbabstimmungen einschließlich der monochromen Variante stammen von PicO. Unter **Einstellungen → Contributors** findest du die Projektlinks und den Lizenztext.
 
 ## Persönliche Bibliothek
 
@@ -252,7 +271,7 @@ Mit **Looks mitverwenden** darf die KI einen Farbfilter aus der gewählten Samml
 
 **Licht optimieren** und **Analysieren** senden eine JPEG-Vorschau ohne EXIF (maximal 1.024 Pixel Kantenlänge), gegebenenfalls den Wunsch, Reglerwerte, den Aktivitätsstatus der LUT und Helligkeitsperzentile an die OpenAI Responses API. Die Analyse verwendet `store: false` und [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs). Dateinamen, Tags und LUT-Dateien bleiben lokal. Antworten dürfen nur die freigegebenen Regler beeinflussen. Unbekannte oder doppelte Regler werden abgelehnt, die Änderungen begrenzt. Mit der Option „Leuchten“ unter „Effekte“ können helle Bildteile sanft in ihre Umgebung ausstrahlen.
 
-PicO rendert den Vorschlag lokal und zeigt die Werte vor und nach der Anpassung. Stärke, einzelne Häkchen und der Vorher-nachher-Vergleich benötigen keine weiteren Anfragen. **Übernehmen** ändert das gewählte Foto in einem rückgängig zu machenden Schritt. Ausschnitt und Masken bleiben erhalten. Nur wenn du einen vorgeschlagenen Filter übernimmst, ersetzt er die bisherige LUT samt Feinabstimmung. Die Bildverarbeitung verwendet beim Export die volle Auflösung des Ausschnitts. Bei „Als Preset speichern“ merkt sich PicO den Namen und die tatsächlich übernommenen Änderungen relativ zu den vorherigen Reglerwerten. Ausgewählte Filter und Kreativeffekte speichert PicO mit festen Werten einschließlich Vorlage und Verlaufsfarbe. Über **Looks → Eigene Presets** können diese auch auf anderen Fotos angewendet werden. Die Analyse selbst sowie der Wunschtext werden nicht in die Sitzungsdatenbank geschrieben.
+PicO rendert den Vorschlag lokal und zeigt die Werte vor und nach der Anpassung. Stärke, einzelne Häkchen und der Vorher-nachher-Vergleich benötigen keine weiteren Anfragen. **Übernehmen** ändert das gewählte Foto in einem rückgängig zu machenden Schritt. Ausschnitt und Masken bleiben erhalten. Nur wenn du einen vorgeschlagenen Filter übernimmst, ersetzt er die bisherige LUT samt Feinabstimmung. Die Bildverarbeitung verwendet beim Export die volle Auflösung des Ausschnitts. Bei „Als Preset speichern“ merkt sich PicO den Namen und die tatsächlich übernommenen Änderungen relativ zu den vorherigen Reglerwerten. Ausgewählte Filter und Kreativeffekte speichert PicO mit festen Werten einschließlich Vorlage und Verlaufsfarbe. Über das Lesezeichen **Eigene Presets** können diese auch auf anderen Fotos angewendet werden. Die Analyse selbst sowie der Wunschtext werden nicht in die Sitzungsdatenbank geschrieben.
 
 ## Optionale KI-Retusche
 

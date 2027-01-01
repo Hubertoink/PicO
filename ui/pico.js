@@ -173,6 +173,9 @@ function show(keepView=false){
   const files=filtered();
   if(!files.includes(p)&&files.length)p=files[0];
   if(p)project.index=project.photos.indexOf(p);
+  if(p&&!keepView&&(p.e.look||p.e.templateState)){
+    spektra=!!spektraFilm(p.e.look);favoritesOnly=false;
+  }
   const empty=!files.length,grid=mode()==='grid';
   updateNav();
   $('#layout').classList.toggle('wide',grid||empty);
@@ -327,13 +330,15 @@ function contents(key){
 }
 function panel(){
   syncCropGuides();
-  if(mode()!=='looks')lookShelf.hide();
+  updatePresetCount();
+  if(mode()!=='looks'||spektra)lookShelf.hide();
   if(mode()!=='edit'||group!=='overlays'||addOverlayTo!==p.e)addOverlayTo=null;
   discardRetouch();
   const right=$('#right');
   const layerScroll=$('#textures')?.scrollTop||0,placement=$('#placement')?.open;
   const stackScroll=$('#overlayStack')?.scrollTop||0;
   const previousPack=$('#looks')?.dataset.collection,scroll=$('#looks')?.scrollTop||0;
+  const labScroll=$('#labPanel')?.scrollTop||0;
   const fineScroll=$('#fineControls')?.scrollTop||0;
   right.classList.toggle('looksPanel',mode()==='looks');
   right.classList.toggle('gradePanel',mode()==='ai');
@@ -342,9 +347,10 @@ function panel(){
   }
   gradeJob=null;
   const html=mode()==='looks'?lookPanel():toolsPanel();
-  right.innerHTML=presetBar()+html;
+  right.innerHTML=(mode()==='looks'?filmSwitch():'')+presetBar()+html;
   const gallery=$('#looks');
   if(gallery)syncLooks(gallery);
+  if($('#labPanel'))darkroom.mount(labScroll);
   initCurve();initFaceTools();drawMaskTiles();syncFocusZoom();metrics();drawFlags();indicateChanges();
   loadPresetPreviews(right);
   positionLayerBox();
@@ -479,26 +485,37 @@ function lookInfo(){
   return [...looks.map((name,id)=>({name,id,collection:lookStyles[0]})),...custom];
 }
 let favoritesOnly=false;
-function lookCard({name,id,size,source}){
+function lookCard({name,id,size,source,note}){
   const favorite=session.favorites.includes(id);
-  const title=esc(name)+(source?' · '+esc(source):'')+(size?' · '+size+'³':'');
+  const title=esc(name)+(note?' · '+esc(note):'')+(source?' · '+esc(source):'')+(size?' · '+size+'³':'');
   return '<div class="lookCard"><button data-look="'+id+'" title="'+title+'"><span></span><small>'+esc(name)+'</small></button>'+
-    (id?'<button data-favorite="'+id+'" aria-label="'+esc(name)+' als Favorit" title="'+(favorite?'Aus Favoriten entfernen':'Als Favorit markieren')+'" aria-pressed="'+favorite+'">'+ic('heart',16)+'</button>':'')+'</div>';
+    (id?'<button class="favoriteButton" data-favorite="'+id+'" aria-label="'+esc(name)+' als Favorit" title="'+(favorite?'Aus Favoriten entfernen':'Als Favorit markieren')+'" aria-pressed="'+favorite+'">'+ic('heart',16)+'</button>':'')+'</div>';
 }
+const filmRows=[['lut_sat','Farbstärke'],['lut_contrast','Kontrast'],['protect_dark','Schatten schützen',0],['protect_light','Lichter schützen',0]];
 const lutRows=[['lut_sat','LUT-Sättigung'],['lut_contrast','LUT-Kontrast'],['protect_dark','Schatten schützen',0],['protect_light','Lichter schützen',0]];
+function lookHeading(){
+  const favorite=spektra?'data-dark="favorites" aria-haspopup="dialog"':'aria-pressed="'+favoritesOnly+'"';
+  return '<div class="ptitle">'+(spektra?'Filmmaterial':'Looks')+
+    '<button id="favoriteLooks" '+favorite+' aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button>'+
+    '<button id="originalLook" data-act="noLook" aria-pressed="'+(!p.e.look&&!activeTemplate(p.e))+'" title="Farbfilter oder Vorlage zurücksetzen">Original</button>'+
+    '<button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>';
+}
 function lookPanel(){
-  const catalog=lookCatalog(lookInfo());
+  const catalog=spektra?[]:lookCatalog(lookInfo());
   lookShelf.catalog=catalog;
   const preset=activePreset(p.e),expanded=preset&&presetInspector===p;
   const heading=preset?'<button class="presetToggle" data-act="togglePreset" aria-expanded="'+!!expanded+'">Anpassungen'+ic('down',15)+'</button>':'';
   if(expanded)return heading+presetAdjustments()+
     '<button class="presetBrowse" data-act="togglePreset">Farbfilter und Vorlagen'+ic('right',14)+'</button>'+
     '<button data-act="batch" class="outline">'+ic('stack')+'Auf Auswahl anwenden</button>';
+  if(spektra)return heading+darkroom.html();
   const options=catalog.map(g=>'<optgroup label="'+g.title+'">'+g.groups.map(s=>
     '<option value="'+esc(s.key)+'">'+(s.template?'Vorlagen · ':'')+esc(s.name)+' ('+s.items.length+')</option>').join('')+'</optgroup>').join('');
   const activeBar='<div class="amount"><div class="activeLook"><span></span>'+toolEye('look')+'<button data-act="noLook" title="Look zurücksetzen">'+ic('reset',14)+'</button></div>';
-  return heading+'<div class="ptitle">Looks<button id="favoriteLooks" aria-pressed="'+favoritesOnly+'" aria-label="Favoriten anzeigen" title="Favoriten anzeigen">'+ic('heart',18)+'</button><button id="originalLook" data-act="noLook" title="Farbfilter oder Vorlage zurücksetzen">Original</button><button data-act="reset" title="Alle Bildbearbeitungen zurücksetzen" aria-label="Alle Bildbearbeitungen zurücksetzen">'+ic('reset',16)+'</button></div>'+
-    (favoritesOnly?'<p class="templateNote">Favoriten ('+session.favorites.length+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
+  const films=lookInfo();
+  const count=films.filter(f=>session.favorites.includes(f.id)).length;
+  return heading+lookHeading()+
+    (favoritesOnly?'<p class="templateNote">Favoriten ('+count+')</p>':'<div class="collection"><select id="packs" aria-label="Farbfilter und Vorlagen">'+options+'</select></div>')+
     '<div id="looks"></div>'+activeBar+
     '<div id="lookStrength"></div><div class="heading"><button class="fine" data-act="fine" aria-expanded="'+fine+'" aria-controls="fineControls">Feinabstimmung <i class="dot" aria-hidden="true"></i>'+ic('down',15)+'</button><button class="revert" data-reset-group="fine" title="Feinabstimmung zurücksetzen" aria-label="Feinabstimmung zurücksetzen">'+ic('reset',15)+'</button>'+toolEye('fine')+'</div></div>'+
     '<div id="fineControls" role="region" aria-label="Feinabstimmung" tabindex="0"'+(fine?'':' inert')+'></div>';
@@ -533,19 +550,22 @@ function syncLooks(gallery){
     if(b.getAttribute('aria-pressed')!==String(selected))b.setAttribute('aria-pressed',selected);
   }
   $('#originalLook').setAttribute('aria-pressed',!p.e.look&&!active);
-  $('.activeLook span').textContent=active?.name||filters?.items.find(t=>t.id===p.e.look)?.name||'Original';
-  const detail=$('#fineControls'),keyForControls=active?.digest??'lut';
+  const film=spektraFilm(p.e.look);
+  const label=$('.activeLook span');
+  label.textContent=active?.name||film?.name||filters?.items.find(t=>t.id===p.e.look)?.name||lookInfo().find(t=>t.id===p.e.look)?.name||'Original';
+  label.title=film?film.note+' · '+film.source:label.textContent;
+  const detail=$('#fineControls'),keyForControls=active?.digest??(film?'film':'lut');
   detail.hidden=$('#right .amount').hidden=pack&&!active&&!p.e.look;
   if(detail.dataset.source!==keyForControls){
     detail.dataset.source=keyForControls;
-    detail.innerHTML=(active?templateRows(active):lutRows).map(slider).join('');
+    detail.innerHTML=(active?templateRows(active):film?filmRows:lutRows).map(slider).join('');
     detail.scrollTop=0;
     $('#lookStrength').innerHTML=active?strengthSlider('template',p.e.templateState.strength):slider(['amount','Stärke',0]);
     indicateChanges();
   }
   if(active)syncTemplateStrength();
   else{
-    const label=pack?'Filterstärke':'Stärke',reset=$('[data-reset-key=amount]');
+    const label=film?'Filmstärke':pack?'Filterstärke':'Stärke',reset=$('[data-reset-key=amount]');
     $('#label-amount').textContent=label;
     reset.title=label+' zurücksetzen';
     reset.setAttribute('aria-label',reset.title);
@@ -563,7 +583,11 @@ function syncLookValues(animate){
 }
 function refreshLooks(prev=p.e,history=false){
   const gallery=$('#looks');
-  if(!gallery||activePreset(prev)!==activePreset(p.e)||favoritesOnly!==($('#packs')===null))return false;
+  if(history&&prev.look!==p.e.look&&p.e.look){
+    const next=!!spektraFilm(p.e.look);
+    if(next!==spektra){spektra=next;favoritesOnly=false;return false}
+  }
+  if(!gallery||activePreset(prev)!==activePreset(p.e)||(!spektra&&favoritesOnly!==($('#packs')===null)))return false;
   const previous=gallery.dataset.collection;
   syncLooks(gallery);
   if(previous!==gallery.dataset.collection){
@@ -615,6 +639,7 @@ function toggleFine(){
 let lookJob=0;
 async function drawLooks(){
   const gallery=$('#looks');
+  if($('#labPanel')&&mode()==='looks'){darkroom.thumbs();return}
   if(!currentImage||mode()!=='looks'||!gallery)return;
   // Every tile supplies its own filter and strength. Keep even in-flight
   // previews when only the selection changes.
@@ -768,7 +793,7 @@ function showDetail(target,img,size){
   img.id='detailPhoto';img.alt='';img.draggable=false;
   $('#detailPhoto')?.remove();
   $('#photo').after(img);
-  target.level=size;
+  target.level=size;darkroom.updateLoupe();
 }
 function queueDetail(w,h){
   if(!frame||frame.review||liveEdit)return;
@@ -951,7 +976,7 @@ async function paint(){
     $('#before').hidden=!compare&&!omit;
     $('[data-act="compare"]').setAttribute('aria-pressed',compare);
     setFrame(f,original?null:edit,review,grain,baseKey);
-    fit();overlay();
+    fit();overlay();darkroom.updateLoupe();
   }catch(err){
     if(stillCurrent()){$('#picture').style.visibility='hidden';$('#stage').classList.add('unavailable');toast(String(err))}
   }finally{
@@ -992,8 +1017,9 @@ function refreshEdit(prev,history=false){
 }
 function adjust(e){
   const prev=p.e;p.e={...(Object.hasOwn(e,'look')?templateBase(prev):prev),...e};compare=false;
+  if(Object.hasOwn(e,'look')&&!spektraFilm(e.look))p.e.lab=null;
   if(e.presetState===null)delete p.e.presetState;
-  if(e.look)collection='';
+  if(e.look&&!spektra)collection='';
   commit(prev);refreshEdit(prev);
 }
 function undo(redo){
@@ -1008,6 +1034,7 @@ function undo(redo){
   save();refreshEdit(prev,true);updateThumb(p);$('#strip .active')?.replaceWith(tile(p,false));
 }
 $('#right').addEventListener('input',ev=>{
+  if(ev.target.dataset.lab){darkroom.input(ev.target);return}
   if(ev.target.id==='templateStrength'){setTemplateStrength(ev.target.valueAsNumber);return}
   if(ev.target.id==='presetStrength'){presetStrength(ev.target.valueAsNumber);return}
   if(ev.target.id==='brush'){brushSize=+ev.target.value;$('#diameter').textContent=brushSize+' %';return}
@@ -1028,6 +1055,7 @@ $('#right').addEventListener('input',ev=>{
   activateCreative(k);$('#v'+k).textContent=display(k,p.e[k]);indicateChanges();requestLiveEdit(k);
 });
 $('#right').addEventListener('change',ev=>{
+  if(ev.target.dataset.lab){darkroom.finish(ev.target);return}
   if(ev.target.id==='presetStrength'){finishStrength();return}
   if(packSelection(ev.target))return;
   if(ev.target.id==='ageStyle'){adjust(enabledCreative('aging',{age_style:+ev.target.value}));return}
@@ -1035,6 +1063,7 @@ $('#right').addEventListener('change',ev=>{
   commit(mark);mark=null;
 });
 $('#right').addEventListener('dblclick',e=>{
+  if(e.target.matches('input[data-lab]')){darkroom.reset(e.target.dataset.lab);return}
   if(e.target.id==='templateStrength'){resetTemplateStrength();return}
   const k=e.target.dataset.k;if(k)resetSlider(k);
 });
@@ -1220,7 +1249,7 @@ async function transfer(){
     showDeliveryToast(local,dest,rows,files.length-rows.length);
   }finally{busy=false;freezeWorkspace(false);fly.inert=false}
 }
-const lookKeys=['look','amount','curve','heat','tint','vibrance','sat','fade','glow','vignette','grain','grain_size','grain_roughness',...toneKeys,...mixKeys,...lutKeys,...creativeKeys,...overlayKeys];
+const lookKeys=['look','lab','amount','curve','heat','tint','vibrance','sat','fade','glow','vignette','grain','grain_size','grain_roughness',...toneKeys,...mixKeys,...lutKeys,...creativeKeys,...overlayKeys];
 function batch(){
   const preset=activePreset(p.e),state=p.e.presetState;
   if(!preset)return;
@@ -1362,6 +1391,8 @@ document.addEventListener('click',async ev=>{
     b.setAttribute('aria-describedby','fly');
     return;
   }
+  if(d.dark){try{darkroom.action(b)}catch(err){problem(err)}return}
+  if(d.gallery){switchGallery(d.gallery==='spektra');return}
   if(d.tab){changeTab(d.tab);return}
   if(d.layerAction){layerAction(d.layerAction,+d.index);return}
   if(d.texture!=null){useOverlay(+d.texture);return}

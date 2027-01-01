@@ -156,12 +156,8 @@ body.upscaling #count{display:none}
   #right .fine svg{transition:transform .24s var(--ease)}
 }
 #fineControls:focus-visible{outline:1px solid #ffffff40;outline-offset:1px;border-radius:6px}
-#personal button{font-size:12px;min-width:0;gap:8px;background:#ffffff08}
-#personal button:hover,#personal button[aria-expanded=true]{background:#ffffff15}
-#personal button:first-child{flex:1;justify-content:space-between;padding:9px 10px}
 #personal{gap:6px}
 #packs{background:#19191c99}
-#personal [aria-expanded=true] svg:last-child{transform:rotate(180deg)}
 #looks span{border-radius:8px;max-height:clamp(58px,22vh - 116px,96px)}
 #looks small{font-size:11.5px}
 #right .amount{margin:9px 0 0}

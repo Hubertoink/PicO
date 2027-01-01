@@ -22,6 +22,7 @@ mod raw;
 mod rename;
 mod retouch;
 mod sharing;
+mod spektra;
 mod templates;
 mod toning;
 mod updates;
@@ -502,6 +503,7 @@ fn main() {
             import_luts,
             export_folder,
             sharing::open_export,
+            sharing::contributor_link,
             stop_upscale,
             library::enlargement::prepare_upscale,
             library::enlargement::finish_upscale,

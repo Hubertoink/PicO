@@ -65,7 +65,7 @@ impl Inputs {
 
 impl Library {
     pub(super) fn process_preview(&self, image: DynamicImage, edit: &Edit) -> Result<DynamicImage> {
-        let cube = self.load_lut(edit.look)?;
+        let cube = self.load_lut(edit.lut_id())?;
         photo::process_cached(
             image,
             edit,
