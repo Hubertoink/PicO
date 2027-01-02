@@ -14,6 +14,7 @@ struct Input {
 
 #[derive(Default)]
 pub(super) struct Inputs {
+    tile: Mutex<Option<Input>>,
     live: Mutex<Option<Input>>,
     main: Mutex<Option<Input>>,
     detail: Mutex<Option<Input>>,
@@ -22,6 +23,7 @@ pub(super) struct Inputs {
 impl Inputs {
     pub fn decode(&self, bytes: Vec<u8>, size: u32) -> Result<(DynamicImage, Vec<u8>)> {
         let slot = match size {
+            420 => &self.tile,
             LIVE_SIZE => &self.live,
             1800 => &self.main,
             3600 => &self.detail,

@@ -91,6 +91,10 @@ Unter **Einstellungen → Updates** kannst du GitHub nach neuen Versionen fragen
 
 Gleichnamige RAWs und JPEGs im selben Ordner bilden ein Paar. Beim Kameraimport kannst du im aufgeklappten Tag beide Dateien gemeinsam oder einzeln auswählen. PicO zählt und prüft jede Datei einzeln. Im Raster steht das RAW für das Paar. **Paare aufklappen** zeigt beide Dateien. Auswahl, Tags, Bearbeitungen, Umbenennen, Export und Papierkorb beziehen sich jeweils auf die einzelne Datei.
 
+Ab PicO 0.22.1 gleicht die RAW-Entwicklung bei RGB-Kameras mit D65-Farbmatrix (darunter die Fujifilm X-M5) Farbstiche in fast weißen, überbelichteten Bildbereichen aus. So erscheinen helle Reflexe und Lichtspuren seltener rosa. PicO erstellt die betroffenen RAW-Vorschauen beim nächsten Öffnen automatisch neu. Bereits exportierte Fotos bleiben unverändert.
+
+Für die kleinen Vorschauen von Looks, Presets und im Filmstreifen verwendet PicO dasselbe zwischengespeicherte JPEG. Das macht den Wechsel schneller. Besonders bei Belichtung und Weißabgleich kann die kleine Vorschau vom großen Bild abweichen. Für die Beurteilung der Farben ist das aus dem RAW entwickelte Editorbild maßgeblich.
+
 Unter **Licht** veränderst du Belichtung, Lichter und Schatten. Unter **Farbe** passen Temperatur und Tönung den Weißabgleich relativ zur Kameraeinstellung an. PicO rechnet diese fünf Regler vor der Umwandlung nach sRGB in linearen Bilddaten. Ein Zurücknehmen der Belichtung kann Details oberhalb von Bildschirmweiß sichtbar machen. Bereits im Sensor ausgebrannte Stellen bleiben ohne Zeichnung. Danach kannst du wie gewohnt Looks, Presets, Masken und weitere Werkzeuge einsetzen.
 
 Die RAW-Datei bleibt beim Bearbeiten unverändert. Für Immich und zum Teilen rendert PicO ein JPEG. Unter **Lokal herunterladen → Als TIFF exportieren** erhältst du eine verlustfreie TIFF-Datei. Die reine RAW-Entwicklung einschließlich Zuschnitt und 90°-Drehungen behält 16 Bit je Farbkanal. Weitere Werkzeuge wie Looks, Masken und Begradigen verwenden die bestehende 8-Bit-Verarbeitung. TIFF enthält die Bildpixel ohne EXIF-Daten.

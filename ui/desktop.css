@@ -35,6 +35,18 @@ body.start header{grid-template-columns:1fr auto;border:none;background:none;pad
 #similar{justify-content:start;padding:10px;font-size:13px;gap:10px;color:#c7c7cc}
 #similar:hover{color:white}
 #stage.unavailable::before{content:'Vorschau fehlt · Bitte den Ordner erneut öffnen';color:var(--muted);position:absolute}
+#rawLoading{
+  position:absolute;display:flex;align-items:center;gap:12px;pointer-events:none;
+  padding:13px 18px;border:var(--rim);border-radius:16px;background:#202023ed;
+  color:#f7f5f4;box-shadow:var(--glassShadow);font-size:13px;font-weight:500
+}
+#rawLoading::before{
+  content:"";width:20px;height:20px;border-radius:50%;
+  border:2px solid #ffffff30;border-top-color:var(--accent);border-right-color:var(--accent)
+}
+@media(prefers-reduced-motion:no-preference){
+  #rawLoading::before{animation:lensTurn .85s linear infinite}
+}
 #strip img:not([src]),#grid img:not([src]){font-size:0;background:#29292c}
 .missing{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#19191acc;color:white;padding:5px;font-size:11px;border-radius:3px;pointer-events:none}
 #credentials{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}

@@ -4,7 +4,13 @@ use anyhow::{bail, ensure, Context, Result};
 use image::{metadata::Orientation, DynamicImage, ImageBuffer, Rgb};
 use rawler::{
     decoders::RawDecodeParams,
-    imgop::develop::{ProcessingStep, RawDevelop},
+    imgop::{
+        develop::{Intermediate, ProcessingStep, RawDevelop},
+        matrix::{multiply, multiply_row1, normalize, pseudo_inverse, transform_1d},
+        raw::clip_euclidean_norm_avg,
+        xyz::{Illuminant, SRGB_TO_XYZ_D65},
+    },
+    rawimage::RawPhotometricInterpretation,
     rawsource::RawSource,
 };
 use rayon::prelude::*;
@@ -72,7 +78,7 @@ fn check_size(w: usize, h: usize) -> Result<()> {
     Ok(())
 }
 
-// Only the unedited grid/filmstrip may use a camera-supplied preview.
+// Small grid, filmstrip and look tiles may use a camera-supplied preview.
 pub fn thumbnail(source: &RawSource) -> Option<DynamicImage> {
     guarded(|| {
         let decoder = rawler::get_decoder(source)?;
@@ -103,6 +109,40 @@ pub struct Frame {
 
 // Reserve two stops above display white before the camera-to-sRGB transform.
 const HEADROOM: f32 = 4.;
+
+// Use Rawler's D65 transform in-place so we can detect clipping in sensor
+// space, before white balance and the matrix turn saturated whites magenta.
+// Leave other sensor layouts and illuminant adaptation to Rawler.
+fn camera_matrix(raw: &rawler::RawImage) -> Option<[[f32; 3]; 3]> {
+    let rgb_cfa =
+        matches!(&raw.photometric, RawPhotometricInterpretation::Cfa(c) if c.cfa.is_rgb());
+    if raw.cpp != 3 && !(raw.cpp == 1 && rgb_cfa) {
+        return None;
+    }
+    let xyz = transform_1d::<3, 3>(raw.color_matrix.get(&Illuminant::D65)?)?;
+    Some(pseudo_inverse(normalize(multiply(&xyz, &SRGB_TO_XYZ_D65))))
+}
+
+fn balance_highlights(sensor: [f32; 3], wb: [f32; 3]) -> [f32; 3] {
+    let rgb = [0, 1, 2].map(|i| sensor[i] * wb[i]);
+    let peak = sensor[0].max(sensor[1]).max(sensor[2]);
+    if peak <= 0.94 {
+        return rgb;
+    }
+    // The weakest gain sets the first clipping point for neutral light.
+    // Require signal in all three channels to keep saturated colors intact.
+    let white = wb[0].min(wb[1]).min(wb[2]);
+    let floor = rgb[0].min(rgb[1]).min(rgb[2]) / white;
+    let smooth = |v: f32| {
+        let t = v.clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    let weight = smooth((peak - 0.94) / 0.05) * smooth((floor - 0.75) / 0.23);
+    // Preserve the intensity above display white for later exposure edits.
+    let neutral = (rgb[0] + rgb[1] + rgb[2]) / 3.;
+    rgb.map(|v| v + weight * (neutral - v))
+}
+
 impl Frame {
     pub fn load(id: &str, source: RawSource) -> Result<Self> {
         guarded(|| {
@@ -120,7 +160,18 @@ impl Frame {
                 }
                 *value /= HEADROOM;
             }
-            let developed = pipeline.develop_intermediate(&raw)?;
+            let matrix = camera_matrix(&raw);
+            if matrix.is_some() {
+                pipeline.steps.retain(|s| *s != ProcessingStep::Calibrate);
+            }
+            let mut developed = pipeline.develop_intermediate(&raw)?;
+            if let (Some(matrix), Intermediate::ThreeColor(pixels)) = (matrix, &mut developed) {
+                let [r, g, b, _] = raw.wb_coeffs;
+                pixels.data.par_iter_mut().for_each(|p| {
+                    let balanced = balance_highlights(*p, [r, g, b]);
+                    *p = clip_euclidean_norm_avg(&multiply_row1(&matrix, &balanced));
+                });
+            }
             drop(raw);
             let mut image = developed
                 .to_dynamic_image()
@@ -195,6 +246,28 @@ impl Frame {
 
 pub fn source(path: &Path, bytes: Vec<u8>) -> RawSource {
     RawSource::new_from_shared_vec(Arc::new(bytes)).with_path(path)
+}
+
+#[test]
+fn sensor_clipping_does_not_turn_neutral_highlights_magenta() {
+    let wb = [1.52649, 1., 2.20199].map(|v| v / HEADROOM);
+    // X-M5: clipped reflections and a window with some red headroom left.
+    for sensor in [[1., 1., 0.9834], [0.7967, 1., 0.9883]] {
+        let [r, g, b] = balance_highlights(sensor, wb);
+        assert!((r - g).abs() < 1e-6 && (b - g).abs() < 1e-6);
+        assert!(g * HEADROOM > 1.);
+    }
+}
+
+#[test]
+fn retain_unclipped_colors_and_strongly_colored_lights() {
+    let wb = [1.5, 1., 2.2].map(|v| v / HEADROOM);
+    for sensor in [[0.8, 0.9, 0.7], [1., 0.2, 1.], [1., 1., 0.1], [0.1, 1., 1.]] {
+        assert_eq!(
+            balance_highlights(sensor, wb),
+            [0, 1, 2].map(|i| sensor[i] * wb[i])
+        );
+    }
 }
 
 #[test]

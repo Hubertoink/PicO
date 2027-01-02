@@ -57,6 +57,7 @@ function save(){
 function canOpenProject(folder){return !folder.remote||folder.remote===server?.account}
 function activate(id){
   hideFloating();
+  stopRawLoading();
   editorPreviews.clear();
   lookShelf.hide();
   ++sequence;thumbs.clear();edits.clear();currentImage=null;
@@ -93,7 +94,15 @@ function revealWorkspace(){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)screen.remove();
   else screen.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'}).finished.then(()=>screen.remove());
 }
-let currentImage;
+let currentImage,rawLoadTimer,firstRawEdit=false;
+function startRawLoading(){
+  if(rawLoadTimer!=null)return;
+  rawLoadTimer=setTimeout(()=>{$('#rawLoading').hidden=false},180);
+}
+function stopRawLoading(){
+  clearTimeout(rawLoadTimer);rawLoadTimer=null;
+  $('#rawLoading').hidden=true;
+}
 async function getImage(f,size=1800,edit=null){
   const payload=await invoke('preview',{id:f.id,size,edit:edit?engineEdit(f,edit):null});
   if(size===720){
@@ -151,6 +160,7 @@ function bindThumb(im,f){
   if(thumbs.has(f.id))im.src=thumbs.get(f.id);else observer.observe(im);
 }
 function show(keepView=false){
+  stopRawLoading();
   endLiveEdit();
   endMiddlePan();
   filmPreview.release();
@@ -195,13 +205,15 @@ function show(keepView=false){
   $('#strip .active')?.scrollIntoView({block:'nearest',inline:'center'});
   $('#strip').classList.toggle('scroll',files.length>8);
   panel();const target=p;
+  firstRawEdit=!!target.raw&&!target.upscale;
+  if(firstRawEdit)startRawLoading();
   return editorPreviews.get(p).then(img=>{
     if(job!==sequence||p!==target||mode()==='grid')return;
     currentImage=img;const frame=paint();drawLooks();
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
       $('#picture').animate([{opacity:.55,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:225,easing:'cubic-bezier(.22,.61,.36,1)'});
     return frame;
-  }).catch(err=>{if(job===sequence){$('#stage').classList.add('unavailable');toast(String(err))}});
+  }).catch(err=>{if(job===sequence){stopRawLoading();$('#stage').classList.add('unavailable');toast(String(err))}});
 }
 function sidebar(empty){
   drawFolders();
@@ -954,6 +966,9 @@ async function paint(){
     let out=img;
     if(review)out=original?review.before:review.after;
     else if(!original&&changed(edit)){
+      // The unedited preview may have come from disk. The first edit can
+      // still require a full RAW decode, even after the photo is visible.
+      if(firstRawEdit){firstRawEdit=false;startRawLoading()}
       out=baseKey&&fullPreview?.baseKey===baseKey?fullPreview.image:await editorPreviews.get(f,edit,baseKey||JSON.stringify(edit));
     }
     if(!stillCurrent())return;
@@ -980,6 +995,7 @@ async function paint(){
   }catch(err){
     if(stillCurrent()){$('#picture').style.visibility='hidden';$('#stage').classList.add('unavailable');toast(String(err))}
   }finally{
+    if(job===sequence&&!pending)stopRawLoading();
     painting=false;
     if(pending){pending=false;requestPaint()}
   }

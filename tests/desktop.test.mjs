@@ -1652,12 +1652,39 @@ test('RAW / Fuji X-M5 pair, develop, JPEG and TIFF export, restart',{skip:!proce
     await page.click('#rawPairs');
     assert.equal(await page.locator('#grid .tile').count(),2);
     await page.click('#rawPairs');
+    // Hold the real result so the loading state is testable even on fast machines.
+    const holdPreview=()=>page.evaluate(()=>{
+      const get=editorPreviews.get;
+      const wait=new Promise(resolve=>{window.releasePreview=resolve});
+      editorPreviews.get=async(...args)=>{
+        editorPreviews.get=get;
+        const image=await get(...args);
+        await wait;
+        return image;
+      };
+    });
+    await holdPreview();
+    await page.click('#grid [data-go]');
+    await page.waitForSelector('#rawLoading:visible');
+    const stage=await page.locator('#stage').boundingBox(),loader=await page.locator('#rawLoading').boundingBox();
+    for(const [axis,size] of [['x','width'],['y','height']]){
+      assert(Math.abs(stage[axis]+stage[size]/2-loader[axis]-loader[size]/2)<1);
+    }
+    await shots(page,'RAW-Ladeanzeige');
+    await page.click('[data-mode=grid]');
+    assert(await page.evaluate(()=>document.querySelector('#rawLoading').hidden));
+    await page.evaluate(()=>window.releasePreview());
     await page.click('#grid [data-go]');
     await page.waitForSelector('#picture:visible',{timeout:20000});
+    assert(await page.isHidden('#rawLoading'));
     assert.deepEqual(await page.evaluate(()=>[p.raw,p.camera,p.w,p.h]),[true,'X-M5',6240,4160]);
     const before=await page.evaluate(()=>stats.mean);
+    await holdPreview();
     await page.evaluate(()=>adjust({ev:65,heat:30,tint:-10,darks:20,lights:-15}));
+    await page.waitForSelector('#rawLoading:visible');
+    await page.evaluate(()=>window.releasePreview());
     await page.waitForFunction(()=>!painting&&!pending&&frame?.edit?.ev===65);
+    assert(await page.isHidden('#rawLoading'));
     assert.notEqual(await page.evaluate(()=>stats.mean),before);
     await shots(page,'RAW-Entwicklung');
     const exportFile=async tiff=>{

@@ -140,7 +140,7 @@ impl Library {
                   SELECT d.account,f.id,d.asset,'' FROM film_checksums f JOIN deliveries d ON d.checksum=f.checksum;
                 COMMIT;")?;
         }
-        Ok(Self {
+        let library = Self {
             raw_frame: Mutex::default(),
             previews: Default::default(),
             remote_preview: Mutex::default(),
@@ -157,7 +157,40 @@ impl Library {
             slots: Arc::new(tokio::sync::Semaphore::new(3)),
             thumbnail_slots: Arc::new(tokio::sync::Semaphore::new(2)),
             retouch: Mutex::default(),
-        })
+        };
+        library.refresh_raw_previews()?;
+        Ok(library)
+    }
+
+    // Both sizes can contain developed RAW pixels. Rebuild them lazily once
+    // after a renderer change, leaving JPEGs and saved upscales alone.
+    fn refresh_raw_previews(&self) -> Result<()> {
+        const VERSION: &str = "2";
+        if self.get("raw-preview-version")?.as_deref() == Some(VERSION) {
+            return Ok(());
+        }
+        let mut complete = true;
+        {
+            let db = self.db.lock().unwrap();
+            let mut query = db.prepare("SELECT id,path FROM files")?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                let id: String = row.get(0)?;
+                let path: String = row.get(1)?;
+                if valid_id(&id) && raw::is_raw(Path::new(&path)) {
+                    for size in [420, 1800] {
+                        if let Err(e) = fs::remove_file(self.cache.join(format!("{id}-{size}.jpg")))
+                        {
+                            complete &= e.kind() == std::io::ErrorKind::NotFound;
+                        }
+                    }
+                }
+            }
+        }
+        if complete {
+            self.save("raw-preview-version", VERSION)?;
+        }
+        Ok(())
     }
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         Ok(self
@@ -515,6 +548,12 @@ impl Library {
         );
         let enlarged = self.upscale_factor(id)?.is_some();
         if !enlarged && self.raw_preview(id)? {
+            // A cached editor JPEG does not imply a resident RAW frame. Never
+            // demosaic a temporary frame per look, preset or filmstrip tile.
+            if size == 420 {
+                let (base, icc) = self.previews.decode(self.preview(id, size)?, size)?;
+                return previews::encode(self.process_image(base, &edit)?, size, icc);
+            }
             let (img, _) = self.develop_raw(id, Some(size), edit, None)?;
             return previews::encode(img, size, vec![]);
         }
@@ -859,6 +898,69 @@ pub fn write_copy(target: &Path, out: &Output) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raw_look_tiles_reuse_the_jpeg_without_decoding_sensor_data() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let lib = Library::new(home.path())?;
+        // A valid cached thumbnail, but deliberately undecodable sensor data.
+        let path = home.path().join("photo.RAF");
+        fs::write(&path, b"not a RAW")?;
+        let id = hash("photo.RAF");
+        lib.db.lock().unwrap().execute(
+            "INSERT INTO files VALUES(?1,'test',?2,?3)",
+            params![id, path.to_str(), stamp(&fs::metadata(&path)?)?],
+        )?;
+        let base = image::RgbImage::from_pixel(420, 280, image::Rgb([124, 86, 57]));
+        let jpeg = photo::jpeg(&base, 86, vec![], vec![])?;
+        fs::write(lib.cache.join(format!("{id}-420.jpg")), &jpeg)?;
+        for look in [1, 2, 1] {
+            let edit: Edit = serde_json::from_value(serde_json::json!({
+                "look": look, "amount": 90, "ev": 20
+            }))?;
+            let expected = lib.process_image(photo::decode(&jpeg)?.0, &edit)?;
+            let tile = lib.render_preview(&id, 420, Some(edit))?;
+            assert_eq!(tile, previews::encode(expected, 420, vec![])?);
+        }
+        assert!(lib.raw_frame.lock().unwrap().is_none());
+        assert!(lib
+            .render_preview(&id, 1800, Some(serde_json::from_str(r#"{"ev":20}"#)?))
+            .is_err());
+        assert!(lib.output(&id, &Edit::default()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn refresh_only_developed_raw_previews_once() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let lib = Library::new(home.path())?;
+        lib.save("raw-preview-version", "1")?;
+        for path in ["test.RAF", "test.JPG"] {
+            lib.db.lock().unwrap().execute(
+                "INSERT INTO files VALUES(?1,'test',?2,'stamp')",
+                params![hash(path), path],
+            )?;
+            for suffix in ["420", "1800", "2x-1800"] {
+                fs::write(
+                    lib.cache.join(format!("{}-{suffix}.jpg", hash(path))),
+                    b"old",
+                )?;
+            }
+        }
+        drop(lib);
+        let lib = Library::new(home.path())?;
+        let cached = |name, size| lib.cache.join(format!("{}-{size}.jpg", hash(name)));
+        for size in ["420", "1800"] {
+            assert!(!cached("test.RAF", size).exists());
+            assert!(cached("test.JPG", size).exists());
+        }
+        assert!(cached("test.RAF", "2x-1800").exists());
+        let fresh = cached("test.RAF", "1800");
+        fs::write(&fresh, b"new")?;
+        drop(lib);
+        let _reopened = Library::new(home.path())?;
+        assert_eq!(fs::read(fresh)?, b"new");
+        Ok(())
+    }
     #[test]
     fn source_guard_and_no_overwrite() {
         let folder = tempfile::tempdir().unwrap();
